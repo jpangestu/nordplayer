@@ -11,6 +11,10 @@ class const LayoutWidgetDragPayload({
   final bool allowMultiple = false,
 });
 
+/// Drag payload for dragging and docking an entire container node inside a layout tree.
+@immutable
+class const LayoutNodeDragPayload({required final String nodeId, required final String label});
+
 /// Immutable editing state for any zone using the reusable layout system.
 @immutable
 class const LayoutEditState({
@@ -53,6 +57,7 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
 
   void enter(LayoutNode initialRoot) {
     _preResizeSnapshot = null;
+    syncLayoutIdCounter(initialRoot);
     value = LayoutEditState(isEditing: true, draft: initialRoot, selectedNodeId: initialRoot.id);
   }
 
@@ -175,6 +180,26 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     final root = value.draft;
     if (root == null) return;
     push(LayoutOps.removeWidgetItem(root, itemId));
+  }
+
+  void moveNode({
+    required String sourceId,
+    required String targetId,
+    required LayoutDropZone zone,
+    bool dockToRoot = false,
+  }) {
+    final root = value.draft;
+    if (root == null) return;
+    final next = LayoutOps.moveNode(
+      root,
+      sourceId: sourceId,
+      targetId: targetId,
+      zone: zone,
+      dockToRoot: dockToRoot,
+    );
+    final nextDepth = LayoutOps.maxDepth(next);
+    if (nextDepth > maxNestingDepth && nextDepth > LayoutOps.maxDepth(root)) return;
+    push(next, selectId: sourceId);
   }
 
   void beginResize() {

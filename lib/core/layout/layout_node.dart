@@ -44,7 +44,7 @@ enum const LayoutCrossAlign(final String label) {
 
 /// Sizing policy of a pane inside a [SplitContainer].
 @immutable
-sealed class const LayoutSize({final double minExtent = 32.0, final double? maxExtent}) {
+sealed class const LayoutSize({final double minExtent = 16.0, final double? maxExtent}) {
   String get shortLabel;
 
   Map<String, dynamic> toJson();
@@ -54,7 +54,7 @@ sealed class const LayoutSize({final double minExtent = 32.0, final double? maxE
     final type = json['type'];
     final minExtent = (json['minExtent'] is num)
         ? (json['minExtent'] as num).toDouble().clamp(0.0, 2000.0)
-        : 32.0;
+        : 16.0;
     final maxExtent = (json['maxExtent'] is num) ? (json['maxExtent'] as num).toDouble() : null;
 
     return switch (type) {
@@ -65,7 +65,7 @@ sealed class const LayoutSize({final double minExtent = 32.0, final double? maxE
       ),
       'fit' => FitContentSize(minExtent: minExtent, maxExtent: maxExtent),
       _ => FlexSize(
-        (json['weight'] is num) ? (json['weight'] as num).toDouble().clamp(0.1, 100.0) : 1.0,
+        (json['weight'] is num) ? (json['weight'] as num).toDouble().clamp(0.01, 100.0) : 1.0,
         minExtent: minExtent,
         maxExtent: maxExtent,
       ),
@@ -74,7 +74,7 @@ sealed class const LayoutSize({final double minExtent = 32.0, final double? maxE
 }
 
 /// Proportional share of remaining space inside a [SplitContainer].
-final class const FlexSize(final double weight, {super.minExtent = 32.0, super.maxExtent})
+final class const FlexSize(final double weight, {super.minExtent = 16.0, super.maxExtent})
     extends LayoutSize {
   FlexSize copyWith({double? weight, double? minExtent, double? maxExtent}) => FlexSize(
     weight ?? this.weight,
@@ -89,7 +89,7 @@ final class const FlexSize(final double weight, {super.minExtent = 32.0, super.m
   Map<String, dynamic> toJson() => {
     'type': 'flex',
     'weight': weight,
-    if (minExtent != 32.0) 'minExtent': minExtent,
+    if (minExtent != 16.0) 'minExtent': minExtent,
     if (maxExtent != null) 'maxExtent': maxExtent,
   };
 
@@ -105,7 +105,7 @@ final class const FlexSize(final double weight, {super.minExtent = 32.0, super.m
 }
 
 /// Fixed pixel size inside a [SplitContainer] (still resizable via drag handles).
-final class const FixedSize(final double pixels, {super.minExtent = 32.0, super.maxExtent})
+final class const FixedSize(final double pixels, {super.minExtent = 16.0, super.maxExtent})
     extends LayoutSize {
   FixedSize copyWith({double? pixels, double? minExtent, double? maxExtent}) => FixedSize(
     pixels ?? this.pixels,
@@ -120,7 +120,7 @@ final class const FixedSize(final double pixels, {super.minExtent = 32.0, super.
   Map<String, dynamic> toJson() => {
     'type': 'fixed',
     'pixels': pixels,
-    if (minExtent != 32.0) 'minExtent': minExtent,
+    if (minExtent != 16.0) 'minExtent': minExtent,
     if (maxExtent != null) 'maxExtent': maxExtent,
   };
 
@@ -167,6 +167,7 @@ class const LayoutWidgetItem({required final String id, required final String ty
     final id = json['id'] is String && (json['id'] as String).isNotEmpty
         ? json['id'] as String
         : nextLayoutId('w');
+    _bumpLayoutIdCounter(id);
     return LayoutWidgetItem(id: id, type: type);
   }
 
@@ -181,6 +182,31 @@ class const LayoutWidgetItem({required final String id, required final String ty
 int _layoutIdCounter = 0;
 
 String nextLayoutId([String prefix = 'n']) => '${prefix}_${++_layoutIdCounter}';
+
+void _bumpLayoutIdCounter(String id) {
+  final sep = id.lastIndexOf('_');
+  if (sep == -1) return;
+  final parsed = int.tryParse(id.substring(sep + 1));
+  if (parsed != null && parsed > _layoutIdCounter) {
+    _layoutIdCounter = parsed;
+  }
+}
+
+/// Advances the internal ID generator past every numeric suffix already present in [root]
+/// so newly generated IDs cannot collide with loaded or preset trees.
+void syncLayoutIdCounter(LayoutNode root) {
+  _bumpLayoutIdCounter(root.id);
+  switch (root) {
+    case SplitContainer(:final children):
+      for (final child in children) {
+        syncLayoutIdCounter(child);
+      }
+    case GroupContainer(:final items):
+      for (final item in items) {
+        _bumpLayoutIdCounter(item.id);
+      }
+  }
+}
 
 /// Base class for all container nodes in a layout tree.
 @immutable
@@ -248,6 +274,7 @@ final class const SplitContainer({
     final id = json['id'] is String && (json['id'] as String).isNotEmpty
         ? json['id'] as String
         : nextLayoutId('s');
+    _bumpLayoutIdCounter(id);
     final axis =
         LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
     final spacing = (json['spacing'] is num)
@@ -350,6 +377,7 @@ final class const GroupContainer({
     final id = json['id'] is String && (json['id'] as String).isNotEmpty
         ? json['id'] as String
         : nextLayoutId('g');
+    _bumpLayoutIdCounter(id);
     final axis =
         LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
     final mainAlignment =

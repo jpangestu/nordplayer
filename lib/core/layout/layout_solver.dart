@@ -107,7 +107,7 @@ bool canResizeDivider(LayoutSize first, LayoutSize second) {
   required double firstExtent,
   required double secondExtent,
   required double deltaPixels,
-  double minFlexWeight = 0.2,
+  double minFlexWeight = 0.01,
 }) {
   if (!canResizeDivider(firstSize, secondSize)) {
     return (first: firstSize, second: secondSize);

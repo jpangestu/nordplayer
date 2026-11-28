@@ -1,5 +1,8 @@
 import 'package:nordplayer/core/layout/layout_node.dart';
 
+/// Where a dragged container should land relative to its target container.
+enum LayoutDropZone { left, right, top, bottom, swap }
+
 /// Pure, immutable tree queries and operations with automatic invariant cleanup:
 /// - Flattens nested same-axis [SplitContainer]s.
 /// - Auto-unwraps single-child [SplitContainer]s.
@@ -39,6 +42,20 @@ abstract final class LayoutOps {
   static int depthOf(LayoutNode root, String targetId) {
     final path = pathTo(root, targetId);
     return path.isEmpty ? -1 : path.length - 1;
+  }
+
+  /// Maximum nesting depth of any node in [root] (a single root node has depth `0`).
+  static int maxDepth(LayoutNode root) {
+    return switch (root) {
+      GroupContainer() => 0,
+      SplitContainer(:final children) =>
+        children.isEmpty
+            ? 0
+            : children.fold<int>(0, (best, child) {
+                final childDepth = 1 + maxDepth(child);
+                return childDepth > best ? childDepth : best;
+              }),
+    };
   }
 
   static bool containsWidgetType(LayoutNode root, String widgetType) {
@@ -276,6 +293,107 @@ abstract final class LayoutOps {
       final list = List<LayoutWidgetItem>.of(node.items);
       list.insert(adjustedIndex.clamp(0, list.length), item);
       return node.copyWith(items: list);
+    });
+  }
+
+  /// Whether [targetId] is [ancestor] itself or nested anywhere inside [ancestor].
+  static bool isDescendant(LayoutNode ancestor, String targetId) {
+    return findNode(ancestor, targetId) != null;
+  }
+
+  /// Moves [sourceId] to dock beside [targetId] (or swap with it).
+  ///
+  /// When [dockToRoot] is true, docks [sourceId] along the outer edge of the entire root tree.
+  static LayoutNode moveNode(
+    LayoutNode root, {
+    required String sourceId,
+    required String targetId,
+    required LayoutDropZone zone,
+    bool dockToRoot = false,
+  }) {
+    if (sourceId == root.id) return root;
+    final source = findNode(root, sourceId);
+    if (source == null) return root;
+
+    if (dockToRoot) {
+      if (zone == LayoutDropZone.swap) return root;
+      final axis = (zone == LayoutDropZone.left || zone == LayoutDropZone.right)
+          ? LayoutAxis.horizontal
+          : LayoutAxis.vertical;
+      final insertBefore = zone == LayoutDropZone.left || zone == LayoutDropZone.top;
+      final withoutSource = removeNode(root, sourceId);
+      if (withoutSource == root) return root;
+
+      if (withoutSource is SplitContainer && withoutSource.axis == axis) {
+        final nextChildren = List<LayoutNode>.of(withoutSource.children);
+        nextChildren.insert(insertBefore ? 0 : nextChildren.length, source);
+        return normalize(withoutSource.copyWith(children: nextChildren));
+      }
+
+      final existingAsChild = withoutSource.withSize(const FlexSize(1.0));
+      return normalize(
+        SplitContainer(
+          id: nextLayoutId('s'),
+          size: withoutSource.size,
+          axis: axis,
+          children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
+        ),
+      );
+    }
+
+    if (sourceId == targetId) return root;
+    final target = findNode(root, targetId);
+    if (target == null) return root;
+    if (isDescendant(source, targetId) || isDescendant(target, sourceId)) return root;
+
+    if (zone == LayoutDropZone.swap) {
+      LayoutNode swapVisit(LayoutNode current) {
+        if (current.id == sourceId) return target.withSize(source.size);
+        if (current.id == targetId) return source.withSize(target.size);
+        if (current is SplitContainer) {
+          var changed = false;
+          final next = <LayoutNode>[];
+          for (final child in current.children) {
+            final updated = swapVisit(child);
+            if (!identical(updated, child)) changed = true;
+            next.add(updated);
+          }
+          return changed ? current.copyWith(children: next) : current;
+        }
+        return current;
+      }
+
+      return normalize(swapVisit(root));
+    }
+
+    final axis = (zone == LayoutDropZone.left || zone == LayoutDropZone.right)
+        ? LayoutAxis.horizontal
+        : LayoutAxis.vertical;
+    final insertBefore = zone == LayoutDropZone.left || zone == LayoutDropZone.top;
+
+    final withoutSource = removeNode(root, sourceId);
+    if (findNode(withoutSource, targetId) == null) return root;
+
+    final parent = parentOf(withoutSource, targetId);
+    if (parent != null && parent.axis == axis) {
+      return updateNode(withoutSource, parent.id, (n) {
+        final s = n as SplitContainer;
+        final idx = s.children.indexWhere((c) => c.id == targetId);
+        if (idx == -1) return s;
+        final list = List<LayoutNode>.of(s.children);
+        list.insert(insertBefore ? idx : idx + 1, source);
+        return s.copyWith(children: list);
+      });
+    }
+
+    return updateNode(withoutSource, targetId, (t) {
+      final existingAsChild = t.withSize(const FlexSize(1.0));
+      return SplitContainer(
+        id: nextLayoutId('s'),
+        size: t.size,
+        axis: axis,
+        children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
+      );
     });
   }
 }

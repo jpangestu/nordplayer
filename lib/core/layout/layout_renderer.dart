@@ -5,7 +5,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout_edit_controller.dart';
 import 'package:nordplayer/core/layout/layout_node.dart';
+import 'package:nordplayer/core/layout/layout_operations.dart';
 import 'package:nordplayer/core/layout/layout_solver.dart';
+
+// ====== Public API & Tree Scope =================================================================
 
 /// Context passed to a zone's widget builder when rendering a [LayoutWidgetItem].
 @immutable
@@ -28,9 +31,6 @@ typedef LayoutWidgetBuilder = Widget Function(
 typedef LayoutDragFeedbackBuilder = Widget Function(BuildContext context, String widgetType);
 
 /// Generic renderer for any [LayoutNode] tree ([SplitContainer] + [GroupContainer]).
-///
-/// Guarantees **zero layout shift** between normal mode and edit mode by overlaying
-/// selection outlines, drop insertion indicators, and resize handles directly onto seams.
 class const LayoutTreeView({
   super.key,
   required final LayoutNode root,
@@ -38,21 +38,62 @@ class const LayoutTreeView({
   required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
   final LayoutEditController? editController,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<LayoutTreeView> createState() => _LayoutTreeViewState();
+}
+
+class _LayoutTreeViewState extends State<LayoutTreeView> {
+  bool _isDraggingContainer = false;
+  MouseCursor? _activeCursor;
+
+  void _setActiveCursor(MouseCursor? cursor) {
+    if (_activeCursor == cursor) return;
+    widget.onCursorOverrideChanged?.call(cursor);
+    if (mounted) {
+      setState(() => _activeCursor = cursor);
+    } else {
+      _activeCursor = cursor;
+    }
+  }
+
+  void _setDraggingContainer(bool dragging) {
+    _setActiveCursor(dragging ? SystemMouseCursors.grabbing : null);
+    if (_isDraggingContainer != dragging && mounted) {
+      setState(() => _isDraggingContainer = dragging);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_activeCursor != null) {
+      widget.onCursorOverrideChanged?.call(null);
+    }
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final controller = editController;
-    if (controller == null) {
-      return _LayoutNodeView(
-        node: root,
+    final controller = widget.editController;
+    final rootNodeView = LayoutBuilder(
+      builder: (context, constraints) => _LayoutNodeView(
+        node: widget.root,
         isRoot: true,
-        hasBoundedWidth: true,
-        hasBoundedHeight: true,
-        widgetBuilder: widgetBuilder,
-        dragFeedbackBuilder: dragFeedbackBuilder,
+        hasBoundedWidth: constraints.hasBoundedWidth,
+        hasBoundedHeight: constraints.hasBoundedHeight,
+      ),
+    );
+
+    if (controller == null) {
+      return _LayoutTreeScope(
+        widgetBuilder: widget.widgetBuilder,
+        dragFeedbackBuilder: widget.dragFeedbackBuilder,
         editController: null,
         selectedNodeId: null,
-        onCursorOverrideChanged: onCursorOverrideChanged,
+        activeCursorOverride: null,
+        onCursorOverrideChanged: _setActiveCursor,
+        onContainerDragStateChanged: null,
+        child: rootNodeView,
       );
     }
 
@@ -60,21 +101,63 @@ class const LayoutTreeView({
       valueListenable: controller,
       builder: (context, editState, _) {
         final activeController = editState.isEditing ? controller : null;
-        return _LayoutNodeView(
-          node: root,
-          isRoot: true,
-          hasBoundedWidth: true,
-          hasBoundedHeight: true,
-          widgetBuilder: widgetBuilder,
-          dragFeedbackBuilder: dragFeedbackBuilder,
+        final content = (!editState.isEditing || !_isDraggingContainer)
+            ? rootNodeView
+            : Stack(
+                fit: StackFit.passthrough,
+                clipBehavior: Clip.none,
+                children: [
+                  rootNodeView,
+                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.top),
+                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.bottom),
+                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.left),
+                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.right),
+                ],
+              );
+
+        return _LayoutTreeScope(
+          widgetBuilder: widget.widgetBuilder,
+          dragFeedbackBuilder: widget.dragFeedbackBuilder,
           editController: activeController,
           selectedNodeId: editState.isEditing ? editState.selectedNode?.id : null,
-          onCursorOverrideChanged: onCursorOverrideChanged,
+          activeCursorOverride: _activeCursor,
+          onCursorOverrideChanged: _setActiveCursor,
+          onContainerDragStateChanged: editState.isEditing ? _setDraggingContainer : null,
+          child: MouseRegion(cursor: _activeCursor ?? MouseCursor.defer, child: content),
         );
       },
     );
   }
 }
+
+class const _LayoutTreeScope({
+  required final LayoutWidgetBuilder widgetBuilder,
+  required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
+  required final LayoutEditController? editController,
+  required final String? selectedNodeId,
+  required final MouseCursor? activeCursorOverride,
+  required final ValueChanged<MouseCursor?> onCursorOverrideChanged,
+  required final ValueChanged<bool>? onContainerDragStateChanged,
+  required super.child,
+}) extends InheritedWidget {
+  static _LayoutTreeScope of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_LayoutTreeScope>()!;
+
+  static _LayoutTreeScope? read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_LayoutTreeScope>();
+
+  @override
+  bool updateShouldNotify(_LayoutTreeScope oldWidget) =>
+      widgetBuilder != oldWidget.widgetBuilder ||
+      dragFeedbackBuilder != oldWidget.dragFeedbackBuilder ||
+      editController != oldWidget.editController ||
+      selectedNodeId != oldWidget.selectedNodeId ||
+      activeCursorOverride != oldWidget.activeCursorOverride ||
+      onCursorOverrideChanged != oldWidget.onCursorOverrideChanged ||
+      onContainerDragStateChanged != oldWidget.onContainerDragStateChanged;
+}
+
+// ====== Node Dispatch ===========================================================================
 
 class const _LayoutNodeView({
   super.key,
@@ -82,54 +165,31 @@ class const _LayoutNodeView({
   required final bool isRoot,
   required final bool hasBoundedWidth,
   required final bool hasBoundedHeight,
-  required final LayoutWidgetBuilder widgetBuilder,
-  required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
-  required final LayoutEditController? editController,
-  required final String? selectedNodeId,
-  required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (node) {
       SplitContainer() => _SplitContainerView(
         split: node as SplitContainer,
-        isRoot: isRoot,
         hasBoundedWidth: hasBoundedWidth,
         hasBoundedHeight: hasBoundedHeight,
-        widgetBuilder: widgetBuilder,
-        dragFeedbackBuilder: dragFeedbackBuilder,
-        editController: editController,
-        selectedNodeId: selectedNodeId,
-        onCursorOverrideChanged: onCursorOverrideChanged,
       ),
       GroupContainer() => _GroupContainerView(
         group: node as GroupContainer,
         isRoot: isRoot,
         hasBoundedWidth: hasBoundedWidth,
         hasBoundedHeight: hasBoundedHeight,
-        widgetBuilder: widgetBuilder,
-        dragFeedbackBuilder: dragFeedbackBuilder,
-        editController: editController,
-        selectedNodeId: selectedNodeId,
       ),
     };
   }
 }
 
-// ================================================================================================
-// SplitContainer View + Zero-Shift Custom RenderBox
-// ================================================================================================
+// ====== Split Container & Resize Handles ========================================================
 
 class const _SplitContainerView({
   required final SplitContainer split,
-  required final bool isRoot,
   required final bool hasBoundedWidth,
   required final bool hasBoundedHeight,
-  required final LayoutWidgetBuilder widgetBuilder,
-  required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
-  required final LayoutEditController? editController,
-  required final String? selectedNodeId,
-  required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
 }) extends StatefulWidget {
   @override
   State<_SplitContainerView> createState() => _SplitContainerViewState();
@@ -148,10 +208,10 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = _LayoutTreeScope.of(context);
     final split = widget.split;
-    final edit = widget.editController;
-    final isEditing = edit != null;
-    final isSelected = isEditing && widget.selectedNodeId == split.id;
+    final isEditing = scope.editController != null;
+    final isSelected = isEditing && scope.selectedNodeId == split.id;
     final isHorizontal = split.axis == LayoutAxis.horizontal;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -179,11 +239,6 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
             isRoot: false,
             hasBoundedWidth: childHasBoundedWidth,
             hasBoundedHeight: childHasBoundedHeight,
-            widgetBuilder: widget.widgetBuilder,
-            dragFeedbackBuilder: widget.dragFeedbackBuilder,
-            editController: edit,
-            selectedNodeId: widget.selectedNodeId,
-            onCursorOverrideChanged: widget.onCursorOverrideChanged,
           ),
         ),
       );
@@ -207,8 +262,6 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
               firstSize: first.size,
               secondSize: second.size,
               readPaneExtent: _extentOfPane,
-              editController: edit,
-              onCursorOverrideChanged: widget.onCursorOverrideChanged,
             ),
           ),
         );
@@ -255,8 +308,6 @@ class const _OverlayResizeHandle({
   required final LayoutSize firstSize,
   required final LayoutSize secondSize,
   required final double? Function(int paneIndex) readPaneExtent,
-  required final LayoutEditController editController,
-  required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
 }) extends StatefulWidget {
   @override
   State<_OverlayResizeHandle> createState() => _OverlayResizeHandleState();
@@ -271,13 +322,17 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
   LayoutSize? _startSecondSize;
   double? _startFirstExtent;
   double? _startSecondExtent;
+  LayoutEditController? _dragEdit;
+  ValueChanged<MouseCursor?>? _dragCursorSetter;
 
   bool get _isHorizontal => widget.axis == LayoutAxis.horizontal;
 
   void _onDragStart(Offset globalPosition) {
+    final scope = _LayoutTreeScope.read(context);
+    final edit = scope?.editController;
     final firstExtent = widget.readPaneExtent(widget.dividerIndex);
     final secondExtent = widget.readPaneExtent(widget.dividerIndex + 1);
-    if (firstExtent == null || secondExtent == null) return;
+    if (edit == null || firstExtent == null || secondExtent == null) return;
 
     _dragging = true;
     _startPointer = _isHorizontal ? globalPosition.dx : globalPosition.dy;
@@ -285,9 +340,11 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
     _startSecondSize = widget.secondSize;
     _startFirstExtent = firstExtent;
     _startSecondExtent = secondExtent;
+    _dragEdit = edit;
+    _dragCursorSetter = scope!.onCursorOverrideChanged;
 
-    widget.editController.beginResize();
-    widget.onCursorOverrideChanged?.call(
+    edit.beginResize();
+    _dragCursorSetter!(
       _isHorizontal ? SystemMouseCursors.resizeLeftRight : SystemMouseCursors.resizeUpDown,
     );
     setState(() {});
@@ -303,7 +360,7 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
     }
 
     final current = _isHorizontal ? globalPosition.dx : globalPosition.dy;
-    widget.editController.updateResize(
+    _dragEdit?.updateResize(
       splitId: widget.splitId,
       dividerIndex: widget.dividerIndex,
       firstStartSize: _startFirstSize!,
@@ -321,18 +378,30 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
     _startSecondSize = null;
     _startFirstExtent = null;
     _startSecondExtent = null;
-    widget.editController.endResize();
-    widget.onCursorOverrideChanged?.call(null);
+    _dragEdit?.endResize();
+    _dragCursorSetter?.call(null);
+    _dragEdit = null;
+    _dragCursorSetter = null;
     if (mounted) setState(() {});
   }
 
   @override
+  void dispose() {
+    if (_dragging) {
+      _dragEdit?.endResize();
+      _dragCursorSetter?.call(null);
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final scope = _LayoutTreeScope.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final active = _hovered || _dragging;
-    final cursor = _isHorizontal
-        ? SystemMouseCursors.resizeLeftRight
-        : SystemMouseCursors.resizeUpDown;
+    final cursor = scope.activeCursorOverride != null
+        ? MouseCursor.defer
+        : (_isHorizontal ? SystemMouseCursors.resizeLeftRight : SystemMouseCursors.resizeUpDown);
 
     return MouseRegion(
       cursor: cursor,
@@ -372,6 +441,8 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
     );
   }
 }
+
+// ====== Split RenderBox =========================================================================
 
 class _SplitParentData extends ContainerBoxParentData<RenderBox> {
   bool isHandle = false;
@@ -659,19 +730,13 @@ class _RenderSplitLayout({required LayoutAxis axis, required double spacing})
   }
 }
 
-// ================================================================================================
-// GroupContainer View (Zero-Shift Edit Chrome + Half-Box Drop Indicators)
-// ================================================================================================
+// ====== Group Container & Container Drag/Drop ===================================================
 
 class const _GroupContainerView({
   required final GroupContainer group,
   required final bool isRoot,
   required final bool hasBoundedWidth,
   required final bool hasBoundedHeight,
-  required final LayoutWidgetBuilder widgetBuilder,
-  required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
-  required final LayoutEditController? editController,
-  required final String? selectedNodeId,
 }) extends StatefulWidget {
   @override
   State<_GroupContainerView> createState() => _GroupContainerViewState();
@@ -679,13 +744,46 @@ class const _GroupContainerView({
 
 class _GroupContainerViewState extends State<_GroupContainerView> {
   bool _hovered = false;
+  LayoutDropZone? _nodeDropZone;
+
+  void _updateNodeDropZone(Offset globalOffset) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.width <= 0 || box.size.height <= 0) return;
+    final local = box.globalToLocal(globalOffset);
+    final nx = (local.dx / box.size.width).clamp(0.0, 1.0);
+    final ny = (local.dy / box.size.height).clamp(0.0, 1.0);
+
+    final dLeft = nx;
+    final dRight = 1.0 - nx;
+    final dTop = ny;
+    final dBottom = 1.0 - ny;
+    final minEdge = math.min(math.min(dLeft, dRight), math.min(dTop, dBottom));
+
+    final LayoutDropZone nextZone;
+    if (minEdge >= 0.28) {
+      nextZone = LayoutDropZone.swap;
+    } else if (minEdge == dLeft) {
+      nextZone = LayoutDropZone.left;
+    } else if (minEdge == dRight) {
+      nextZone = LayoutDropZone.right;
+    } else if (minEdge == dTop) {
+      nextZone = LayoutDropZone.top;
+    } else {
+      nextZone = LayoutDropZone.bottom;
+    }
+
+    if (_nodeDropZone != nextZone) {
+      setState(() => _nodeDropZone = nextZone);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final scope = _LayoutTreeScope.of(context);
     final group = widget.group;
-    final edit = widget.editController;
+    final edit = scope.editController;
     final isEditing = edit != null;
-    final isSelected = isEditing && widget.selectedNodeId == group.id;
+    final isSelected = isEditing && scope.selectedNodeId == group.id;
     final isHorizontal = group.axis == LayoutAxis.horizontal;
     final hasBoundedMain = isHorizontal ? widget.hasBoundedWidth : widget.hasBoundedHeight;
     final hasBoundedCross = isHorizontal ? widget.hasBoundedHeight : widget.hasBoundedWidth;
@@ -710,7 +808,7 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
         }
 
         final item = group.items[i];
-        final built = widget.widgetBuilder(context, item, renderContext);
+        final built = scope.widgetBuilder(context, item, renderContext);
 
         if (!isEditing) {
           children.add(built);
@@ -727,8 +825,6 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
                   index: i,
                   groupId: group.id,
                   axis: group.axis,
-                  dragFeedbackBuilder: widget.dragFeedbackBuilder,
-                  editController: edit,
                   child: built.child,
                 ),
               ),
@@ -740,8 +836,6 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
                 index: i,
                 groupId: group.id,
                 axis: group.axis,
-                dragFeedbackBuilder: widget.dragFeedbackBuilder,
-                editController: edit,
                 child: built,
               ),
             );
@@ -767,6 +861,140 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
 
     // Edit mode: exact same content geometry + overlaid border/badge + full-group fallback drop target.
     final tag = '${isHorizontal ? 'Row' : 'Col'} · ${group.size.shortLabel}';
+    final canDragContainer = !widget.isRoot;
+
+    Widget buildTagBadge() {
+      final badge = Container(
+        padding: const .symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(
+          color: isSelected ? colorScheme.primary : colorScheme.surfaceContainerHigh,
+          borderRadius: const BorderRadius.only(bottomRight: Radius.circular(4)),
+        ),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            if (canDragContainer) ...[
+              Icon(
+                LucideIcons.gripVertical,
+                size: 9,
+                color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 2),
+            ],
+            Text(
+              tag,
+              style: TextStyle(
+                fontFamily: 'jetbrains_mono',
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (!canDragContainer) {
+        return IgnorePointer(child: badge);
+      }
+
+      final onDragStateChanged = scope.onContainerDragStateChanged;
+      return Draggable<LayoutNodeDragPayload>(
+        data: LayoutNodeDragPayload(nodeId: group.id, label: tag),
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        onDragStarted: () => onDragStateChanged?.call(true),
+        onDragCompleted: () => onDragStateChanged?.call(false),
+        onDragEnd: (_) => onDragStateChanged?.call(false),
+        onDraggableCanceled: (_, _) => onDragStateChanged?.call(false),
+        feedback: _ContainerDragFeedback(label: '${group.id} · $tag'),
+        child: MouseRegion(
+          cursor: scope.activeCursorOverride != null ? MouseCursor.defer : SystemMouseCursors.grab,
+          child: badge,
+        ),
+      );
+    }
+
+    Widget buildGroupBody({required bool isWidgetDropHover, required LayoutDropZone? nodeZone}) {
+      return Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: [
+          if (group.items.isEmpty)
+            Center(
+              child: Text(
+                isWidgetDropHover ? 'Drop widget here' : 'Empty ${isHorizontal ? 'Row' : 'Col'}',
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  color: isWidgetDropHover || isSelected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+              ),
+            )
+          else
+            buildFlexContent(),
+
+          // Overlaid selection / hover / drop chrome — zero layout shift!
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                decoration: BoxDecoration(
+                  color: isWidgetDropHover
+                      ? colorScheme.primary.withValues(alpha: 0.12)
+                      : isSelected
+                      ? colorScheme.primary.withValues(alpha: 0.06)
+                      : Colors.transparent,
+                  border: Border.all(
+                    color: isWidgetDropHover || isSelected
+                        ? colorScheme.primary.withValues(alpha: 0.9)
+                        : _hovered
+                        ? colorScheme.primary.withValues(alpha: 0.45)
+                        : colorScheme.outlineVariant.withValues(alpha: 0.35),
+                    width: isWidgetDropHover || isSelected ? 1.5 : 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          if (nodeZone != null) _ContainerDropPreview(zone: nodeZone),
+
+          if (isSelected || _hovered || canDragContainer)
+            Positioned(top: 0, left: 0, child: buildTagBadge()),
+        ],
+      );
+    }
+
+    Widget dropWrapped = DragTarget<LayoutWidgetDragPayload>(
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (details) => edit.placeWidget(
+        payload: details.data,
+        targetGroupId: group.id,
+        targetIndex: group.items.length,
+      ),
+      builder: (context, widgetCandidates, _) {
+        final isWidgetDropHover = widgetCandidates.isNotEmpty;
+        return DragTarget<LayoutNodeDragPayload>(
+          onWillAcceptWithDetails: (d) => d.data.nodeId != group.id,
+          onMove: (details) => _updateNodeDropZone(details.offset),
+          onLeave: (_) {
+            if (_nodeDropZone != null) setState(() => _nodeDropZone = null);
+          },
+          onAcceptWithDetails: (details) {
+            final zone = _nodeDropZone ?? LayoutDropZone.swap;
+            setState(() => _nodeDropZone = null);
+            edit.moveNode(sourceId: details.data.nodeId, targetId: group.id, zone: zone);
+          },
+          builder: (context, nodeCandidates, _) => buildGroupBody(
+            isWidgetDropHover: isWidgetDropHover,
+            nodeZone: nodeCandidates.isNotEmpty ? _nodeDropZone : null,
+          ),
+        );
+      },
+    );
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -774,100 +1002,149 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () => edit.select(group.id),
-        child: DragTarget<LayoutWidgetDragPayload>(
-          onWillAcceptWithDetails: (_) => true,
-          onAcceptWithDetails: (details) => edit.placeWidget(
-            payload: details.data,
-            targetGroupId: group.id,
-            targetIndex: group.items.length,
-          ),
-          builder: (context, candidateData, _) {
-            final isGroupDropHover = candidateData.isNotEmpty;
+        child: dropWrapped,
+      ),
+    );
+  }
+}
 
-            return Stack(
-              fit: StackFit.passthrough,
-              clipBehavior: Clip.none,
-              children: [
-                if (group.items.isEmpty)
-                  Center(
-                    child: Text(
-                      isGroupDropHover
-                          ? 'Drop widget here'
-                          : 'Empty ${isHorizontal ? 'Row' : 'Col'}',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        color: isGroupDropHover || isSelected
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  )
-                else
-                  buildFlexContent(),
-
-                // Overlaid selection / hover / drop chrome — zero layout shift!
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 110),
-                      decoration: BoxDecoration(
-                        color: isGroupDropHover
-                            ? colorScheme.primary.withValues(alpha: 0.12)
-                            : isSelected
-                            ? colorScheme.primary.withValues(alpha: 0.06)
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: isGroupDropHover || isSelected
-                              ? colorScheme.primary.withValues(alpha: 0.9)
-                              : _hovered
-                              ? colorScheme.primary.withValues(alpha: 0.45)
-                              : colorScheme.outlineVariant.withValues(alpha: 0.35),
-                          width: isGroupDropHover || isSelected ? 1.5 : 1.0,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                if (isSelected || _hovered)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    child: IgnorePointer(
-                      child: Container(
-                        padding: const .symmetric(horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? colorScheme.primary
-                              : colorScheme.surfaceContainerHigh,
-                          borderRadius: const BorderRadius.only(bottomRight: Radius.circular(4)),
-                        ),
-                        child: Text(
-                          tag,
-                          style: TextStyle(
-                            fontFamily: 'jetbrains_mono',
-                            fontSize: 9,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected
-                                ? colorScheme.onPrimary
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
+class const _ContainerDragFeedback({required final String label}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const .symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: colorScheme.primary,
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.3),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            Icon(LucideIcons.move, size: 13, color: colorScheme.onPrimary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'jetbrains_mono',
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onPrimary,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Zero-shift editable widget wrapper:
+class const _ContainerDropPreview({required final LayoutDropZone zone}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final (alignment, widthFactor, heightFactor) = switch (zone) {
+      LayoutDropZone.left => (Alignment.centerLeft, 0.5, 1.0),
+      LayoutDropZone.right => (Alignment.centerRight, 0.5, 1.0),
+      LayoutDropZone.top => (Alignment.topCenter, 1.0, 0.5),
+      LayoutDropZone.bottom => (Alignment.bottomCenter, 1.0, 0.5),
+      LayoutDropZone.swap => (Alignment.center, 1.0, 1.0),
+    };
+
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Align(
+          alignment: alignment,
+          child: FractionallySizedBox(
+            widthFactor: widthFactor,
+            heightFactor: heightFactor,
+            child: Container(
+              alignment: .center,
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.22),
+                border: Border.all(color: colorScheme.primary, width: 2),
+              ),
+              child: Container(
+                padding: const .symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  zone == LayoutDropZone.swap ? 'SWAP' : 'DOCK ${zone.name.toUpperCase()}',
+                  style: TextStyle(
+                    fontFamily: 'jetbrains_mono',
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class const _RootEdgeDropStrip({required final String rootId, required final LayoutDropZone zone})
+    extends StatelessWidget {
+  static const double _stripThickness = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final editController = _LayoutTreeScope.of(context).editController!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final isTop = zone == LayoutDropZone.top;
+    final isBottom = zone == LayoutDropZone.bottom;
+    final isLeft = zone == LayoutDropZone.left;
+    final isRight = zone == LayoutDropZone.right;
+
+    return Positioned(
+      top: isBottom ? null : 0,
+      bottom: isTop ? null : 0,
+      left: isRight ? null : 0,
+      right: isLeft ? null : 0,
+      height: (isTop || isBottom) ? _stripThickness : null,
+      width: (isLeft || isRight) ? _stripThickness : null,
+      child: DragTarget<LayoutNodeDragPayload>(
+        onWillAcceptWithDetails: (d) => d.data.nodeId != rootId,
+        onAcceptWithDetails: (d) => editController.moveNode(
+          sourceId: d.data.nodeId,
+          targetId: rootId,
+          zone: zone,
+          dockToRoot: true,
+        ),
+        builder: (context, candidates, _) {
+          if (candidates.isEmpty) return const SizedBox.expand();
+          return IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.45),
+                border: Border.all(color: colorScheme.primary, width: 1.5),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ====== Editable Group Widget ===================================================================
+
+/// Editable widget wrapper:
 /// - Wraps the real widget in [IgnorePointer] so drags move the item instead of clicking/seeking.
 /// - Detects leading-half vs trailing-half pointer hover during drag and overlays an insertion line.
 class const _EditableGroupWidget({
@@ -875,8 +1152,6 @@ class const _EditableGroupWidget({
   required final int index,
   required final String groupId,
   required final LayoutAxis axis,
-  required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
-  required final LayoutEditController editController,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -901,15 +1176,22 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = _LayoutTreeScope.of(context);
+    final editController = scope.editController!;
+    final onCursorOverrideChanged = scope.onCursorOverrideChanged;
     final colorScheme = Theme.of(context).colorScheme;
 
     final draggable = Draggable<LayoutWidgetDragPayload>(
       data: LayoutWidgetDragPayload(widgetType: widget.item.type, sourceItemId: widget.item.id),
       dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: widget.dragFeedbackBuilder(context, widget.item.type),
+      onDragStarted: () => onCursorOverrideChanged(SystemMouseCursors.grabbing),
+      onDragCompleted: () => onCursorOverrideChanged(null),
+      onDragEnd: (_) => onCursorOverrideChanged(null),
+      onDraggableCanceled: (_, _) => onCursorOverrideChanged(null),
+      feedback: scope.dragFeedbackBuilder(context, widget.item.type),
       childWhenDragging: Opacity(opacity: 0.25, child: IgnorePointer(child: widget.child)),
       child: MouseRegion(
-        cursor: SystemMouseCursors.grab,
+        cursor: scope.activeCursorOverride != null ? MouseCursor.defer : SystemMouseCursors.grab,
         child: IgnorePointer(child: widget.child),
       ),
     );
@@ -926,7 +1208,7 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
         onAcceptWithDetails: (details) {
           final targetIdx = (_insertBefore ?? true) ? widget.index : widget.index + 1;
           setState(() => _insertBefore = null);
-          widget.editController.placeWidget(
+          editController.placeWidget(
             payload: details.data,
             targetGroupId: widget.groupId,
             targetIndex: targetIdx,
@@ -942,7 +1224,7 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
             children: [
               draggable,
 
-              // Overlaid hover highlight border (zero shift)
+              // Overlaid hover highlight border
               if (_hovered)
                 Positioned.fill(
                   child: IgnorePointer(
@@ -956,7 +1238,7 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
                   ),
                 ),
 
-              // Overlaid drop insertion bar (zero shift)
+              // Overlaid drop insertion bar
               if (showInsert)
                 Positioned(
                   left: _isHorizontal ? (before ? -1.5 : null) : 0,
@@ -987,9 +1269,11 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
                   top: -5,
                   right: -5,
                   child: GestureDetector(
-                    onTap: () => widget.editController.removeWidget(widget.item.id),
+                    onTap: () => editController.removeWidget(widget.item.id),
                     child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
+                      cursor: scope.activeCursorOverride != null
+                          ? MouseCursor.defer
+                          : SystemMouseCursors.click,
                       child: Container(
                         width: 16,
                         height: 16,
