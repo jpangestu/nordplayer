@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show BoxFit, ThemeMode;
+import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
 const currentSchemaVersion = 1;
+
+// ====== App Config ===========================================================================
 
 final class AppConfig(super.builder) extends TypedConfig {
   final themeMode = builder.defineEnum('themeMode', ThemeMode.system, values: ThemeMode.values);
@@ -12,37 +16,11 @@ final class AppConfig(super.builder) extends TypedConfig {
   final windowBackdrop = builder.group('windowBackground', WindowBackdropConfig.new);
   final surface = builder.group('surface', SurfaceConfig.new);
   final performance = builder.group('performance', PerformanceMetricsConfig.new);
-  final ui = builder.group('ui', UiConfig.new);
-}
-
-final class UiConfig(super.builder) extends TypedConfig {
-  final playerBar = builder.group('player_bar', PlayerBarConfig.new);
-  final sidebar = builder.group('sidebar', SidebarConfig.new);
-}
-
-enum PlayerBarSize {
-  compact(height: 68.0, albumArtSize: 44.0, showAlbum: false),
-  standard(height: 84.0, albumArtSize: 56.0, showAlbum: true),
-  spacious(height: 100.0, albumArtSize: 72.0, showAlbum: true);
-
-  const PlayerBarSize({required this.height, required this.albumArtSize, required this.showAlbum});
-
-  final double height;
-  final double albumArtSize;
-  final bool showAlbum;
-}
-
-final class PlayerBarConfig(super.builder) extends TypedConfig {
-  final size = builder.defineEnum('size', PlayerBarSize.standard, values: PlayerBarSize.values);
-}
-
-final class SidebarConfig(super.builder) extends TypedConfig {
-  final width = builder.define('width', 300.0);
 }
 
 enum WindowBackdropType { solid, platformStyle, albumArt, customImage }
 
-final class WindowBackdropConfig(super.builder) extends TypedConfig {
+final class WindowBackdropConfig(super.builder) extends ConfigGroup {
   final type = builder.defineEnum(
     'type',
     WindowBackdropType.solid,
@@ -54,7 +32,7 @@ final class WindowBackdropConfig(super.builder) extends TypedConfig {
   final customImage = builder.group('customImage', CustomImageConfig.new);
 }
 
-final class PlatformStyleConfig(super.builder) extends TypedConfig {
+final class PlatformStyleConfig(super.builder) extends ConfigGroup {
   final windows = builder.defineEnum(
     'windows',
     WindowsWindowStyle.acrylic,
@@ -62,24 +40,24 @@ final class PlatformStyleConfig(super.builder) extends TypedConfig {
   );
 }
 
-final class AlbumArtConfig(super.builder) extends TypedConfig {
+final class AlbumArtConfig(super.builder) extends ConfigGroup {
   final fit = builder.defineEnum('fit', BoxFit.cover, values: BoxFit.values);
   final blurRadius = builder.define('blurRadius', 20.0);
 }
 
-final class CustomImageConfig(super.builder) extends TypedConfig {
+final class CustomImageConfig(super.builder) extends ConfigGroup {
   final fit = builder.defineEnum('fit', BoxFit.cover, values: BoxFit.values);
   final blurRadius = builder.define('blurRadius', 20.0);
 }
 
-final class SurfaceConfig(super.builder) extends TypedConfig {
+final class SurfaceConfig(super.builder) extends ConfigGroup {
   final blurRadius = builder.define('blurRadius', 20.0);
   final opacityLow = builder.define('opacityLow', 0.5);
   final opacityMid = builder.define('opacityMid', 0.7);
   final opacityHigh = builder.define('opacityHigh', 0.9);
 }
 
-final class PerformanceMetricsConfig(super.builder) extends TypedConfig {
+final class PerformanceMetricsConfig(super.builder) extends ConfigGroup {
   final metricsVisibility = builder.defineMap('metricsVisibility', const <String, bool>{
     'frameRate': false,
     'frameTime': false,
@@ -100,9 +78,19 @@ final class PerformanceMetricsConfig(super.builder) extends TypedConfig {
   });
 }
 
-// ================================================================================================
-// Riverpod Stuff
-// ================================================================================================
+// ====== Layout Config ===========================================================================
+
+final class LayoutConfig(super.builder) extends TypedConfig {
+  final shellLayout = builder.define<LayoutNode>(
+    'shellLayout',
+    defaultShellLayout,
+    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultShellLayout,
+    toJson: (value) => value.toJson(),
+  );
+}
+
+// ====== Riverpod Stuff ==========================================================================
+
 final _entryProviderCache = Expando<Object>();
 
 /// Extension to add a reactive [provider] getter to [ConfigEntry].
@@ -122,5 +110,9 @@ extension ConfigEntryRiverpodX<T> on ConfigEntry<T> {
 }
 
 final appConfigProvider = Provider<AppConfig>((ref) {
+  throw UnimplementedError('appConfigProvider must be initialized in main.dart');
+});
+
+final layoutConfigProvider = Provider<LayoutConfig>((ref) {
   throw UnimplementedError('appConfigProvider must be initialized in main.dart');
 });

@@ -16,12 +16,22 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final appSupportDir = await getConfigDirectory();
-  final configFile = File(p.join(appSupportDir.path, 'config.json'));
+  final appConfigFile = File(p.join(appSupportDir.path, 'config.json'));
   final appConfig = await TypedConfig.initialize(
-    configFile: configFile,
-    watchConfigFile: true,
+    configFile: appConfigFile,
     create: AppConfig.new,
-    saveDefaultValue: true,
+    watchConfigFile: true,
+    saveDefaultValues: true,
+    schemaVersion: currentSchemaVersion,
+  );
+
+  final layoutDir = await getLayoutDirectory();
+  final layoutConfigFile = File(p.join(layoutDir.path, 'layout.json'));
+  final layoutConfig = await TypedConfig.initialize(
+    configFile: layoutConfigFile,
+    create: LayoutConfig.new,
+    watchConfigFile: true,
+    saveDefaultValues: true,
     schemaVersion: currentSchemaVersion,
   );
 
@@ -31,6 +41,10 @@ void main() async {
         appConfigProvider.overrideWith((ref) {
           ref.onDispose(appConfig.dispose);
           return appConfig;
+        }),
+        layoutConfigProvider.overrideWith((ref) {
+          ref.onDispose(layoutConfig.dispose);
+          return layoutConfig;
         }),
       ],
       child: const NordplayerApp(),
@@ -56,7 +70,10 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
         // Flushes any debounced dirty config changes before window closes
-        await ref.read(appConfigProvider).flush();
+        await Future.wait([
+          ref.read(appConfigProvider).flush(),
+          ref.read(layoutConfigProvider).flush(),
+        ]);
         return AppExitResponse.exit;
       },
     );

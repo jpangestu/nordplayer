@@ -31,6 +31,20 @@ Future<Directory> getConfigDirectory() async {
   return dir;
 }
 
+/// Get the layout configuration directory path inside the config directory.
+/// - Windows: AppData/Roaming/Nordplayer/layout
+/// - Linux: ~/.config/nordplayer/layout
+/// - Others: `<Application Support Directory>/layout`
+Future<Directory> getLayoutDirectory() async {
+  final configDir = await getConfigDirectory();
+  final dir = Directory(p.join(configDir.path, 'layout'));
+
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir;
+}
+
 /// Get the database directory path based on platform standards.
 /// - Windows: AppData/Local/Nordplayer (machine-local)
 /// - Others: Default Application Support Directory (e.g. ~/.local/share on Linux)

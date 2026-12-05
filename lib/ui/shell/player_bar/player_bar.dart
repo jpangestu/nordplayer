@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/ui/shell/adaptive_surface.dart';
 import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart';
 import 'package:nordplayer/ui/shell/player_bar/track_info.dart';
@@ -203,8 +202,6 @@ class _PlayerBarState extends ConsumerState<PlayerBar> {
 
   @override
   Widget build(BuildContext context) {
-    final appConfig = ref.watch(appConfigProvider);
-    final playerBarSize = ref.watch(appConfig.ui.playerBar.size.provider);
     final colorScheme = Theme.of(context).colorScheme;
     final track = _currentTrack;
 
@@ -215,120 +212,127 @@ class _PlayerBarState extends ConsumerState<PlayerBar> {
       _RepeatMode.one => 'Repeat: One',
     };
 
-    return AdaptiveSurface(
-      elevation: .mid,
-      height: playerBarSize.height,
-      padding: const .symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          // Left: Track info
-          Expanded(
-            flex: 2,
-            child: TrackInfo(
-              title: track.title,
-              artist: track.artist,
-              album: track.album,
-              albumArt: track.albumArt,
-              albumArtSize: playerBarSize.albumArtSize,
-              showAlbum: playerBarSize.showAlbum,
-              isFavorite: _favoriteTracks.contains(_trackIndex),
-              onFavoriteTap: _toggleFavorite,
-              onAlbumArtTap: () {},
-              onTitleTap: () {},
-              onArtistTap: () {},
-              onAlbumTap: () {},
-            ),
-          ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final h = constraints.maxHeight.isFinite ? constraints.maxHeight : 84.0;
+        final showAlbum = h >= 76.0;
+        final albumArtSize = (h - 28.0).clamp(36.0, 68.0);
 
-          const SizedBox(width: 16),
+        return AdaptiveSurface(
+          elevation: .mid,
+          padding: const .symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              // Left: Track info
+              Expanded(
+                flex: 2,
+                child: TrackInfo(
+                  title: track.title,
+                  artist: track.artist,
+                  album: track.album,
+                  albumArt: track.albumArt,
+                  albumArtSize: albumArtSize,
+                  showAlbum: showAlbum,
+                  isFavorite: _favoriteTracks.contains(_trackIndex),
+                  onFavoriteTap: _toggleFavorite,
+                  onAlbumArtTap: () {},
+                  onTitleTap: () {},
+                  onArtistTap: () {},
+                  onAlbumTap: () {},
+                ),
+              ),
 
-          // Center: Playback controls + Progress bar
-          Expanded(
-            flex: 3,
-            child: Column(
-              mainAxisAlignment: .center,
-              crossAxisAlignment: .center,
-              children: [
-                Row(
-                  crossAxisAlignment: .center,
+              const SizedBox(width: 16),
+
+              // Center: Playback controls + Progress bar
+              Expanded(
+                flex: 3,
+                child: Column(
                   mainAxisAlignment: .center,
-                  mainAxisSize: .min,
+                  crossAxisAlignment: .center,
                   children: [
-                    IconButton(
-                      onPressed: () => setState(() => _isShuffle = !_isShuffle),
-                      icon: Icon(
-                        LucideIcons.shuffle,
-                        color: _isShuffle ? colorScheme.primary : null,
-                      ),
-                      iconSize: 17,
-                      tooltip: _isShuffle ? 'Shuffle: On' : 'Shuffle: Off',
-                      visualDensity: .compact,
+                    Row(
+                      crossAxisAlignment: .center,
+                      mainAxisAlignment: .center,
+                      mainAxisSize: .min,
+                      children: [
+                        IconButton(
+                          onPressed: () => setState(() => _isShuffle = !_isShuffle),
+                          icon: Icon(
+                            LucideIcons.shuffle,
+                            color: _isShuffle ? colorScheme.primary : null,
+                          ),
+                          iconSize: 17,
+                          tooltip: _isShuffle ? 'Shuffle: On' : 'Shuffle: Off',
+                          visualDensity: .compact,
+                        ),
+                        IconButton(
+                          onPressed: _skipPrevious,
+                          icon: const Icon(LucideIcons.skipBack),
+                          iconSize: 18,
+                          tooltip: 'Previous',
+                          visualDensity: .compact,
+                        ),
+                        IconButton(
+                          onPressed: _togglePlayPause,
+                          icon: Icon(_isPlaying ? LucideIcons.pause : LucideIcons.play),
+                          iconSize: 24,
+                          tooltip: _isPlaying ? 'Pause' : 'Play',
+                          visualDensity: .compact,
+                        ),
+                        IconButton(
+                          onPressed: _skipNext,
+                          icon: const Icon(LucideIcons.skipForward),
+                          iconSize: 18,
+                          tooltip: 'Next',
+                          visualDensity: .compact,
+                        ),
+                        IconButton(
+                          onPressed: _cycleRepeatMode,
+                          icon: Icon(
+                            repeatIcon,
+                            color: _repeatMode != _RepeatMode.off ? colorScheme.primary : null,
+                          ),
+                          iconSize: 17,
+                          tooltip: repeatTooltip,
+                          visualDensity: .compact,
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      onPressed: _skipPrevious,
-                      icon: const Icon(LucideIcons.skipBack),
-                      iconSize: 18,
-                      tooltip: 'Previous',
-                      visualDensity: .compact,
-                    ),
-                    IconButton(
-                      onPressed: _togglePlayPause,
-                      icon: Icon(_isPlaying ? LucideIcons.pause : LucideIcons.play),
-                      iconSize: 24,
-                      tooltip: _isPlaying ? 'Pause' : 'Play',
-                      visualDensity: .compact,
-                    ),
-                    IconButton(
-                      onPressed: _skipNext,
-                      icon: const Icon(LucideIcons.skipForward),
-                      iconSize: 18,
-                      tooltip: 'Next',
-                      visualDensity: .compact,
-                    ),
-                    IconButton(
-                      onPressed: _cycleRepeatMode,
-                      icon: Icon(
-                        repeatIcon,
-                        color: _repeatMode != _RepeatMode.off ? colorScheme.primary : null,
-                      ),
-                      iconSize: 17,
-                      tooltip: repeatTooltip,
-                      visualDensity: .compact,
+                    ProgressBar(
+                      progress: _progress,
+                      total: track.duration,
+                      buffered: _buffered,
+                      timeLabelType: _timeLabelType,
+                      onSeek: _handleSeek,
+                      onRightTimeLabelTap: _toggleTimeLabelType,
                     ),
                   ],
                 ),
-                ProgressBar(
-                  progress: _progress,
-                  total: track.duration,
-                  buffered: _buffered,
-                  timeLabelType: _timeLabelType,
-                  onSeek: _handleSeek,
-                  onRightTimeLabelTap: _toggleTimeLabelType,
-                ),
-              ],
-            ),
-          ),
+              ),
 
-          const SizedBox(width: 16),
+              const SizedBox(width: 16),
 
-          // Right: Volume slider
-          Expanded(
-            flex: 2,
-            child: Align(
-              alignment: .centerRight,
-              child: SizedBox(
-                width: 160,
-                child: VolumeSlider(
-                  volume: _volume,
-                  isMuted: _isMuted,
-                  onChanged: _handleVolumeChanged,
-                  onMute: _toggleMute,
+              // Right: Volume slider
+              Expanded(
+                flex: 2,
+                child: Align(
+                  alignment: .centerRight,
+                  child: SizedBox(
+                    width: 160,
+                    child: VolumeSlider(
+                      volume: _volume,
+                      isMuted: _isMuted,
+                      onChanged: _handleVolumeChanged,
+                      onMute: _toggleMute,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

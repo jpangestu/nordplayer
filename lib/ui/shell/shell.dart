@@ -1,23 +1,85 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
+import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:nordplayer/ui/shell/sidebar/sidebar.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
 import 'package:nordplayer/ui/shell/window_backdrop.dart';
 
-class Shell extends ConsumerWidget {
-  final Widget child;
+class const Shell({super.key, required final Widget child}) extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<Shell> createState() => _ShellState();
+}
 
-  const Shell({super.key, required this.child});
+class _ShellState extends ConsumerState<Shell> {
+  // Stable GlobalKeys preserve panel state (e.g. active playback in PlayerBar or router scroll
+  // position) across layout tree updates.
+  final GlobalKey _sidebarKey = GlobalKey(debugLabel: 'shell_sidebar');
+  final GlobalKey _mainContentKey = GlobalKey(debugLabel: 'shell_content');
+  final GlobalKey _playerBarKey = GlobalKey(debugLabel: 'shell_player_bar');
+
+  Widget _wrapFillPanel(
+    Widget panel,
+    LayoutWidgetRenderContext layoutContext, {
+    double fallbackWidth = 260.0,
+    double fallbackHeight = 220.0,
+  }) {
+    if (layoutContext.isHorizontalGroup) {
+      final sized = SizedBox(
+        height: layoutContext.hasBoundedHeight ? double.infinity : fallbackHeight,
+        child: panel,
+      );
+      return layoutContext.hasBoundedWidth
+          ? Expanded(child: sized)
+          : SizedBox(width: fallbackWidth, child: sized);
+    } else {
+      final sized = SizedBox(
+        width: layoutContext.hasBoundedWidth ? double.infinity : fallbackWidth,
+        child: panel,
+      );
+      return layoutContext.hasBoundedHeight
+          ? Expanded(child: sized)
+          : SizedBox(height: fallbackHeight, child: sized);
+    }
+  }
+
+  Widget _buildShellWidget(
+    BuildContext context,
+    LayoutWidgetItem item,
+    LayoutWidgetRenderContext ctx,
+  ) {
+    final panelType = ShellPanelType.tryFromName(item.type);
+    if (panelType == null) return const SizedBox.shrink();
+
+    return switch (panelType) {
+      ShellPanelType.sidebar => _wrapFillPanel(
+        Sidebar(key: _sidebarKey),
+        ctx,
+        fallbackWidth: 280.0,
+        fallbackHeight: 220.0,
+      ),
+      ShellPanelType.content => _wrapFillPanel(
+        ClipRect(key: _mainContentKey, child: widget.child),
+        ctx,
+        fallbackWidth: 360.0,
+        fallbackHeight: 240.0,
+      ),
+      ShellPanelType.playerBar => _wrapFillPanel(
+        PlayerBar(key: _playerBarKey),
+        ctx,
+        fallbackWidth: 520.0,
+        fallbackHeight: 84.0,
+      ),
+    };
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final appConfig = ref.watch(appConfigProvider);
-    final sidebarWidth = ref.watch(appConfig.ui.sidebar.width.provider);
+  Widget build(BuildContext context) {
+    final layoutConfig = ref.watch(layoutConfigProvider);
+    final layoutRoot = ref.watch(layoutConfig.shellLayout.provider);
     final cursorOverride = ref.watch(cursorOverrideProvider);
-
-    const resizeHitboxSize = 8.0;
 
     return MouseRegion(
       cursor: cursorOverride ?? MouseCursor.defer,
@@ -30,77 +92,18 @@ class Shell extends ConsumerWidget {
               children: [
                 const TitleBar(),
                 Expanded(
-                  child: Stack(
-                    children: [
-                      Row(
-                        children: [
-                          const Sidebar(),
-                          Expanded(child: ClipRect(child: child)),
-                        ],
-                      ),
-                      Positioned(
-                        top: 0,
-                        bottom: 0,
-                        left: sidebarWidth - (resizeHitboxSize / 2),
-                        width: resizeHitboxSize,
-                        child: const _SidebarResizeHandle(),
-                      ),
-                    ],
+                  child: LayoutTreeView(
+                    root: layoutRoot,
+                    widgetBuilder: _buildShellWidget,
+                    dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
+                    onCursorOverrideChanged: (cursor) =>
+                        ref.read(cursorOverrideProvider.notifier).set(cursor),
                   ),
                 ),
-                const PlayerBar(),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SidebarResizeHandle extends ConsumerStatefulWidget {
-  const _SidebarResizeHandle();
-
-  @override
-  ConsumerState<_SidebarResizeHandle> createState() => _SidebarResizeHandleState();
-}
-
-class _SidebarResizeHandleState extends ConsumerState<_SidebarResizeHandle> {
-  static const double _minWidth = 180.0;
-  static const double _maxWidth = 480.0;
-
-  double? _dragStartX;
-  double? _dragStartWidth;
-
-  void _endDrag() {
-    _dragStartX = null;
-    _dragStartWidth = null;
-    ref.read(cursorOverrideProvider.notifier).set(null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final appConfig = ref.watch(appConfigProvider);
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.resizeLeftRight,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (details) {
-          _dragStartX = details.globalPosition.dx;
-          _dragStartWidth = appConfig.ui.sidebar.width.value;
-          ref.read(cursorOverrideProvider.notifier).set(SystemMouseCursors.resizeLeftRight);
-        },
-        onHorizontalDragUpdate: (details) {
-          if (_dragStartX == null || _dragStartWidth == null) return;
-          final deltaX = details.globalPosition.dx - _dragStartX!;
-          appConfig.ui.sidebar.width.value = (_dragStartWidth! + deltaX).clamp(
-            _minWidth,
-            _maxWidth,
-          );
-        },
-        onHorizontalDragEnd: (_) => _endDrag(),
-        onHorizontalDragCancel: _endDrag,
       ),
     );
   }

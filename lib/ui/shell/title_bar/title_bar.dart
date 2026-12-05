@@ -13,9 +13,7 @@ import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_pa
 import 'package:nordplayer/ui/shell/title_bar/window_control/breeze.dart';
 import 'package:nordplayer/ui/shell/title_bar/window_control/windows11.dart';
 
-class TitleBar extends ConsumerWidget {
-  const TitleBar({super.key});
-
+class const TitleBar({super.key}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final nativeWindow = ref.read(nativeWindowProvider);

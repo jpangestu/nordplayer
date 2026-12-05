@@ -705,7 +705,7 @@ packages:
       path: "../typed_config"
       relative: true
     source: path
-    version: "0.2.5"
+    version: "0.3.0"
   typed_data:
     dependency: transitive
     description:
