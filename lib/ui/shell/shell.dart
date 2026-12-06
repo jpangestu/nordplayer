@@ -79,43 +79,23 @@ class _ShellState extends ConsumerState<Shell> {
   Widget build(BuildContext context) {
     final layoutConfig = ref.watch(layoutConfigProvider);
     final layoutRoot = ref.watch(layoutConfig.shellLayout.provider);
-    final cursorOverride = ref.watch(cursorOverrideProvider);
 
-    return MouseRegion(
-      cursor: cursorOverride ?? MouseCursor.defer,
-      child: IgnorePointer(
-        ignoring: cursorOverride != null,
-        child: WindowBackdrop(
-          child: Material(
-            type: .transparency,
-            child: Column(
-              children: [
-                const TitleBar(),
-                Expanded(
-                  child: LayoutTreeView(
-                    root: layoutRoot,
-                    widgetBuilder: _buildShellWidget,
-                    dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-                    onCursorOverrideChanged: (cursor) =>
-                        ref.read(cursorOverrideProvider.notifier).set(cursor),
-                  ),
-                ),
-              ],
+    return WindowBackdrop(
+      child: Material(
+        type: .transparency,
+        child: Column(
+          children: [
+            const TitleBar(),
+            Expanded(
+              child: LayoutTreeView(
+                root: layoutRoot,
+                widgetBuilder: _buildShellWidget,
+                dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
-}
-
-final cursorOverrideProvider = NotifierProvider<CursorOverrideNotifier, MouseCursor?>(
-  CursorOverrideNotifier.new,
-);
-
-class CursorOverrideNotifier extends Notifier<MouseCursor?> {
-  @override
-  MouseCursor? build() => null;
-
-  void set(MouseCursor? cursor) => state = cursor;
 }

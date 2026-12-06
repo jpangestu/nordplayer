@@ -71,7 +71,7 @@ class const TitleBar({super.key}) extends ConsumerWidget {
                         ),
                       ),
                       const Spacer(),
-                      const PerformanceIndicator(),
+                      const RepaintBoundary(child: PerformanceIndicator()),
                       const SizedBox(width: 4),
                     ],
                   ),

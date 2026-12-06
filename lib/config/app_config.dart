@@ -16,6 +16,7 @@ final class AppConfig(super.builder) extends TypedConfig {
   final windowBackdrop = builder.group('windowBackground', WindowBackdropConfig.new);
   final surface = builder.group('surface', SurfaceConfig.new);
   final performance = builder.group('performance', PerformanceMetricsConfig.new);
+  final layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
 }
 
 enum WindowBackdropType { solid, platformStyle, albumArt, customImage }
@@ -76,6 +77,10 @@ final class PerformanceMetricsConfig(super.builder) extends ConfigGroup {
     'ramCommitted': false,
     'ramTotal': false,
   });
+}
+
+final class LayoutEditorConfig(super.builder) extends ConfigGroup {
+  final leftBarWidth = builder.define('leftBarWidth', 260.0);
 }
 
 // ====== Layout Config ===========================================================================
