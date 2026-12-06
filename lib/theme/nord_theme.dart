@@ -34,9 +34,10 @@ final nordTheme = AppTheme(id: 0, name: 'Nord', dark: nordDarkPalette, light: no
 
 final nordDarkPalette = ColorPalette(
   brightness: Brightness.dark,
-  // Accents (Frost)
+  // Accents (Frost & Aurora)
   primary: NordColors.nord8,
   secondary: NordColors.nord9,
+  tertiary: NordColors.nord15,
   // Surfaces (Polar Night Ramp)
   surface: NordColors.nord0,
   surfaceContainer: NordColors.nord1,
@@ -56,9 +57,10 @@ final nordDarkPalette = ColorPalette(
 
 final nordLightPalette = ColorPalette(
   brightness: Brightness.light,
-  // Accents (Frost)
+  // Accents (Frost & Aurora)
   primary: NordColors.nord10, // Deep arctic blue for high light-mode contrast
   secondary: NordColors.nord8,
+  tertiary: NordColors.nord15,
   // Surfaces (Snow Storm Ramp)
   surface: NordColors.nord6, // Base light canvas
   surfaceContainer: NordColors.nord5, // Elevated panels / sidebars

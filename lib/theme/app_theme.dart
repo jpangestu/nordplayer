@@ -52,6 +52,7 @@ class ColorPalette({
   // Accents
   required final Color primary, // Play button, active track, seekbar progress
   required final Color secondary, // Secondary highlights, chips
+  required final Color tertiary, // Contrasting accent (e.g. layout widgets/components)
   // Surfaces (Material 3 Surface Elevation Ramp)
   required final Color surface, // App background / scaffold / base canvas
   final Color? surfaceContainerLow, // Section groups
@@ -110,8 +111,12 @@ extension ColorPaletteExtension on ColorPalette {
       // Accents
       primary: primary,
       onPrimary: isDark ? surface : Colors.white,
+      primaryContainer: Color.lerp(surfaceContainerHigh, primary, 0.22)!,
+      onPrimaryContainer: text,
       secondary: secondary,
       onSecondary: isDark ? surface : Colors.white,
+      tertiary: tertiary,
+      onTertiary: isDark ? surface : Colors.white,
 
       // Surface Elevation Ramp
       surface: surface,

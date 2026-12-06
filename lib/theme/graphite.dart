@@ -8,6 +8,7 @@ final graphiteDarkPalette = ColorPalette(
   brightness: Brightness.dark,
   primary: const Color(0xFF7491AE),
   secondary: const Color(0xFFA0AAB2),
+  tertiary: const Color(0xFF9D8EC7),
   surface: const Color(0xFF14161A),
   surfaceContainer: const Color(0xFF1E2227),
   surfaceContainerHigh: const Color(0xFF262A31),
