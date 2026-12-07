@@ -111,7 +111,7 @@ class const _AlbumArt({
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
-          border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.35)),
+          border: Border.all(color: colorScheme.outlineVariant),
         ),
         child: ClipRRect(
           borderRadius: borderRadius,

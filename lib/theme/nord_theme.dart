@@ -45,9 +45,9 @@ final nordDarkPalette = ColorPalette(
   // Typography (Snow Storm)
   text: NordColors.nord6,
   textMuted: NordColors.nord4,
-  // Borders & Outlines (Polar Night)
-  border: NordColors.nord3,
-  outline: NordColors.nord3,
+  // Borders & Outlines (Brightened Polar Night for contrast over nord1/nord2)
+  border: const Color(0xFF566177),
+  outline: const Color(0xFF7B88A1),
   // Semantics (Aurora & Frost)
   success: NordColors.nord14,
   warning: NordColors.nord13,
@@ -69,7 +69,7 @@ final nordLightPalette = ColorPalette(
   text: NordColors.nord0, // Crisp dark text
   textMuted: NordColors.nord3, // Muted secondary text
   // Borders & Outlines (Snow Storm / Polar Night)
-  border: NordColors.nord4, // Subtle dividers
+  border: const Color(0xFFC4CDDC), // Subtle dividers visible over nord4/nord5
   outline: NordColors.nord3, // Functional input / switch borders
   // Semantics (Aurora & Frost)
   success: NordColors.nord14,

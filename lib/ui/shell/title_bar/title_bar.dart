@@ -39,9 +39,7 @@ class const TitleBar({super.key}) extends ConsumerWidget {
                 alpha: (themeOverlayOpacity + 0.2).clamp(0.0, 1.0),
               )
             : colorScheme.surfaceContainer,
-        border: Border(
-          bottom: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.35), width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant, width: 1)),
       ),
       child: Stack(
         children: [

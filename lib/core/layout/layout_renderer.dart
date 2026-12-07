@@ -104,17 +104,21 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
       valueListenable: controller,
       builder: (context, editState, _) {
         final activeController = editState.isEditing ? controller : null;
-        final content = (!editState.isEditing || _activeDrag != _DragKind.container)
+        // Always keep Stack mounted while editing so starting a container drag
+        // doesn't swap element types and unmount the active Draggable subtree.
+        final content = !editState.isEditing
             ? rootNodeView
             : Stack(
                 fit: StackFit.passthrough,
                 clipBehavior: Clip.none,
                 children: [
                   rootNodeView,
-                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.top),
-                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.bottom),
-                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.left),
-                  _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.right),
+                  if (_activeDrag == _DragKind.container) ...[
+                    _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.top),
+                    _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.bottom),
+                    _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.left),
+                    _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.right),
+                  ],
                 ],
               );
 
@@ -937,7 +941,9 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
           if (_badgeHovered) setState(() => _badgeHovered = false);
           onDragKindChanged?.call(_DragKind.container);
         },
-        onDragEnd: (_) => onDragKindChanged?.call(null),
+        // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
+        onDragCompleted: () => onDragKindChanged?.call(null),
+        onDraggableCanceled: (_, _) => onDragKindChanged?.call(null),
         feedback: _ContainerDragFeedback(label: '${group.id} · $tag'),
         child: MouseRegion(
           cursor: scope.activeCursorOverride != null ? MouseCursor.defer : SystemMouseCursors.grab,
@@ -1268,7 +1274,9 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
       data: LayoutWidgetDragPayload(widgetType: widget.item.type, sourceItemId: widget.item.id),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: () => onDragKindChanged?.call(_DragKind.widget),
-      onDragEnd: (_) => onDragKindChanged?.call(null),
+      // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
+      onDragCompleted: () => onDragKindChanged?.call(null),
+      onDraggableCanceled: (_, _) => onDragKindChanged?.call(null),
       feedback: scope.dragFeedbackBuilder(context, widget.item.type),
       childWhenDragging: Opacity(opacity: 0.25, child: IgnorePointer(child: widget.child)),
       child: MouseRegion(

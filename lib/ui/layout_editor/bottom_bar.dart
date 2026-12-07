@@ -10,7 +10,7 @@ class const EditorBottomBar({super.key, final double height = 26.0}) extends Sta
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainer,
-        border: Border(top: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.45))),
+        border: Border(top: BorderSide(color: colorScheme.outlineVariant)),
       ),
       child: const Row(children: []),
     );
