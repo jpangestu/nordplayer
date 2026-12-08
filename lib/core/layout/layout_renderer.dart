@@ -944,7 +944,7 @@ class _GroupContainerViewState extends State<_GroupContainerView> {
         // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
         onDragCompleted: () => onDragKindChanged?.call(null),
         onDraggableCanceled: (_, _) => onDragKindChanged?.call(null),
-        feedback: _ContainerDragFeedback(label: '${group.id} · $tag'),
+        feedback: _ContainerDragFeedback(label: group.name != null ? '${group.name} · $tag' : tag),
         child: MouseRegion(
           cursor: scope.activeCursorOverride != null ? MouseCursor.defer : SystemMouseCursors.grab,
           onEnter: (_) => setState(() => _badgeHovered = true),

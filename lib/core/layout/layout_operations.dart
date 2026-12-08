@@ -84,7 +84,7 @@ abstract final class LayoutOps {
     }
 
     if (normalizedChildren.isEmpty) {
-      return GroupContainer(id: split.id, size: split.size, axis: split.axis);
+      return GroupContainer(id: split.id, name: split.name, size: split.size, axis: split.axis);
     }
 
     if (normalizedChildren.length == 1) {
@@ -321,6 +321,26 @@ abstract final class LayoutOps {
           ? LayoutAxis.horizontal
           : LayoutAxis.vertical;
       final insertBefore = zone == LayoutDropZone.left || zone == LayoutDropZone.top;
+
+      // Reorder or re-orient in place when source is a direct child of root so root preserves
+      // its id, name, spacing, and padding instead of being unwrapped and recreated.
+      if (root is SplitContainer && root.children.any((c) => c.id == sourceId)) {
+        if (root.axis == axis) {
+          final nextChildren = root.children.where((c) => c.id != sourceId).toList();
+          nextChildren.insert(insertBefore ? 0 : nextChildren.length, source);
+          return normalize(root.copyWith(children: nextChildren));
+        }
+        if (root.children.length == 2) {
+          final remaining = root.children.firstWhere((c) => c.id != sourceId);
+          return normalize(
+            root.copyWith(
+              axis: axis,
+              children: insertBefore ? [source, remaining] : [remaining, source],
+            ),
+          );
+        }
+      }
+
       final withoutSource = removeNode(root, sourceId);
       if (withoutSource == root) return root;
 
@@ -370,6 +390,32 @@ abstract final class LayoutOps {
         ? LayoutAxis.horizontal
         : LayoutAxis.vertical;
     final insertBefore = zone == LayoutDropZone.left || zone == LayoutDropZone.top;
+
+    // Reorder or re-orient in place when source and target share the same parent split so the
+    // parent preserves its id, name, spacing, padding, and sibling sizes.
+    final sourceParent = parentOf(root, sourceId);
+    final targetParent = parentOf(root, targetId);
+    if (sourceParent != null && targetParent != null && sourceParent.id == targetParent.id) {
+      if (sourceParent.axis == axis) {
+        return updateNode(root, sourceParent.id, (n) {
+          final s = n as SplitContainer;
+          final list = s.children.where((c) => c.id != sourceId).toList();
+          final targetIdx = list.indexWhere((c) => c.id == targetId);
+          if (targetIdx == -1) return s;
+          list.insert(insertBefore ? targetIdx : targetIdx + 1, source);
+          return s.copyWith(children: list);
+        });
+      }
+      if (sourceParent.children.length == 2) {
+        return updateNode(root, sourceParent.id, (n) {
+          final s = n as SplitContainer;
+          return s.copyWith(
+            axis: axis,
+            children: insertBefore ? [source, target] : [target, source],
+          );
+        });
+      }
+    }
 
     final withoutSource = removeNode(root, sourceId);
     if (findNode(withoutSource, targetId) == null) return root;

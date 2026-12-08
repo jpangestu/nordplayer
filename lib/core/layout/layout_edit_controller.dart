@@ -158,6 +158,10 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     push(LayoutOps.updateNode(root, nodeId, transform));
   }
 
+  void renameNode(String nodeId, String? name) {
+    updateNode(nodeId, (node) => node.withName(name));
+  }
+
   void placeWidget({
     required LayoutWidgetDragPayload payload,
     required String targetGroupId,

@@ -212,9 +212,16 @@ void syncLayoutIdCounter(LayoutNode root) {
 @immutable
 sealed class const LayoutNode({
   required final String id,
+  final String? name,
   final LayoutSize size = const FlexSize(1.0),
 }) {
+  String get defaultLabel;
+
+  String get displayName => (name != null && name!.isNotEmpty) ? name! : defaultLabel;
+
   LayoutNode withSize(LayoutSize nextSize);
+
+  LayoutNode withName(String? nextName);
 
   Map<String, dynamic> toJson();
 
@@ -231,6 +238,7 @@ sealed class const LayoutNode({
 /// Structural container that divides space along [axis] into resizable child panes.
 final class const SplitContainer({
   required super.id,
+  super.name,
   super.size = const FlexSize(1.0),
   final LayoutAxis axis = LayoutAxis.horizontal,
   final double spacing = 0.0,
@@ -238,7 +246,25 @@ final class const SplitContainer({
   final List<LayoutNode> children = const [],
 }) extends LayoutNode {
   @override
+  String get defaultLabel => axis == LayoutAxis.horizontal ? 'Row Split' : 'Col Split';
+
+  @override
   SplitContainer withSize(LayoutSize nextSize) => copyWith(size: nextSize);
+
+  @override
+  SplitContainer withName(String? nextName) {
+    final trimmed = nextName?.trim();
+    final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    return SplitContainer(
+      id: id,
+      name: normalized,
+      size: size,
+      axis: axis,
+      spacing: spacing,
+      padding: padding,
+      children: children,
+    );
+  }
 
   SplitContainer copyWith({
     LayoutSize? size,
@@ -249,6 +275,7 @@ final class const SplitContainer({
   }) {
     return SplitContainer(
       id: id,
+      name: name,
       size: size ?? this.size,
       axis: axis ?? this.axis,
       spacing: spacing ?? this.spacing,
@@ -261,6 +288,7 @@ final class const SplitContainer({
   Map<String, dynamic> toJson() => {
     'node': 'split',
     'id': id,
+    if (name != null) 'name': name,
     'size': size.toJson(),
     'axis': axis.name,
     if (spacing != 0.0) 'spacing': spacing,
@@ -275,6 +303,8 @@ final class const SplitContainer({
         ? json['id'] as String
         : nextLayoutId('s');
     _bumpLayoutIdCounter(id);
+    final rawName = json['name'];
+    final name = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : null;
     final axis =
         LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
     final spacing = (json['spacing'] is num)
@@ -299,6 +329,7 @@ final class const SplitContainer({
 
     return SplitContainer(
       id: id,
+      name: name,
       size: size,
       axis: axis,
       spacing: spacing,
@@ -311,6 +342,7 @@ final class const SplitContainer({
   bool operator ==(Object other) =>
       other is SplitContainer &&
       other.id == id &&
+      other.name == name &&
       other.size == size &&
       other.axis == axis &&
       other.spacing == spacing &&
@@ -319,13 +351,14 @@ final class const SplitContainer({
 
   @override
   int get hashCode =>
-      Object.hash('split', id, size, axis, spacing, padding, Object.hashAll(children));
+      Object.hash('split', id, name, size, axis, spacing, padding, Object.hashAll(children));
 }
 
 /// Leaf container that arranges widgets along [axis] with [mainAlignment], [crossAlignment], [gap],
 /// and [padding].
 final class const GroupContainer({
   required super.id,
+  super.name,
   super.size = const FlexSize(1.0),
   final LayoutAxis axis = LayoutAxis.horizontal,
   final LayoutAlign mainAlignment = LayoutAlign.center,
@@ -335,7 +368,27 @@ final class const GroupContainer({
   final List<LayoutWidgetItem> items = const [],
 }) extends LayoutNode {
   @override
+  String get defaultLabel => axis == LayoutAxis.horizontal ? 'Row Group' : 'Col Group';
+
+  @override
   GroupContainer withSize(LayoutSize nextSize) => copyWith(size: nextSize);
+
+  @override
+  GroupContainer withName(String? nextName) {
+    final trimmed = nextName?.trim();
+    final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    return GroupContainer(
+      id: id,
+      name: normalized,
+      size: size,
+      axis: axis,
+      mainAlignment: mainAlignment,
+      crossAlignment: crossAlignment,
+      gap: gap,
+      padding: padding,
+      items: items,
+    );
+  }
 
   GroupContainer copyWith({
     LayoutSize? size,
@@ -348,6 +401,7 @@ final class const GroupContainer({
   }) {
     return GroupContainer(
       id: id,
+      name: name,
       size: size ?? this.size,
       axis: axis ?? this.axis,
       mainAlignment: mainAlignment ?? this.mainAlignment,
@@ -362,6 +416,7 @@ final class const GroupContainer({
   Map<String, dynamic> toJson() => {
     'node': 'group',
     'id': id,
+    if (name != null) 'name': name,
     'size': size.toJson(),
     'axis': axis.name,
     'mainAlignment': mainAlignment.name,
@@ -378,6 +433,8 @@ final class const GroupContainer({
         ? json['id'] as String
         : nextLayoutId('g');
     _bumpLayoutIdCounter(id);
+    final rawName = json['name'];
+    final name = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : null;
     final axis =
         LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
     final mainAlignment =
@@ -405,6 +462,7 @@ final class const GroupContainer({
 
     return GroupContainer(
       id: id,
+      name: name,
       size: size,
       axis: axis,
       mainAlignment: mainAlignment,
@@ -419,6 +477,7 @@ final class const GroupContainer({
   bool operator ==(Object other) =>
       other is GroupContainer &&
       other.id == id &&
+      other.name == name &&
       other.size == size &&
       other.axis == axis &&
       other.mainAlignment == mainAlignment &&
@@ -431,6 +490,7 @@ final class const GroupContainer({
   int get hashCode => Object.hash(
     'group',
     id,
+    name,
     size,
     axis,
     mainAlignment,
