@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
-import 'package:nordplayer/ui/layout_editor/bottom_bar.dart';
 import 'package:nordplayer/ui/layout_editor/canvas.dart';
 import 'package:nordplayer/ui/layout_editor/left_bar.dart';
 import 'package:nordplayer/ui/layout_editor/right_bar.dart';
@@ -79,7 +78,15 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                       Row(
                         children: [
                           if (_showLeftBar)
-                            SizedBox(width: leftBarWidth, child: const EditorLeftBar()),
+                            SizedBox(
+                              width: leftBarWidth,
+                              child: EditorLeftBar(
+                                root: root,
+                                controller: _editController,
+                                selectedNodeId: editState.selectedNode?.id,
+                                isPreview: _isPreview,
+                              ),
+                            ),
                           Expanded(
                             child: EditorCanvas(
                               root: root,
@@ -107,7 +114,6 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                     ],
                   ),
                 ),
-                const EditorBottomBar(),
               ],
             );
           },

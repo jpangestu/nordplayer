@@ -1,10 +1,10 @@
 import 'package:nordplayer/core/layout/layout.dart';
 
 /// Dockable panel types available inside the main [Shell].
-enum ShellPanelType {
-  sidebar,
-  content,
-  playerBar;
+enum const ShellPanelType(final String label) {
+  sidebar('Sidebar'),
+  content('Main Content'),
+  playerBar('Player Bar');
 
   static ShellPanelType? tryFromName(String name) {
     for (final value in values) {

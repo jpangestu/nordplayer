@@ -31,14 +31,8 @@ class const EditorCanvas({
     );
   }
 
-  String _panelLabel(String widgetType) {
-    return switch (ShellPanelType.tryFromName(widgetType)) {
-      ShellPanelType.sidebar => 'Sidebar',
-      ShellPanelType.content => 'Main Content',
-      ShellPanelType.playerBar => 'Player Bar',
-      null => widgetType,
-    };
-  }
+  String _panelLabel(String widgetType) =>
+      ShellPanelType.tryFromName(widgetType)?.label ?? widgetType;
 
   Widget _buildPreviewWidget(
     BuildContext context,
