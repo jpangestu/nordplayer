@@ -28,7 +28,7 @@ class Windows11WindowControl extends ConsumerWidget {
         BaseButton(
           svgAssetPath: 'assets/icons/window_control/windows11/e921_chrome_minimize.svg',
           buttonHeight: 34,
-          buttonWidth: 47.2,
+          buttonWidth: 38,
           enableSplash: false,
           iconSize: 13,
           iconColor: defaultIconColor,
@@ -44,7 +44,7 @@ class Windows11WindowControl extends ConsumerWidget {
               ? 'assets/icons/window_control/windows11/e923_chrome_restore.svg'
               : 'assets/icons/window_control/windows11/e922_chrome_maximize.svg',
           buttonHeight: 34,
-          buttonWidth: 47.2,
+          buttonWidth: 38,
           enableSplash: false,
           iconSize: 13,
           iconColor: defaultIconColor,
@@ -58,7 +58,7 @@ class Windows11WindowControl extends ConsumerWidget {
         BaseButton(
           svgAssetPath: 'assets/icons/window_control/windows11/e8bb_chrome_close.svg',
           buttonHeight: 34,
-          buttonWidth: 47.2,
+          buttonWidth: 38,
           enableSplash: false,
           iconSize: 13,
           iconColor: defaultIconColor,

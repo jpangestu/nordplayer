@@ -19,7 +19,7 @@ enum PerformanceMetric {
   gpuVram(key: 'gpuVram', label: 'GPU VRAM'),
   gpuShared(key: 'gpuShared', label: 'GPU Shared'),
   ramPrivate(key: 'ramPrivate', label: 'RAM (Private)'),
-  ramRss(key: 'ramRss', label: 'RAM (Working Set)'),
+  ramRss(key: 'ramRss', label: 'RAM (RSS)'),
   ramCommitted(key: 'ramCommitted', label: 'RAM (Committed)'),
   ramTotal(key: 'ramTotal', label: 'System RAM Total');
 

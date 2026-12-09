@@ -21,20 +21,17 @@ class PerformanceIndicator extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    return Row(
-      children: [
-        for (final metric in visibleMetrics) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              metric.format(perfMetrics),
-              style: const TextStyle(fontFamily: 'jetbrains_mono', fontSize: 11),
-            ),
-          ),
-          if (metric != visibleMetrics.last)
-            const Text('|', style: TextStyle(fontFamily: 'jetbrains_mono', fontSize: 11)),
-        ],
-      ],
+    final text = visibleMetrics.map((metric) => metric.format(perfMetrics)).join(' | ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontFamily: 'jetbrains_mono', fontSize: 11),
+      ),
     );
   }
 }

@@ -34,11 +34,13 @@ class const TitleBar({super.key}) extends ConsumerWidget {
     return Container(
       height: 34,
       decoration: BoxDecoration(
-        color: windowBackdropType != WindowBackdropType.solid
-            ? colorScheme.surfaceContainer.withValues(
-                alpha: (themeOverlayOpacity + 0.2).clamp(0.0, 1.0),
-              )
-            : colorScheme.surfaceContainer,
+        color:
+            windowBackdropType == WindowBackdropType.solid ||
+                windowBackdropType == WindowBackdropType.platformStyle
+            ? colorScheme.surfaceContainer
+            : colorScheme.surfaceContainer.withValues(
+                alpha: (themeOverlayOpacity + 0.4).clamp(0.0, 1.0),
+              ),
         border: Border(bottom: BorderSide(color: colorScheme.outlineVariant, width: 1)),
       ),
       child: Stack(
@@ -68,8 +70,13 @@ class const TitleBar({super.key}) extends ConsumerWidget {
                           color: titleColor,
                         ),
                       ),
-                      const Spacer(),
-                      const RepaintBoundary(child: PerformanceIndicator()),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: RepaintBoundary(child: PerformanceIndicator()),
+                        ),
+                      ),
                       const SizedBox(width: 4),
                     ],
                   ),
@@ -86,7 +93,7 @@ class const TitleBar({super.key}) extends ConsumerWidget {
                 },
               ),
 
-              const SizedBox(width: 24),
+              const SizedBox(width: 16),
 
               if (Platform.isWindows)
                 const Windows11WindowControl()
