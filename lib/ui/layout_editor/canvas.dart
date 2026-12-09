@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout_edit_controller.dart';
@@ -11,12 +10,13 @@ class const EditorCanvas({
   required final LayoutNode root,
   required final LayoutEditController editController,
   required final void Function(MouseCursor? value) onCursorOverrideChanged,
+  final ValueChanged<bool>? onWidgetDragChanged,
   final bool isPreview = false,
-}) extends ConsumerWidget {
+}) extends StatelessWidget {
   static const IconData _widgetIcon = LucideIcons.layoutGrid;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return ColoredBox(
@@ -27,14 +27,15 @@ class const EditorCanvas({
         dragFeedbackBuilder: _buildDragFeedback,
         editController: isPreview ? null : editController,
         onCursorOverrideChanged: onCursorOverrideChanged,
+        onWidgetDragChanged: onWidgetDragChanged,
       ),
     );
   }
 
-  String _panelLabel(String widgetType) =>
+  static String _panelLabel(String widgetType) =>
       ShellPanelType.tryFromName(widgetType)?.label ?? widgetType;
 
-  Widget _buildPreviewWidget(
+  static Widget _buildPreviewWidget(
     BuildContext context,
     LayoutWidgetItem item,
     LayoutWidgetRenderContext renderContext,
@@ -89,7 +90,7 @@ class const EditorCanvas({
         : SizedBox(height: 160.0, child: sized);
   }
 
-  Widget _buildDragFeedback(BuildContext context, String widgetType) {
+  static Widget _buildDragFeedback(BuildContext context, String widgetType) {
     final colorScheme = Theme.of(context).colorScheme;
     final label = _panelLabel(widgetType);
 

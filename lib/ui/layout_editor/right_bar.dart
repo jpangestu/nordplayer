@@ -121,47 +121,32 @@ class const _HeaderSection({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(icon, size: 14, color: colorScheme.primary),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                node is SplitContainer ? 'Split Container' : 'Group Container',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'inter',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface,
+        SizedBox(
+          height: 20,
+          child: Row(
+            children: [
+              Icon(icon, size: 14, color: colorScheme.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  node is SplitContainer ? 'Split Container' : 'Group Container',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
               ),
-            ),
-            if (parent != null) ...[
-              _IconButton(
-                icon: LucideIcons.arrowUp,
-                tooltip: 'Select parent (${parent.displayName})',
-                onPressed: () => controller.select(parent.id),
-              ),
-              const SizedBox(width: 4),
+              if (parent != null)
+                _IconButton(
+                  icon: LucideIcons.arrowUp,
+                  tooltip: 'Select parent (${parent.displayName})',
+                  onPressed: () => controller.select(parent.id),
+                ),
             ],
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: isRoot ? colorScheme.primaryContainer : colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                isRoot ? 'root' : node.size.shortLabel,
-                style: TextStyle(
-                  fontFamily: 'jetbrains_mono',
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  color: isRoot ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         _TextInput(
@@ -718,11 +703,7 @@ class const _Section({required final String title, required final List<Widget> c
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: 1,
-          margin: const EdgeInsets.symmetric(vertical: 12),
-          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-        ),
+        Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 8)),
         Text(
           title,
           style: TextStyle(

@@ -40,6 +40,7 @@ class const LayoutTreeView({
   required final LayoutDragFeedbackBuilder dragFeedbackBuilder,
   final LayoutEditController? editController,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
+  final ValueChanged<bool>? onWidgetDragChanged,
 }) extends StatefulWidget {
   @override
   State<LayoutTreeView> createState() => _LayoutTreeViewState();
@@ -48,6 +49,11 @@ class const LayoutTreeView({
 class _LayoutTreeViewState extends State<LayoutTreeView> {
   _DragKind? _activeDrag;
   MouseCursor? _activeCursor;
+
+  Widget? _cachedRootView;
+  LayoutNode? _cachedRoot;
+  bool? _cachedBoundedWidth;
+  bool? _cachedBoundedHeight;
 
   void _setActiveCursor(MouseCursor? cursor) {
     if (_activeCursor == cursor) return;
@@ -61,13 +67,25 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
 
   void _setActiveDrag(_DragKind? kind) {
     _setActiveCursor(kind != null ? SystemMouseCursors.grabbing : null);
-    if (_activeDrag != kind && mounted) {
-      setState(() => _activeDrag = kind);
+    if (_activeDrag != kind) {
+      final wasWidget = _activeDrag == _DragKind.widget;
+      final isWidget = kind == _DragKind.widget;
+      if (mounted) {
+        setState(() => _activeDrag = kind);
+      } else {
+        _activeDrag = kind;
+      }
+      if (wasWidget != isWidget) {
+        widget.onWidgetDragChanged?.call(isWidget);
+      }
     }
   }
 
   @override
   void dispose() {
+    if (_activeDrag == _DragKind.widget) {
+      widget.onWidgetDragChanged?.call(false);
+    }
     if (_activeCursor != null) {
       widget.onCursorOverrideChanged?.call(null);
     }
@@ -78,12 +96,25 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
   Widget build(BuildContext context) {
     final controller = widget.editController;
     final rootNodeView = LayoutBuilder(
-      builder: (context, constraints) => _LayoutNodeView(
-        node: widget.root,
-        isRoot: true,
-        hasBoundedWidth: constraints.hasBoundedWidth,
-        hasBoundedHeight: constraints.hasBoundedHeight,
-      ),
+      builder: (context, constraints) {
+        final boundedW = constraints.hasBoundedWidth;
+        final boundedH = constraints.hasBoundedHeight;
+        if (_cachedRootView == null ||
+            !identical(_cachedRoot, widget.root) ||
+            _cachedBoundedWidth != boundedW ||
+            _cachedBoundedHeight != boundedH) {
+          _cachedRoot = widget.root;
+          _cachedBoundedWidth = boundedW;
+          _cachedBoundedHeight = boundedH;
+          _cachedRootView = _LayoutNodeView(
+            node: widget.root,
+            isRoot: true,
+            hasBoundedWidth: boundedW,
+            hasBoundedHeight: boundedH,
+          );
+        }
+        return _cachedRootView!;
+      },
     );
 
     if (controller == null) {
@@ -1315,8 +1346,8 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
             children: [
               draggable,
 
-              // Inset widget hover outline (tertiary hue, visually nested inside container frame)
-              if (showWidgetHover)
+              // Inset widget hover outline + corner remove button
+              if (showWidgetHover) ...[
                 Positioned.fill(
                   child: IgnorePointer(
                     child: Padding(
@@ -1333,6 +1364,14 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
                     ),
                   ),
                 ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: _WidgetRemoveButton(
+                    onPressed: () => editController.removeWidget(widget.item.id),
+                  ),
+                ),
+              ],
 
               // Inset drop insertion bar
               if (showInsert)
@@ -1361,6 +1400,61 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class const _WidgetRemoveButton({required final VoidCallback onPressed}) extends StatefulWidget {
+  @override
+  State<_WidgetRemoveButton> createState() => _WidgetRemoveButtonState();
+}
+
+class _WidgetRemoveButtonState extends State<_WidgetRemoveButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Tooltip(
+      message: 'Remove widget',
+      waitDuration: const Duration(milliseconds: 400),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onPressed,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: _hovered ? colorScheme.error : colorScheme.surfaceContainerHigh,
+              borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(4)),
+              border: Border(
+                left: BorderSide(
+                  color: _hovered
+                      ? colorScheme.error
+                      : colorScheme.tertiary.withValues(alpha: 0.85),
+                  width: 1.5,
+                ),
+                bottom: BorderSide(
+                  color: _hovered
+                      ? colorScheme.error
+                      : colorScheme.tertiary.withValues(alpha: 0.85),
+                  width: 1.5,
+                ),
+              ),
+            ),
+            child: Icon(
+              LucideIcons.x,
+              size: 11,
+              color: _hovered ? colorScheme.onError : colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,13 +12,95 @@ class const EditorLeftBar({
   required final LayoutNode root,
   required final LayoutEditController controller,
   required final String? selectedNodeId,
+  final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
+  final bool isDraggingCanvasWidget = false,
   final bool isPreview = false,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<EditorLeftBar> createState() => _EditorLeftBarState();
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final treeSection = Expanded(
+      child: _TreeViewSection(
+        root: root,
+        controller: controller,
+        selectedNodeId: selectedNodeId,
+        isPreview: isPreview,
+      ),
+    );
+    final divider = Container(height: 1, color: colorScheme.outlineVariant);
+    final widgetsSection = _WidgetsSection(
+      root: root,
+      controller: controller,
+      selectedNodeId: selectedNodeId,
+      onCursorOverrideChanged: onCursorOverrideChanged,
+      isDraggingCanvasWidget: isDraggingCanvasWidget,
+      isPreview: isPreview,
+    );
+
+    return ColoredBox(
+      color: colorScheme.surfaceContainerLow,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxWidgetsHeight = math.min(220.0, constraints.maxHeight * 0.45);
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              treeSection,
+              divider,
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxWidgetsHeight),
+                child: widgetsSection,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
-class _EditorLeftBarState extends State<EditorLeftBar> {
+class const _PanelHeader({required final String title, final Widget? trailing})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: 'inter',
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.7,
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+            ),
+          ),
+          if (trailing != null) ...[const Spacer(), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
+// ====== Tree View ================================================================================
+
+class const _TreeViewSection({
+  required final LayoutNode root,
+  required final LayoutEditController controller,
+  required final String? selectedNodeId,
+  required final bool isPreview,
+}) extends StatefulWidget {
+  @override
+  State<_TreeViewSection> createState() => _TreeViewSectionState();
+}
+
+class _TreeViewSectionState extends State<_TreeViewSection> {
   final Set<String> _collapsedIds = {};
   final FocusNode _treeFocusNode = FocusNode(debugLabel: 'layout_tree_view');
 
@@ -25,7 +109,7 @@ class _EditorLeftBarState extends State<EditorLeftBar> {
   DateTime? _lastTapTime;
 
   @override
-  void didUpdateWidget(EditorLeftBar oldWidget) {
+  void didUpdateWidget(_TreeViewSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selectedNodeId != oldWidget.selectedNodeId && widget.selectedNodeId != null) {
       final path = LayoutOps.pathTo(widget.root, widget.selectedNodeId!);
@@ -47,59 +131,44 @@ class _EditorLeftBarState extends State<EditorLeftBar> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final (:entries, :collapsibleIds) = _collectTree();
 
-    return ColoredBox(
-      color: colorScheme.surfaceContainerLow,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'TREE VIEW',
-              style: TextStyle(
-                fontFamily: 'inter',
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.7,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _PanelHeader(title: 'TREE VIEW'),
+        Expanded(
+          child: Focus(
+            focusNode: _treeFocusNode,
+            onKeyEvent: (node, event) => _handleKeyEvent(node, event, entries, collapsibleIds),
+            child: ListView.builder(
+              padding: const EdgeInsets.only(bottom: 6),
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final isSelected = !entry.isWidget && entry.targetNodeId == widget.selectedNodeId;
+                final isRenaming = !entry.isWidget && _renamingNodeId == entry.targetNodeId;
+                return _TreeRow(
+                  key: ValueKey(entry.key),
+                  entry: entry,
+                  isSelected: isSelected,
+                  isRenaming: isRenaming,
+                  onTap: () => _handleRowTap(entry),
+                  onCommitRename: (text, {required refocusTree}) =>
+                      _commitRename(entry.targetNodeId, text, refocusTree: refocusTree),
+                  onCancelRename: _cancelRename,
+                  onToggleExpand: entry.hasChildren
+                      ? () => _toggleExpanded(entry.targetNodeId)
+                      : null,
+                  onRemoveWidget: (!widget.isPreview && entry.isWidget)
+                      ? () => widget.controller.removeWidget(entry.widgetItem!.id)
+                      : null,
+                );
+              },
             ),
           ),
-          Expanded(
-            child: Focus(
-              focusNode: _treeFocusNode,
-              onKeyEvent: (node, event) => _handleKeyEvent(node, event, entries, collapsibleIds),
-              child: ListView.builder(
-                padding: const EdgeInsets.only(bottom: 6),
-                itemCount: entries.length,
-                itemBuilder: (context, index) {
-                  final entry = entries[index];
-                  final isSelected = !entry.isWidget && entry.targetNodeId == widget.selectedNodeId;
-                  final isRenaming = !entry.isWidget && _renamingNodeId == entry.targetNodeId;
-                  return _TreeRow(
-                    key: ValueKey(entry.key),
-                    entry: entry,
-                    isSelected: isSelected,
-                    isRenaming: isRenaming,
-                    onTap: () => _handleRowTap(entry),
-                    onCommitRename: (text, {required refocusTree}) =>
-                        _commitRename(entry.targetNodeId, text, refocusTree: refocusTree),
-                    onCancelRename: _cancelRename,
-                    onToggleExpand: entry.hasChildren
-                        ? () => _toggleExpanded(entry.targetNodeId)
-                        : null,
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -330,13 +399,34 @@ class const _TreeRow({
   required final void Function(String text, {required bool refocusTree}) onCommitRename,
   required final VoidCallback onCancelRename,
   required final VoidCallback? onToggleExpand,
-}) extends StatelessWidget {
+  final VoidCallback? onRemoveWidget,
+}) extends StatefulWidget {
+  @override
+  State<_TreeRow> createState() => _TreeRowState();
+}
+
+class _TreeRowState extends State<_TreeRow> {
   static const double _rowHeight = 26.0;
   static const double _indentStep = 14.0;
+
+  bool _hovered = false;
+
+  @override
+  void didUpdateWidget(_TreeRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onRemoveWidget == null && _hovered) {
+      _hovered = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final entry = widget.entry;
+    final isSelected = widget.isSelected;
+    final isRenaming = widget.isRenaming;
+    final showRemove = widget.onRemoveWidget != null && _hovered;
+
     final iconColor = isSelected
         ? colorScheme.primary
         : entry.isWidget
@@ -364,10 +454,15 @@ class const _TreeRow({
               : colorScheme.onSurface.withValues(alpha: 0.06),
           splashColor: Colors.transparent,
           highlightColor: Colors.transparent,
-          onTap: isRenaming ? null : onTap,
+          onHover: widget.onRemoveWidget == null
+              ? null
+              : (hovered) {
+                  if (_hovered != hovered) setState(() => _hovered = hovered);
+                },
+          onTap: isRenaming ? null : widget.onTap,
           child: Container(
             height: _rowHeight,
-            padding: const EdgeInsets.only(left: 4, right: 8),
+            padding: EdgeInsets.only(left: 4, right: showRemove ? 4 : 8),
             child: Row(
               children: [
                 for (var i = 0; i < entry.depth; i++)
@@ -387,7 +482,7 @@ class const _TreeRow({
                   child: entry.hasChildren
                       ? GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: onToggleExpand,
+                          onTap: widget.onToggleExpand,
                           child: Center(
                             child: Icon(
                               entry.isExpanded ? LucideIcons.chevronDown : LucideIcons.chevronRight,
@@ -407,8 +502,8 @@ class const _TreeRow({
                   child: isRenaming
                       ? _InlineRenameField(
                           initialValue: entry.label,
-                          onCommit: onCommitRename,
-                          onCancel: onCancelRename,
+                          onCommit: widget.onCommitRename,
+                          onCancel: widget.onCancelRename,
                         )
                       : Text(
                           entry.label,
@@ -421,7 +516,13 @@ class const _TreeRow({
                           ),
                         ),
                 ),
-                if (!isRenaming && entry.sizeTag != null) ...[
+                if (showRemove)
+                  _WidgetActionButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Remove from layout',
+                    onPressed: widget.onRemoveWidget,
+                  )
+                else if (!isRenaming && entry.sizeTag != null) ...[
                   const SizedBox(width: 6),
                   Text(
                     entry.sizeTag!,
@@ -531,6 +632,334 @@ class _InlineRenameFieldState extends State<_InlineRenameField> {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(3),
           borderSide: BorderSide(color: colorScheme.primary),
+        ),
+      ),
+    );
+  }
+}
+
+// ====== Widgets ==================================================================================
+
+class const _WidgetsSection({
+  required final LayoutNode root,
+  required final LayoutEditController controller,
+  required final String? selectedNodeId,
+  required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
+  required final bool isDraggingCanvasWidget,
+  required final bool isPreview,
+}) extends StatelessWidget {
+  Map<String, ({String groupId, String itemId})> _collectPlacements() {
+    final placements = <String, ({String groupId, String itemId})>{};
+
+    void visit(LayoutNode node) {
+      switch (node) {
+        case SplitContainer(:final children):
+          for (final child in children) {
+            visit(child);
+          }
+        case GroupContainer(:final items):
+          for (final item in items) {
+            placements.putIfAbsent(item.type, () => (groupId: node.id, itemId: item.id));
+          }
+      }
+    }
+
+    visit(root);
+    return placements;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final placements = _collectPlacements();
+    final selectedNode = selectedNodeId != null ? LayoutOps.findNode(root, selectedNodeId!) : null;
+    final selectedGroup = switch (selectedNode) {
+      final GroupContainer group => group,
+      _ => null,
+    };
+    final placedCount = ShellPanelType.values
+        .where((type) => placements.containsKey(type.name))
+        .length;
+
+    return DragTarget<LayoutWidgetDragPayload>(
+      onWillAcceptWithDetails: (details) => !isPreview && details.data.sourceItemId != null,
+      onAcceptWithDetails: (details) {
+        if (details.data.sourceItemId case final itemId?) {
+          controller.removeWidget(itemId);
+        }
+      },
+      builder: (context, candidateData, _) {
+        final isDropHover = candidateData.isNotEmpty;
+        final showDropHint = !isPreview && isDraggingCanvasWidget;
+        final highlightDrop = isDropHover || showDropHint;
+        final dropColor = isDropHover
+            ? colorScheme.error
+            : colorScheme.error.withValues(alpha: 0.75);
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          color: isDropHover
+              ? colorScheme.errorContainer.withValues(alpha: 0.30)
+              : showDropHint
+              ? colorScheme.errorContainer.withValues(alpha: 0.12)
+              : Colors.transparent,
+          foregroundDecoration: highlightDrop
+              ? BoxDecoration(
+                  border: Border.all(
+                    color: colorScheme.error.withValues(alpha: isDropHover ? 0.75 : 0.35),
+                    width: isDropHover ? 1.5 : 1.0,
+                  ),
+                )
+              : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PanelHeader(
+                title: 'WIDGETS',
+                trailing: highlightDrop
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(LucideIcons.trash2, size: 11, color: dropColor),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Drop to remove',
+                            style: TextStyle(
+                              fontFamily: 'inter',
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: dropColor,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        '$placedCount/${ShellPanelType.values.length}',
+                        style: TextStyle(
+                          fontFamily: 'jetbrains_mono',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
+                        ),
+                      ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                  itemCount: ShellPanelType.values.length,
+                  itemBuilder: (context, index) {
+                    final panelType = ShellPanelType.values[index];
+                    final placement = placements[panelType.name];
+
+                    return _WidgetRow(
+                      panelType: panelType,
+                      isPlaced: placement != null,
+                      isSelectedGroup: placement != null && placement.groupId == selectedNodeId,
+                      canDrag: !isPreview,
+                      selectedGroupLabel: selectedGroup?.displayName,
+                      onTap: placement != null ? () => controller.select(placement.groupId) : null,
+                      onAdd: !isPreview && placement == null && selectedGroup != null
+                          ? () => controller.placeWidget(
+                              payload: LayoutWidgetDragPayload(widgetType: panelType.name),
+                              targetGroupId: selectedGroup.id,
+                              targetIndex: selectedGroup.items.length,
+                            )
+                          : null,
+                      onRemove: !isPreview && placement != null
+                          ? () => controller.removeWidget(placement.itemId)
+                          : null,
+                      onDragActiveChanged: (active) => onCursorOverrideChanged?.call(
+                        active ? SystemMouseCursors.grabbing : null,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class const _WidgetRow({
+  required final ShellPanelType panelType,
+  required final bool isPlaced,
+  required final bool isSelectedGroup,
+  required final bool canDrag,
+  required final String? selectedGroupLabel,
+  required final VoidCallback? onTap,
+  required final VoidCallback? onAdd,
+  required final VoidCallback? onRemove,
+  required final ValueChanged<bool> onDragActiveChanged,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final iconColor = isPlaced
+        ? colorScheme.tertiary
+        : colorScheme.onSurfaceVariant.withValues(alpha: 0.6);
+    final labelColor = isPlaced
+        ? colorScheme.onSurface
+        : colorScheme.onSurfaceVariant.withValues(alpha: 0.85);
+
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: isSelectedGroup
+            ? colorScheme.primaryContainer.withValues(alpha: 0.45)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          mouseCursor: canDrag
+              ? SystemMouseCursors.grab
+              : (onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic),
+          hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          onTap: onTap,
+          child: Container(
+            height: 26,
+            padding: const EdgeInsets.only(left: 6, right: 4),
+            child: Row(
+              children: [
+                Icon(
+                  LucideIcons.gripVertical,
+                  size: 11.5,
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: canDrag ? 0.5 : 0.2),
+                ),
+                const SizedBox(width: 4),
+                Icon(LucideIcons.layoutGrid, size: 13, color: iconColor),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    panelType.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'inter',
+                      fontSize: 12,
+                      fontWeight: isPlaced ? FontWeight.w500 : FontWeight.w400,
+                      color: labelColor,
+                    ),
+                  ),
+                ),
+                if (isPlaced && onRemove != null)
+                  _WidgetActionButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Remove from layout',
+                    onPressed: onRemove,
+                  )
+                else if (isPlaced)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Icon(
+                      LucideIcons.check,
+                      size: 11.5,
+                      color: colorScheme.tertiary.withValues(alpha: 0.7),
+                    ),
+                  )
+                else if (canDrag)
+                  _WidgetActionButton(
+                    icon: LucideIcons.plus,
+                    tooltip: selectedGroupLabel != null
+                        ? 'Add to $selectedGroupLabel'
+                        : 'Select a group or drag onto canvas',
+                    onPressed: onAdd,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!canDrag) return row;
+
+    return Draggable<LayoutWidgetDragPayload>(
+      data: LayoutWidgetDragPayload(widgetType: panelType.name),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: () => onDragActiveChanged(true),
+      onDragCompleted: () => onDragActiveChanged(false),
+      onDraggableCanceled: (_, _) => onDragActiveChanged(false),
+      feedback: _WidgetDragFeedback(label: panelType.label),
+      childWhenDragging: Opacity(opacity: 0.35, child: row),
+      child: row,
+    );
+  }
+}
+
+class const _WidgetActionButton({
+  required final IconData icon,
+  required final String tooltip,
+  required final VoidCallback? onPressed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final enabled = onPressed != null;
+
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 400),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(3),
+        hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Icon(
+            icon,
+            size: 12,
+            color: colorScheme.onSurfaceVariant.withValues(alpha: enabled ? 0.75 : 0.3),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class const _WidgetDragFeedback({required final String label}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.7)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.2),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.layoutGrid, size: 14, color: colorScheme.tertiary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'inter',
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ],
         ),
       ),
     );
