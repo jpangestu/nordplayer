@@ -63,7 +63,7 @@ class _EditorLeftBarState extends State<EditorLeftBar> {
               'TREE VIEW',
               style: TextStyle(
                 fontFamily: 'inter',
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.7,
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),

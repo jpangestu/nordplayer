@@ -119,5 +119,5 @@ final appConfigProvider = Provider<AppConfig>((ref) {
 });
 
 final layoutConfigProvider = Provider<LayoutConfig>((ref) {
-  throw UnimplementedError('appConfigProvider must be initialized in main.dart');
+  throw UnimplementedError('layoutConfigProvider must be initialized in main.dart');
 });

@@ -95,7 +95,13 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                               onCursorOverrideChanged: _setCursorOverride,
                             ),
                           ),
-                          if (_showRightBar) const EditorRightBar(),
+                          if (_showRightBar)
+                            EditorRightBar(
+                              root: root,
+                              selectedNode: editState.selectedNode,
+                              controller: _editController,
+                              isPreview: _isPreview,
+                            ),
                         ],
                       ),
                       if (_showLeftBar)

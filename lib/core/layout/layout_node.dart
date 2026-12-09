@@ -214,6 +214,8 @@ sealed class const LayoutNode({
   required final String id,
   final String? name,
   final LayoutSize size = const FlexSize(1.0),
+  final LayoutAxis axis = LayoutAxis.horizontal,
+  final EdgeInsets padding = EdgeInsets.zero,
 }) {
   String get defaultLabel;
 
@@ -222,6 +224,10 @@ sealed class const LayoutNode({
   LayoutNode withSize(LayoutSize nextSize);
 
   LayoutNode withName(String? nextName);
+
+  LayoutNode withAxis(LayoutAxis nextAxis);
+
+  LayoutNode withPadding(EdgeInsets nextPadding);
 
   Map<String, dynamic> toJson();
 
@@ -240,9 +246,9 @@ final class const SplitContainer({
   required super.id,
   super.name,
   super.size = const FlexSize(1.0),
-  final LayoutAxis axis = LayoutAxis.horizontal,
+  super.axis = LayoutAxis.horizontal,
   final double spacing = 0.0,
-  final EdgeInsets padding = EdgeInsets.zero,
+  super.padding = EdgeInsets.zero,
   final List<LayoutNode> children = const [],
 }) extends LayoutNode {
   @override
@@ -265,6 +271,12 @@ final class const SplitContainer({
       children: children,
     );
   }
+
+  @override
+  SplitContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
+
+  @override
+  SplitContainer withPadding(EdgeInsets nextPadding) => copyWith(padding: nextPadding);
 
   SplitContainer copyWith({
     LayoutSize? size,
@@ -360,11 +372,11 @@ final class const GroupContainer({
   required super.id,
   super.name,
   super.size = const FlexSize(1.0),
-  final LayoutAxis axis = LayoutAxis.horizontal,
+  super.axis = LayoutAxis.horizontal,
   final LayoutAlign mainAlignment = LayoutAlign.center,
   final LayoutCrossAlign crossAlignment = LayoutCrossAlign.center,
   final double gap = 2.0,
-  final EdgeInsets padding = EdgeInsets.zero,
+  super.padding = EdgeInsets.zero,
   final List<LayoutWidgetItem> items = const [],
 }) extends LayoutNode {
   @override
@@ -389,6 +401,12 @@ final class const GroupContainer({
       items: items,
     );
   }
+
+  @override
+  GroupContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
+
+  @override
+  GroupContainer withPadding(EdgeInsets nextPadding) => copyWith(padding: nextPadding);
 
   GroupContainer copyWith({
     LayoutSize? size,

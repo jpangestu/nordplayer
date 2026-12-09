@@ -43,7 +43,16 @@ class const LayoutEditState({
 class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifier<LayoutEditState> {
   this : super(const LayoutEditState());
 
+  static const Duration _coalesceWindow = Duration(milliseconds: 800);
+
   LayoutNode? _preResizeSnapshot;
+  Object? _lastCoalesceKey;
+  DateTime? _lastCoalesceTime;
+
+  void _clearCoalesce() {
+    _lastCoalesceKey = null;
+    _lastCoalesceTime = null;
+  }
 
   bool get isEditing => value.isEditing;
   LayoutNode? get draft => value.draft;
@@ -57,12 +66,14 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
 
   void enter(LayoutNode initialRoot) {
     _preResizeSnapshot = null;
+    _clearCoalesce();
     syncLayoutIdCounter(initialRoot);
     value = LayoutEditState(isEditing: true, draft: initialRoot, selectedNodeId: initialRoot.id);
   }
 
   void exit() {
     _preResizeSnapshot = null;
+    _clearCoalesce();
     value = const LayoutEditState();
   }
 
@@ -80,7 +91,7 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     );
   }
 
-  void push(LayoutNode nextRoot, {String? selectId}) {
+  void push(LayoutNode nextRoot, {String? selectId, Object? coalesceKey}) {
     final current = value;
     final currentDraft = current.draft;
     if (!current.isEditing || currentDraft == null || currentDraft == nextRoot) return;
@@ -89,11 +100,33 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
         desiredSelection != null && LayoutOps.findNode(nextRoot, desiredSelection) != null
         ? desiredSelection
         : nextRoot.id;
+
+    final now = DateTime.now();
+    final shouldCoalesce =
+        coalesceKey != null &&
+        coalesceKey == _lastCoalesceKey &&
+        _lastCoalesceTime != null &&
+        now.difference(_lastCoalesceTime!) <= _coalesceWindow &&
+        current.undoStack.isNotEmpty;
+
+    final List<LayoutNode> nextUndoStack;
+    if (shouldCoalesce && nextRoot == current.undoStack.last) {
+      nextUndoStack = current.undoStack.sublist(0, current.undoStack.length - 1);
+      _clearCoalesce();
+    } else if (shouldCoalesce) {
+      nextUndoStack = current.undoStack;
+      _lastCoalesceTime = now;
+    } else {
+      nextUndoStack = [...current.undoStack, currentDraft];
+      _lastCoalesceKey = coalesceKey;
+      _lastCoalesceTime = coalesceKey != null ? now : null;
+    }
+
     value = LayoutEditState(
       isEditing: true,
       draft: nextRoot,
       selectedNodeId: validSelection,
-      undoStack: [...current.undoStack, currentDraft],
+      undoStack: nextUndoStack,
       redoStack: const [],
     );
   }
@@ -101,6 +134,7 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
   void undo() {
     final current = value;
     if (!current.canUndo || current.draft == null) return;
+    _clearCoalesce();
     final prev = current.undoStack.last;
     final validSel =
         current.selectedNodeId != null && LayoutOps.findNode(prev, current.selectedNodeId!) != null
@@ -118,6 +152,7 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
   void redo() {
     final current = value;
     if (!current.canRedo || current.draft == null) return;
+    _clearCoalesce();
     final next = current.redoStack.last;
     final validSel =
         current.selectedNodeId != null && LayoutOps.findNode(next, current.selectedNodeId!) != null
@@ -152,10 +187,10 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     push(next, selectId: parent?.id ?? next.id);
   }
 
-  void updateNode(String nodeId, LayoutNode Function(LayoutNode) transform) {
+  void updateNode(String nodeId, LayoutNode Function(LayoutNode) transform, {Object? coalesceKey}) {
     final root = value.draft;
     if (root == null) return;
-    push(LayoutOps.updateNode(root, nodeId, transform));
+    push(LayoutOps.updateNode(root, nodeId, transform), coalesceKey: coalesceKey);
   }
 
   void renameNode(String nodeId, String? name) {
@@ -208,6 +243,7 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
 
   void beginResize() {
     _preResizeSnapshot = value.draft;
+    _clearCoalesce();
   }
 
   void updateResize({
@@ -248,6 +284,7 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
   void endResize() {
     final snapshot = _preResizeSnapshot;
     _preResizeSnapshot = null;
+    _clearCoalesce();
     final current = value;
     if (snapshot == null || current.draft == null || snapshot == current.draft) return;
     value = LayoutEditState(
