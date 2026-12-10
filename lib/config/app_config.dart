@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show BoxFit, ThemeMode;
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
@@ -90,6 +91,13 @@ final class LayoutConfig(super.builder) extends TypedConfig {
     'shellLayout',
     defaultShellLayout,
     fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultShellLayout,
+    toJson: (value) => value.toJson(),
+  );
+
+  final playerBarLayout = builder.define<LayoutNode>(
+    'playerBarLayout',
+    defaultPlayerBarLayout,
+    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultPlayerBarLayout,
     toJson: (value) => value.toJson(),
   );
 }

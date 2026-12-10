@@ -79,13 +79,30 @@ List<double> solveSplitExtents({
     }
   }
 
-  // Pass 3: If the sum exceeds availableExtent (e.g. narrow window where fixed/min sizes
-  // sum higher than availableExtent), proportionally scale down so we never overflow.
+  // Pass 3: If the sum exceeds availableExtent, first shrink panes proportionally within
+  // their shrinkable slack (extent - minExtent) so fixed-minimum siblings keep their minExtent.
+  // Only fall back to scaling everything proportionally if even minExtents exceed availableExtent.
   final totalAllocated = result.fold<double>(0.0, (a, b) => a + b);
   if (totalAllocated > availableExtent && totalAllocated > 0) {
-    final scale = availableExtent / totalAllocated;
+    final excess = totalAllocated - availableExtent;
+    var totalSlack = 0.0;
     for (var i = 0; i < count; i++) {
-      result[i] *= scale;
+      totalSlack += math.max(0.0, result[i] - sizes[i].minExtent);
+    }
+    if (totalSlack > 0) {
+      final shrinkRatio = math.min(1.0, excess / totalSlack);
+      for (var i = 0; i < count; i++) {
+        final slack = math.max(0.0, result[i] - sizes[i].minExtent);
+        result[i] -= slack * shrinkRatio;
+      }
+    }
+
+    final remainingTotal = result.fold<double>(0.0, (a, b) => a + b);
+    if (remainingTotal > availableExtent && remainingTotal > 0) {
+      final scale = availableExtent / remainingTotal;
+      for (var i = 0; i < count; i++) {
+        result[i] *= scale;
+      }
     }
   }
 
