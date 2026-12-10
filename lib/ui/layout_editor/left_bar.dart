@@ -5,13 +5,16 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
-import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
+import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 
 class const EditorLeftBar({
   super.key,
+  required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
   required final String? selectedNodeId,
+  final String? selectedWidgetId,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
   final bool isDraggingCanvasWidget = false,
   final bool isPreview = false,
@@ -21,17 +24,21 @@ class const EditorLeftBar({
     final colorScheme = Theme.of(context).colorScheme;
     final treeSection = Expanded(
       child: _TreeViewSection(
+        zone: zone,
         root: root,
         controller: controller,
         selectedNodeId: selectedNodeId,
+        selectedWidgetId: selectedWidgetId,
         isPreview: isPreview,
       ),
     );
     final divider = Container(height: 1, color: colorScheme.outlineVariant);
     final widgetsSection = _WidgetsSection(
+      zone: zone,
       root: root,
       controller: controller,
       selectedNodeId: selectedNodeId,
+      selectedWidgetId: selectedWidgetId,
       onCursorOverrideChanged: onCursorOverrideChanged,
       isDraggingCanvasWidget: isDraggingCanvasWidget,
       isPreview: isPreview,
@@ -41,7 +48,7 @@ class const EditorLeftBar({
       color: colorScheme.surfaceContainerLow,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final maxWidgetsHeight = math.min(220.0, constraints.maxHeight * 0.45);
+          final maxWidgetsHeight = math.min(280.0, constraints.maxHeight * 0.45);
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,40 +67,14 @@ class const EditorLeftBar({
   }
 }
 
-class const _PanelHeader({required final String title, final Widget? trailing})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.7,
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-            ),
-          ),
-          if (trailing != null) ...[const Spacer(), trailing!],
-        ],
-      ),
-    );
-  }
-}
-
 // ====== Tree View ================================================================================
 
 class const _TreeViewSection({
+  required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
   required final String? selectedNodeId,
+  required final String? selectedWidgetId,
   required final bool isPreview,
 }) extends StatefulWidget {
   @override
@@ -111,9 +92,12 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
   @override
   void didUpdateWidget(_TreeViewSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectedNodeId != oldWidget.selectedNodeId && widget.selectedNodeId != null) {
+    final nodeChanged = widget.selectedNodeId != oldWidget.selectedNodeId;
+    final widgetChanged = widget.selectedWidgetId != oldWidget.selectedWidgetId;
+    if ((nodeChanged || widgetChanged) && widget.selectedNodeId != null) {
       final path = LayoutOps.pathTo(widget.root, widget.selectedNodeId!);
-      for (var i = 0; i < path.length - 1; i++) {
+      final expandEnd = widget.selectedWidgetId != null ? path.length : path.length - 1;
+      for (var i = 0; i < expandEnd; i++) {
         _collapsedIds.remove(path[i].id);
       }
     }
@@ -136,7 +120,7 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _PanelHeader(title: 'TREE VIEW'),
+        const EditorPanelHeader(title: 'TREE VIEW'),
         Expanded(
           child: Focus(
             focusNode: _treeFocusNode,
@@ -146,7 +130,10 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
               itemCount: entries.length,
               itemBuilder: (context, index) {
                 final entry = entries[index];
-                final isSelected = !entry.isWidget && entry.targetNodeId == widget.selectedNodeId;
+                final isSelected = entry.matchesSelection(
+                  widget.selectedNodeId,
+                  widget.selectedWidgetId,
+                );
                 final isRenaming = !entry.isWidget && _renamingNodeId == entry.targetNodeId;
                 return _TreeRow(
                   key: ValueKey(entry.key),
@@ -177,6 +164,7 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     final isDoubleTap =
         !widget.isPreview &&
         !entry.isWidget &&
+        widget.selectedWidgetId == null &&
         widget.selectedNodeId == entry.targetNodeId &&
         _lastTapNodeId == entry.targetNodeId &&
         _lastTapTime != null &&
@@ -192,7 +180,11 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     _lastTapNodeId = entry.isWidget ? null : entry.targetNodeId;
     _lastTapTime = entry.isWidget ? null : now;
     _treeFocusNode.requestFocus();
-    widget.controller.select(entry.targetNodeId);
+    if (entry.isWidget) {
+      widget.controller.selectWidget(entry.widgetItem!.id);
+    } else {
+      widget.controller.selectNode(entry.targetNodeId);
+    }
   }
 
   void _toggleExpanded(String nodeId) {
@@ -211,14 +203,8 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
 
   void _commitRename(String nodeId, String text, {required bool refocusTree}) {
     if (_renamingNodeId != nodeId) return;
-    final trimmed = text.trim();
-    final node = LayoutOps.findNode(widget.root, nodeId);
-    final nextName = (trimmed.isEmpty || (node != null && trimmed == node.defaultLabel))
-        ? null
-        : trimmed;
-
     setState(() => _renamingNodeId = null);
-    widget.controller.renameNode(nodeId, nextName);
+    widget.controller.renameNode(nodeId, text);
     if (refocusTree && mounted) _treeFocusNode.requestFocus();
   }
 
@@ -268,7 +254,14 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
         case GroupContainer(:final items):
           if (childrenVisible) {
             for (final item in items) {
-              entries.add(_TreeEntry(targetNodeId: node.id, widgetItem: item, depth: depth + 1));
+              entries.add(
+                _TreeEntry(
+                  targetNodeId: node.id,
+                  widgetItem: item,
+                  widgetLabel: widget.zone.labelForWidget(item.type),
+                  depth: depth + 1,
+                ),
+              );
             }
           }
       }
@@ -308,21 +301,30 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
       }
     }
 
-    final containers = entries.where((e) => !e.isWidget).toList();
-    if (containers.isEmpty) return KeyEventResult.ignored;
+    if (entries.isEmpty) return KeyEventResult.ignored;
 
-    final selIndex = containers.indexWhere((e) => e.targetNodeId == widget.selectedNodeId);
-    final current = selIndex >= 0 ? containers[selIndex] : null;
+    void selectEntry(_TreeEntry entry) {
+      if (entry.isWidget) {
+        widget.controller.selectWidget(entry.widgetItem!.id);
+      } else {
+        widget.controller.selectNode(entry.targetNodeId);
+      }
+    }
+
+    final selIndex = entries.indexWhere(
+      (e) => e.matchesSelection(widget.selectedNodeId, widget.selectedWidgetId),
+    );
+    final current = selIndex >= 0 ? entries[selIndex] : null;
 
     if (key == LogicalKeyboardKey.arrowDown) {
-      final next = selIndex < 0 ? 0 : (selIndex + 1).clamp(0, containers.length - 1);
-      widget.controller.select(containers[next].targetNodeId);
+      final next = selIndex < 0 ? 0 : (selIndex + 1).clamp(0, entries.length - 1);
+      selectEntry(entries[next]);
       return KeyEventResult.handled;
     }
 
     if (key == LogicalKeyboardKey.arrowUp) {
       final prev = selIndex <= 0 ? 0 : selIndex - 1;
-      widget.controller.select(containers[prev].targetNodeId);
+      selectEntry(entries[prev]);
       return KeyEventResult.handled;
     }
 
@@ -330,30 +332,39 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
       if (current.hasChildren && !current.isExpanded) {
         _toggleExpanded(current.targetNodeId);
       } else if (current.node case SplitContainer(:final children) when children.isNotEmpty) {
-        widget.controller.select(children.first.id);
+        widget.controller.selectNode(children.first.id);
+      } else if (current.node case GroupContainer(:final items) when items.isNotEmpty) {
+        widget.controller.selectWidget(items.first.id);
       }
       return KeyEventResult.handled;
     }
 
     if (key == LogicalKeyboardKey.arrowLeft && current != null) {
-      if (current.hasChildren && current.isExpanded) {
+      if (current.isWidget) {
+        widget.controller.selectNode(current.targetNodeId);
+      } else if (current.hasChildren && current.isExpanded) {
         _toggleExpanded(current.targetNodeId);
       } else {
         final parent = LayoutOps.parentOf(widget.root, current.targetNodeId);
-        if (parent != null) widget.controller.select(parent.id);
+        if (parent != null) widget.controller.selectNode(parent.id);
       }
       return KeyEventResult.handled;
     }
 
     if (isDown && !widget.isPreview && current != null) {
-      if (key == LogicalKeyboardKey.f2) {
+      if (key == LogicalKeyboardKey.f2 && !current.isWidget) {
         _startRename(current.targetNodeId);
         return KeyEventResult.handled;
       }
-      if ((key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) &&
-          !current.isRoot) {
-        widget.controller.removeNode(current.targetNodeId);
-        return KeyEventResult.handled;
+      if (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) {
+        if (current.isWidget) {
+          widget.controller.removeWidget(current.widgetItem!.id);
+          return KeyEventResult.handled;
+        }
+        if (!current.isRoot) {
+          widget.controller.removeNode(current.targetNodeId);
+          return KeyEventResult.handled;
+        }
       }
     }
 
@@ -365,6 +376,7 @@ class const _TreeEntry({
   required final String targetNodeId,
   final LayoutNode? node,
   final LayoutWidgetItem? widgetItem,
+  final String? widgetLabel,
   required final int depth,
   final bool hasChildren = false,
   final bool isExpanded = false,
@@ -373,21 +385,15 @@ class const _TreeEntry({
   bool get isWidget => widgetItem != null;
   bool get isRoot => depth == 0;
 
-  String get label => node != null
-      ? node!.displayName
-      : (ShellPanelType.tryFromName(widgetItem!.type)?.label ?? widgetItem!.type);
+  bool matchesSelection(String? selectedNodeId, String? selectedWidgetId) => isWidget
+      ? widgetItem!.id == selectedWidgetId
+      : (selectedWidgetId == null && targetNodeId == selectedNodeId);
+
+  String get label => node != null ? node!.displayName : (widgetLabel ?? widgetItem!.type);
 
   String? get sizeTag => node == null ? null : (isRoot ? 'root' : node!.size.shortLabel);
 
-  IconData get icon => switch (node) {
-    SplitContainer(:final axis) =>
-      axis == LayoutAxis.horizontal ? LucideIcons.columns2 : LucideIcons.rows2,
-    GroupContainer(:final axis) =>
-      axis == LayoutAxis.horizontal
-          ? LucideIcons.rectangleHorizontal
-          : LucideIcons.rectangleVertical,
-    null => LucideIcons.layoutGrid,
-  };
+  IconData get icon => node?.editorIcon ?? editorWidgetIcon;
 }
 
 class const _TreeRow({
@@ -428,12 +434,12 @@ class _TreeRowState extends State<_TreeRow> {
     final showRemove = widget.onRemoveWidget != null && _hovered;
 
     final iconColor = isSelected
-        ? colorScheme.primary
+        ? (entry.isWidget ? colorScheme.tertiary : colorScheme.primary)
         : entry.isWidget
         ? colorScheme.tertiary
         : colorScheme.onSurfaceVariant;
     final textColor = isSelected
-        ? colorScheme.onPrimaryContainer
+        ? (entry.isWidget ? colorScheme.onTertiaryContainer : colorScheme.onPrimaryContainer)
         : entry.isWidget
         ? colorScheme.onSurfaceVariant
         : colorScheme.onSurface;
@@ -444,7 +450,9 @@ class _TreeRowState extends State<_TreeRow> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0.5),
       child: Material(
-        color: isSelected ? colorScheme.primaryContainer : Colors.transparent,
+        color: isSelected
+            ? (entry.isWidget ? colorScheme.tertiaryContainer : colorScheme.primaryContainer)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(4),
         child: InkWell(
           borderRadius: BorderRadius.circular(4),
@@ -517,9 +525,10 @@ class _TreeRowState extends State<_TreeRow> {
                         ),
                 ),
                 if (showRemove)
-                  _WidgetActionButton(
+                  EditorIconButton(
                     icon: LucideIcons.x,
                     tooltip: 'Remove from layout',
+                    iconSize: 12,
                     onPressed: widget.onRemoveWidget,
                   )
                 else if (!isRenaming && entry.sizeTag != null) ...[
@@ -641,9 +650,11 @@ class _InlineRenameFieldState extends State<_InlineRenameField> {
 // ====== Widgets ==================================================================================
 
 class const _WidgetsSection({
+  required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
   required final String? selectedNodeId,
+  required final String? selectedWidgetId,
   required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
   required final bool isDraggingCanvasWidget,
   required final bool isPreview,
@@ -672,19 +683,17 @@ class const _WidgetsSection({
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final placements = _collectPlacements();
-    final selectedNode = selectedNodeId != null ? LayoutOps.findNode(root, selectedNodeId!) : null;
-    final selectedGroup = switch (selectedNode) {
+    final selectedGroup = switch (controller.selectedNode) {
       final GroupContainer group => group,
       _ => null,
     };
-    final placedCount = ShellPanelType.values
-        .where((type) => placements.containsKey(type.name))
-        .length;
+    final widgets = zone.widgets;
+    final placedCount = widgets.where((w) => placements.containsKey(w.type)).length;
 
     return DragTarget<LayoutWidgetDragPayload>(
-      onWillAcceptWithDetails: (details) => !isPreview && details.data.sourceItemId != null,
+      onWillAcceptWithDetails: (details) => !isPreview && details.data.sourceWidgetId != null,
       onAcceptWithDetails: (details) {
-        if (details.data.sourceItemId case final itemId?) {
+        if (details.data.sourceWidgetId case final itemId?) {
           controller.removeWidget(itemId);
         }
       },
@@ -715,7 +724,7 @@ class const _WidgetsSection({
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _PanelHeader(
+              EditorPanelHeader(
                 title: 'WIDGETS',
                 trailing: highlightDrop
                     ? Row(
@@ -723,19 +732,23 @@ class const _WidgetsSection({
                         children: [
                           Icon(LucideIcons.trash2, size: 11, color: dropColor),
                           const SizedBox(width: 4),
-                          Text(
-                            'Drop to remove',
-                            style: TextStyle(
-                              fontFamily: 'inter',
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: dropColor,
+                          Flexible(
+                            child: Text(
+                              'Drop to remove',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'inter',
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: dropColor,
+                              ),
                             ),
                           ),
                         ],
                       )
                     : Text(
-                        '$placedCount/${ShellPanelType.values.length}',
+                        '$placedCount/${widgets.length}',
                         style: TextStyle(
                           fontFamily: 'jetbrains_mono',
                           fontSize: 10,
@@ -748,21 +761,27 @@ class const _WidgetsSection({
                 child: ListView.builder(
                   shrinkWrap: true,
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                  itemCount: ShellPanelType.values.length,
+                  itemCount: widgets.length,
                   itemBuilder: (context, index) {
-                    final panelType = ShellPanelType.values[index];
-                    final placement = placements[panelType.name];
+                    final descriptor = widgets[index];
+                    final placement = placements[descriptor.type];
 
                     return _WidgetRow(
-                      panelType: panelType,
+                      descriptor: descriptor,
                       isPlaced: placement != null,
-                      isSelectedGroup: placement != null && placement.groupId == selectedNodeId,
+                      isSelectedWidget: placement != null && placement.itemId == selectedWidgetId,
+                      isSelectedGroup:
+                          selectedWidgetId == null &&
+                          placement != null &&
+                          placement.groupId == selectedNodeId,
                       canDrag: !isPreview,
                       selectedGroupLabel: selectedGroup?.displayName,
-                      onTap: placement != null ? () => controller.select(placement.groupId) : null,
+                      onTap: placement != null
+                          ? () => controller.selectWidget(placement.itemId)
+                          : null,
                       onAdd: !isPreview && placement == null && selectedGroup != null
                           ? () => controller.placeWidget(
-                              payload: LayoutWidgetDragPayload(widgetType: panelType.name),
+                              payload: LayoutWidgetDragPayload(widgetType: descriptor.type),
                               targetGroupId: selectedGroup.id,
                               targetIndex: selectedGroup.items.length,
                             )
@@ -786,8 +805,9 @@ class const _WidgetsSection({
 }
 
 class const _WidgetRow({
-  required final ShellPanelType panelType,
+  required final LayoutWidgetDescriptor descriptor,
   required final bool isPlaced,
+  required final bool isSelectedWidget,
   required final bool isSelectedGroup,
   required final bool canDrag,
   required final String? selectedGroupLabel,
@@ -802,14 +822,18 @@ class const _WidgetRow({
     final iconColor = isPlaced
         ? colorScheme.tertiary
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.6);
-    final labelColor = isPlaced
+    final labelColor = isSelectedWidget
+        ? colorScheme.onTertiaryContainer
+        : isPlaced
         ? colorScheme.onSurface
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.85);
 
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Material(
-        color: isSelectedGroup
+        color: isSelectedWidget
+            ? colorScheme.tertiaryContainer.withValues(alpha: 0.70)
+            : isSelectedGroup
             ? colorScheme.primaryContainer.withValues(alpha: 0.45)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(4),
@@ -833,11 +857,11 @@ class const _WidgetRow({
                   color: colorScheme.onSurfaceVariant.withValues(alpha: canDrag ? 0.5 : 0.2),
                 ),
                 const SizedBox(width: 4),
-                Icon(LucideIcons.layoutGrid, size: 13, color: iconColor),
+                Icon(editorWidgetIcon, size: 13, color: iconColor),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    panelType.label,
+                    descriptor.label,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: 'inter',
@@ -848,9 +872,10 @@ class const _WidgetRow({
                   ),
                 ),
                 if (isPlaced && onRemove != null)
-                  _WidgetActionButton(
+                  EditorIconButton(
                     icon: LucideIcons.x,
                     tooltip: 'Remove from layout',
+                    iconSize: 12,
                     onPressed: onRemove,
                   )
                 else if (isPlaced)
@@ -863,11 +888,12 @@ class const _WidgetRow({
                     ),
                   )
                 else if (canDrag)
-                  _WidgetActionButton(
+                  EditorIconButton(
                     icon: LucideIcons.plus,
                     tooltip: selectedGroupLabel != null
                         ? 'Add to $selectedGroupLabel'
                         : 'Select a group or drag onto canvas',
+                    iconSize: 12,
                     onPressed: onAdd,
                   ),
               ],
@@ -880,88 +906,14 @@ class const _WidgetRow({
     if (!canDrag) return row;
 
     return Draggable<LayoutWidgetDragPayload>(
-      data: LayoutWidgetDragPayload(widgetType: panelType.name),
+      data: LayoutWidgetDragPayload(widgetType: descriptor.type),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: () => onDragActiveChanged(true),
       onDragCompleted: () => onDragActiveChanged(false),
       onDraggableCanceled: (_, _) => onDragActiveChanged(false),
-      feedback: _WidgetDragFeedback(label: panelType.label),
+      feedback: EditorWidgetDragFeedback(label: descriptor.label),
       childWhenDragging: Opacity(opacity: 0.35, child: row),
       child: row,
-    );
-  }
-}
-
-class const _WidgetActionButton({
-  required final IconData icon,
-  required final String tooltip,
-  required final VoidCallback? onPressed,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final enabled = onPressed != null;
-
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 400),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(3),
-        hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Icon(
-            icon,
-            size: 12,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: enabled ? 0.75 : 0.3),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class const _WidgetDragFeedback({required final String label}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.7)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(LucideIcons.layoutGrid, size: 14, color: colorScheme.tertiary),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: colorScheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

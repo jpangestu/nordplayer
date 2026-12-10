@@ -239,16 +239,21 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     );
   }
 
+  /// Whether splitting [nodeId] along [axis] is allowed without exceeding [maxNestingDepth].
+  bool canSplit(String nodeId, LayoutAxis axis) {
+    final root = value.draft;
+    if (root == null) return false;
+    final parent = LayoutOps.parentOf(root, nodeId);
+    final willNest = parent == null || parent.axis != axis;
+    return !willNest || LayoutOps.depthOf(root, nodeId) < maxNestingDepth;
+  }
+
   /// Splits [nodeId] along [axis] and selects the newly created empty [GroupContainer].
   ///
   /// No-op if nesting a cross-axis split would exceed [maxNestingDepth].
   void splitNode(String nodeId, {required LayoutAxis axis, bool insertBefore = false}) {
     final root = value.draft;
-    if (root == null) return;
-    final parent = LayoutOps.parentOf(root, nodeId);
-    final willNest = parent == null || parent.axis != axis;
-    final depth = LayoutOps.depthOf(root, nodeId);
-    if (willNest && depth >= maxNestingDepth) return;
+    if (root == null || !canSplit(nodeId, axis)) return;
 
     final result = LayoutOps.splitNode(root, nodeId, axis: axis, insertBefore: insertBefore);
     push(result.root, selectNodeId: result.createdId);
@@ -271,8 +276,16 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
   }
 
   /// Sets or clears the custom display name of [nodeId].
+  ///
+  /// Trims whitespace and clears the custom name when empty or equal to [LayoutNode.defaultLabel].
   void renameNode(String nodeId, String? name) {
-    updateNode(nodeId, (node) => node.withName(name));
+    final trimmed = name?.trim();
+    updateNode(nodeId, (node) {
+      final next = (trimmed == null || trimmed.isEmpty || trimmed == node.defaultLabel)
+          ? null
+          : trimmed;
+      return node.withName(next);
+    });
   }
 
   /// Inserts or moves a widget from [payload] into [targetGroupId] at [targetIndex] and selects it.

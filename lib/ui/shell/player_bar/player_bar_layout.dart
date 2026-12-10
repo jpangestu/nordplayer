@@ -88,7 +88,7 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
           name: 'Playback Controls',
           size: FlexSize(1.4, minExtent: 28.0),
           crossAlignment: LayoutCrossAlign.end,
-          gap: 0.0,
+          spacing: 0.0,
           items: [
             LayoutWidgetItem(id: 'pb_w_shuffle', type: 'shuffle'),
             LayoutWidgetItem(id: 'pb_w_previous', type: 'previous'),

@@ -1,11 +1,14 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/canvas.dart';
+import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/left_bar.dart';
 import 'package:nordplayer/ui/layout_editor/right_bar.dart';
 import 'package:nordplayer/ui/layout_editor/top_bar.dart';
+import 'package:nordplayer/ui/shell/shell_layout.dart';
 
 class const LayoutEditor({super.key}) extends ConsumerStatefulWidget {
   @override
@@ -18,29 +21,92 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   static const double _minLeftBarWidth = 180.0;
   static const double _maxLeftBarWidth = 400.0;
 
+  final FocusNode _canvasFocusNode = FocusNode(debugLabel: 'layout_editor_canvas');
+
+  LayoutZone _activeZone = LayoutZone.shell;
   MouseCursor? _cursorOverride;
   bool _isDraggingCanvasWidget = false;
   bool _isPreview = false;
   bool _showLeftBar = true;
   bool _showRightBar = true;
 
-  late final LayoutEditController _editController;
+  late final Map<LayoutZone, LayoutEditController> _controllers;
   late final ValueNotifier<double> _leftBarWidth;
+
+  LayoutEditController get _activeController => _controllers[_activeZone]!;
 
   @override
   void initState() {
     super.initState();
-    _editController = LayoutEditController(maxNestingDepth: 3);
-    _editController.enter(ref.read(layoutConfigProvider).shellLayout.value);
+    final layoutConfig = ref.read(layoutConfigProvider);
+    _controllers = {
+      for (final zone in LayoutZone.values)
+        zone: LayoutEditController(maxNestingDepth: zone.maxNestingDepth)
+          ..enter(zone.configEntry(layoutConfig).value),
+    };
     final initialWidth = ref.read(appConfigProvider).layoutEditor.leftBarWidth.value;
     _leftBarWidth = ValueNotifier<double>(initialWidth.clamp(_minLeftBarWidth, _maxLeftBarWidth));
   }
 
   @override
   void dispose() {
+    _canvasFocusNode.dispose();
     _leftBarWidth.dispose();
-    _editController.dispose();
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  KeyEventResult _handleCanvasKeyEvent(FocusNode _, KeyEvent event) {
+    if (_isPreview || event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary != null && primary != _canvasFocusNode) {
+      final ctx = primary.context;
+      if (ctx != null &&
+          (ctx.widget is EditableText ||
+              ctx.findAncestorWidgetOfExactType<EditableText>() != null)) {
+        return KeyEventResult.ignored;
+      }
+    }
+
+    final controller = _activeController;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.escape) {
+      final selectedWidget = controller.selectedWidget;
+      if (selectedWidget != null) {
+        controller.selectNode(selectedWidget.group.id);
+        return KeyEventResult.handled;
+      }
+      final root = controller.draft;
+      final selectedNode = controller.selectedNode;
+      if (root != null && selectedNode != null && selectedNode.id != root.id) {
+        final parent = LayoutOps.parentOf(root, selectedNode.id);
+        if (parent != null) {
+          controller.selectNode(parent.id);
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    }
+
+    if (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) {
+      final selectedWidget = controller.selectedWidget;
+      if (selectedWidget != null) {
+        controller.removeWidget(selectedWidget.item.id);
+        return KeyEventResult.handled;
+      }
+      final root = controller.draft;
+      final selectedNode = controller.selectedNode;
+      if (root != null && selectedNode != null && selectedNode.id != root.id) {
+        controller.removeNode(selectedNode.id);
+        return KeyEventResult.handled;
+      }
+    }
+
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -54,24 +120,37 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     });
 
     final layoutConfig = ref.read(layoutConfigProvider);
-    final currentLayout = ref.watch(layoutConfig.shellLayout.provider);
+    final savedLayouts = {
+      for (final zone in LayoutZone.values)
+        zone: ref.watch(zone.configEntry(layoutConfig).provider),
+    };
+    final currentLayout = savedLayouts[_activeZone]!;
+    final activeController = _activeController;
 
     return MouseRegion(
       cursor: _cursorOverride ?? MouseCursor.defer,
       child: Material(
         color: Theme.of(context).colorScheme.surface,
         child: ValueListenableBuilder<LayoutEditState>(
-          valueListenable: _editController,
+          valueListenable: activeController,
           builder: (context, editState, _) {
             final root = editState.draft ?? currentLayout;
-            final isDirty = root != currentLayout;
+            final shellRoot =
+                _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
+            final playerBarHeight = resolvePlayerBarHeight(shellRoot);
+            final dirtyZones = {
+              for (final zone in LayoutZone.values)
+                if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!) zone,
+            };
 
             final leftBar = _showLeftBar
                 ? RepaintBoundary(
                     child: EditorLeftBar(
+                      zone: _activeZone,
                       root: root,
-                      controller: _editController,
+                      controller: activeController,
                       selectedNodeId: editState.selectedNode?.id,
+                      selectedWidgetId: editState.selectedWidget?.item.id,
                       onCursorOverrideChanged: _setCursorOverride,
                       isDraggingCanvasWidget: _isDraggingCanvasWidget,
                       isPreview: _isPreview,
@@ -80,21 +159,38 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                 : null;
             final canvas = Expanded(
               child: RepaintBoundary(
-                child: EditorCanvas(
-                  root: root,
-                  editController: _editController,
-                  isPreview: _isPreview,
-                  onCursorOverrideChanged: _setCursorOverride,
-                  onWidgetDragChanged: _setDraggingCanvasWidget,
+                child: Focus(
+                  focusNode: _canvasFocusNode,
+                  onKeyEvent: _handleCanvasKeyEvent,
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) {
+                      if (!_canvasFocusNode.hasFocus) {
+                        _canvasFocusNode.requestFocus();
+                      }
+                    },
+                    child: EditorCanvas(
+                      zone: _activeZone,
+                      root: root,
+                      editController: activeController,
+                      playerBarHeight: playerBarHeight,
+                      isPreview: _isPreview,
+                      isDraggingCanvasWidget: _isDraggingCanvasWidget,
+                      onCursorOverrideChanged: _setCursorOverride,
+                      onWidgetDragChanged: _setDraggingCanvasWidget,
+                    ),
+                  ),
                 ),
               ),
             );
             final rightBar = _showRightBar
                 ? RepaintBoundary(
                     child: EditorRightBar(
+                      zone: _activeZone,
                       root: root,
                       selectedNode: editState.selectedNode,
-                      controller: _editController,
+                      selectedWidget: editState.selectedWidget,
+                      controller: activeController,
                       isPreview: _isPreview,
                     ),
                   )
@@ -113,13 +209,15 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
               children: [
                 RepaintBoundary(
                   child: EditorTopBar(
-                    controller: _editController,
-                    isDirty: isDirty,
+                    activeZone: _activeZone,
+                    dirtyZones: dirtyZones,
+                    onSelectZone: _selectZone,
+                    controller: activeController,
                     isPreview: _isPreview,
                     showLeftBar: _showLeftBar,
                     showRightBar: _showRightBar,
                     onSave: () => _saveLayout(layoutConfig),
-                    onRevert: () => _editController.push(currentLayout),
+                    onRevert: () => activeController.push(currentLayout),
                     onTogglePreview: () => setState(() => _isPreview = !_isPreview),
                     onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
                     onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
@@ -157,10 +255,19 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     );
   }
 
+  void _selectZone(LayoutZone zone) {
+    if (_activeZone == zone) return;
+    setState(() {
+      _activeZone = zone;
+      _isDraggingCanvasWidget = false;
+      _cursorOverride = null;
+    });
+  }
+
   void _saveLayout(LayoutConfig layoutConfig) {
-    final draft = _editController.draft;
+    final draft = _activeController.draft;
     if (draft == null) return;
-    layoutConfig.shellLayout.value = draft;
+    _activeZone.configEntry(layoutConfig).value = draft;
   }
 
   void _setCursorOverride(MouseCursor? cursor) {

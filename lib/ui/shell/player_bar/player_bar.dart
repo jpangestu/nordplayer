@@ -8,33 +8,28 @@ import 'package:nordplayer/ui/shell/adaptive_surface.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_widgets.dart';
 import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart' show TimeLabelType;
 
-class PlayerBar extends ConsumerStatefulWidget {
-  const PlayerBar({super.key});
+final playerBarControllerProvider = Provider<PlayerBarController>((ref) {
+  final controller = _DummyPlayerBarController();
+  ref.onDispose(controller.dispose);
+  return controller;
+});
 
+final playerBarWidgetBuilderProvider = Provider<PlayerBarWidgetBuilder>((ref) {
+  return PlayerBarWidgetBuilder(ref.watch(playerBarControllerProvider));
+});
+
+class const PlayerBar({super.key}) extends ConsumerWidget {
   @override
-  ConsumerState<PlayerBar> createState() => _PlayerBarState();
-}
-
-class _PlayerBarState extends ConsumerState<PlayerBar> {
-  final _DummyPlayerBarController _controller = _DummyPlayerBarController();
-  late final PlayerBarWidgetBuilder _widgetBuilder = PlayerBarWidgetBuilder(_controller);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final layoutConfig = ref.watch(layoutConfigProvider);
     final layoutRoot = ref.watch(layoutConfig.playerBarLayout.provider);
+    final widgetBuilder = ref.watch(playerBarWidgetBuilderProvider);
 
     return AdaptiveSurface(
       elevation: .mid,
       child: LayoutTreeView(
         root: layoutRoot,
-        widgetBuilder: _widgetBuilder.build,
+        widgetBuilder: widgetBuilder.build,
         dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
       ),
     );
