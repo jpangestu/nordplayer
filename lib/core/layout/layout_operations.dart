@@ -3,21 +3,27 @@ import 'package:nordplayer/core/layout/layout_node.dart';
 /// Where a dragged container should land relative to its target container.
 enum LayoutDropZone { left, right, top, bottom, swap }
 
+/// Location of a [LayoutWidgetItem] within its owning [GroupContainer].
+typedef LayoutWidgetLocation = ({GroupContainer group, LayoutWidgetItem item, int index});
+
 /// Pure, immutable tree queries and operations with automatic invariant cleanup:
 /// - Flattens nested same-axis [SplitContainer]s.
 /// - Auto-unwraps single-child [SplitContainer]s.
 abstract final class LayoutOps {
-  static LayoutNode? findNode(LayoutNode root, String targetId) {
-    if (root.id == targetId) return root;
+  /// Returns the container node with [nodeId] anywhere in [root], or `null` if absent.
+  static LayoutNode? findNode(LayoutNode root, String nodeId) {
+    if (root.id == nodeId) return root;
     if (root is SplitContainer) {
       for (final child in root.children) {
-        final found = findNode(child, targetId);
+        final found = findNode(child, nodeId);
         if (found != null) return found;
       }
     }
     return null;
   }
 
+  /// Returns the immediate [SplitContainer] parent of [childId], or `null` if [childId] is root
+  /// or not found.
   static SplitContainer? parentOf(LayoutNode root, String childId) {
     if (root is! SplitContainer) return null;
     for (final child in root.children) {
@@ -28,19 +34,21 @@ abstract final class LayoutOps {
     return null;
   }
 
-  static List<LayoutNode> pathTo(LayoutNode root, String targetId) {
-    if (root.id == targetId) return [root];
+  /// Returns the path of nodes from [root] down to [nodeId] inclusive, or empty if not found.
+  static List<LayoutNode> pathTo(LayoutNode root, String nodeId) {
+    if (root.id == nodeId) return [root];
     if (root is SplitContainer) {
       for (final child in root.children) {
-        final sub = pathTo(child, targetId);
+        final sub = pathTo(child, nodeId);
         if (sub.isNotEmpty) return [root, ...sub];
       }
     }
     return const [];
   }
 
-  static int depthOf(LayoutNode root, String targetId) {
-    final path = pathTo(root, targetId);
+  /// Nesting depth of [nodeId] within [root] (`0` for root, `-1` if not found).
+  static int depthOf(LayoutNode root, String nodeId) {
+    final path = pathTo(root, nodeId);
     return path.isEmpty ? -1 : path.length - 1;
   }
 
@@ -58,6 +66,26 @@ abstract final class LayoutOps {
     };
   }
 
+  /// Locates [widgetId] across all [GroupContainer]s in [root], or returns `null` if absent.
+  static LayoutWidgetLocation? findWidget(LayoutNode root, String widgetId) {
+    switch (root) {
+      case GroupContainer(:final items):
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].id == widgetId) {
+            return (group: root, item: items[i], index: i);
+          }
+        }
+        return null;
+      case SplitContainer(:final children):
+        for (final child in children) {
+          final found = findWidget(child, widgetId);
+          if (found != null) return found;
+        }
+        return null;
+    }
+  }
+
+  /// Whether any [GroupContainer] in [root] currently contains an item of [widgetType].
   static bool containsWidgetType(LayoutNode root, String widgetType) {
     return switch (root) {
       GroupContainer(:final items) => items.any((i) => i.type == widgetType),
@@ -118,7 +146,8 @@ abstract final class LayoutOps {
     return normalize(visit(root));
   }
 
-  /// Splits [targetId] along [axis], adding a new empty [GroupContainer] right after it.
+  /// Splits [targetId] along [axis], inserting a new empty [GroupContainer] before or after it
+  /// according to [insertBefore].
   ///
   /// If [targetId]'s parent is already a [SplitContainer] with the same [axis], the new pane is
   /// inserted directly as a sibling (flat invariant) rather than nesting same-axis splits.
@@ -207,12 +236,12 @@ abstract final class LayoutOps {
     });
   }
 
-  /// Removes a widget item by [itemId] from whichever [GroupContainer] owns it.
-  static LayoutNode removeWidgetItem(LayoutNode root, String itemId) {
+  /// Removes a widget item by [widgetId] from whichever [GroupContainer] owns it.
+  static LayoutNode removeWidget(LayoutNode root, String widgetId) {
     LayoutNode visit(LayoutNode current) {
       return switch (current) {
         GroupContainer(:final items) => () {
-          final filtered = items.where((i) => i.id != itemId).toList();
+          final filtered = items.where((i) => i.id != widgetId).toList();
           return filtered.length == items.length ? current : current.copyWith(items: filtered);
         }(),
         SplitContainer(:final children) => () {
@@ -256,26 +285,33 @@ abstract final class LayoutOps {
   }
 
   /// Moves or inserts a widget into [targetGroupId] at [targetIndex].
+  ///
+  /// - When [sourceWidgetId] is provided, moves that existing item (adjusting [targetIndex] if
+  ///   moving forward within the same group).
+  /// - When inserting from a palette (`sourceWidgetId == null`) and [allowMultiple] is `false`,
+  ///   removes any existing items of [widgetType] first so singleton widgets stay unique.
+  /// - Uses [newWidgetId] when creating a fresh item if provided, otherwise generates an ID.
   static LayoutNode placeWidget({
     required LayoutNode root,
     required String widgetType,
     required String targetGroupId,
     required int targetIndex,
-    String? sourceItemId,
+    String? sourceWidgetId,
+    String? newWidgetId,
     bool allowMultiple = false,
   }) {
     var nextRoot = root;
     var adjustedIndex = targetIndex;
 
-    if (sourceItemId != null) {
+    if (sourceWidgetId != null) {
       final target = findNode(nextRoot, targetGroupId);
       if (target is GroupContainer) {
-        final oldIdx = target.items.indexWhere((i) => i.id == sourceItemId);
+        final oldIdx = target.items.indexWhere((i) => i.id == sourceWidgetId);
         if (oldIdx != -1 && oldIdx < adjustedIndex) {
           adjustedIndex--;
         }
       }
-      nextRoot = removeWidgetItem(nextRoot, sourceItemId);
+      nextRoot = removeWidget(nextRoot, sourceWidgetId);
     } else if (!allowMultiple) {
       final target = findNode(nextRoot, targetGroupId);
       if (target is GroupContainer) {
@@ -287,11 +323,29 @@ abstract final class LayoutOps {
       nextRoot = removeWidgetTypeEverywhere(nextRoot, widgetType);
     }
 
-    final item = LayoutWidgetItem(id: sourceItemId ?? nextLayoutId('w'), type: widgetType);
+    final item = LayoutWidgetItem(
+      id: sourceWidgetId ?? newWidgetId ?? nextLayoutId('w'),
+      type: widgetType,
+    );
     return updateNode(nextRoot, targetGroupId, (node) {
       if (node is! GroupContainer) return node;
       final list = List<LayoutWidgetItem>.of(node.items);
       list.insert(adjustedIndex.clamp(0, list.length), item);
+      return node.copyWith(items: list);
+    });
+  }
+
+  /// Reorders [widgetId] to [targetIndex] within its owning [GroupContainer].
+  static LayoutNode reorderWidget(LayoutNode root, String widgetId, int targetIndex) {
+    final loc = findWidget(root, widgetId);
+    if (loc == null) return root;
+    final clamped = targetIndex.clamp(0, loc.group.items.length - 1);
+    if (clamped == loc.index) return root;
+    return updateNode(root, loc.group.id, (node) {
+      if (node is! GroupContainer) return node;
+      final list = List<LayoutWidgetItem>.of(node.items);
+      final moved = list.removeAt(loc.index);
+      list.insert(clamped, moved);
       return node.copyWith(items: list);
     });
   }

@@ -7,6 +7,10 @@ import 'package:nordplayer/core/layout/layout_node.dart';
 /// Given [availableExtent] (already excluding inter-pane spacing), the [sizes] of each pane,
 /// and the pre-measured [fitExtents] for any [FitContentSize] panes, returns the exact pixel
 /// extent for every pane without overflowing [availableExtent].
+///
+/// Allocates [FixedSize] and [FitContentSize] panes first, iteratively distributes remaining
+/// space across [FlexSize] panes respecting `minExtent`/`maxExtent`, and on overflow shrinks
+/// slack above `minExtent` before falling back to proportional scaling.
 List<double> solveSplitExtents({
   required double availableExtent,
   required List<LayoutSize> sizes,

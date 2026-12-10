@@ -181,6 +181,9 @@ class const LayoutWidgetItem({required final String id, required final String ty
 
 int _layoutIdCounter = 0;
 
+/// Generates a unique layout ID with [prefix] using the monotonic counter.
+///
+/// Call [syncLayoutIdCounter] after loading a serialized or preset tree to avoid collisions.
 String nextLayoutId([String prefix = 'n']) => '${prefix}_${++_layoutIdCounter}';
 
 void _bumpLayoutIdCounter(String id) {
@@ -215,6 +218,7 @@ sealed class const LayoutNode({
   final String? name,
   final LayoutSize size = const FlexSize(1.0),
   final LayoutAxis axis = LayoutAxis.horizontal,
+  final double spacing = 0.0,
   final EdgeInsets padding = EdgeInsets.zero,
 }) {
   String get defaultLabel;
@@ -226,6 +230,8 @@ sealed class const LayoutNode({
   LayoutNode withName(String? nextName);
 
   LayoutNode withAxis(LayoutAxis nextAxis);
+
+  LayoutNode withSpacing(double nextSpacing);
 
   LayoutNode withPadding(EdgeInsets nextPadding);
 
@@ -247,7 +253,7 @@ final class const SplitContainer({
   super.name,
   super.size = const FlexSize(1.0),
   super.axis = LayoutAxis.horizontal,
-  final double spacing = 0.0,
+  super.spacing = 0.0,
   super.padding = EdgeInsets.zero,
   final List<LayoutNode> children = const [],
 }) extends LayoutNode {
@@ -274,6 +280,9 @@ final class const SplitContainer({
 
   @override
   SplitContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
+
+  @override
+  SplitContainer withSpacing(double nextSpacing) => copyWith(spacing: nextSpacing);
 
   @override
   SplitContainer withPadding(EdgeInsets nextPadding) => copyWith(padding: nextPadding);
@@ -366,8 +375,8 @@ final class const SplitContainer({
       Object.hash('split', id, name, size, axis, spacing, padding, Object.hashAll(children));
 }
 
-/// Leaf container that arranges widgets along [axis] with [mainAlignment], [crossAlignment], [gap],
-/// and [padding].
+/// Leaf container that arranges widgets along [axis] with [mainAlignment], [crossAlignment],
+/// [spacing], and [padding].
 final class const GroupContainer({
   required super.id,
   super.name,
@@ -375,7 +384,7 @@ final class const GroupContainer({
   super.axis = LayoutAxis.horizontal,
   final LayoutAlign mainAlignment = LayoutAlign.center,
   final LayoutCrossAlign crossAlignment = LayoutCrossAlign.center,
-  final double gap = 2.0,
+  super.spacing = 2.0,
   super.padding = EdgeInsets.zero,
   final List<LayoutWidgetItem> items = const [],
 }) extends LayoutNode {
@@ -396,7 +405,7 @@ final class const GroupContainer({
       axis: axis,
       mainAlignment: mainAlignment,
       crossAlignment: crossAlignment,
-      gap: gap,
+      spacing: spacing,
       padding: padding,
       items: items,
     );
@@ -406,6 +415,9 @@ final class const GroupContainer({
   GroupContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
 
   @override
+  GroupContainer withSpacing(double nextSpacing) => copyWith(spacing: nextSpacing);
+
+  @override
   GroupContainer withPadding(EdgeInsets nextPadding) => copyWith(padding: nextPadding);
 
   GroupContainer copyWith({
@@ -413,7 +425,7 @@ final class const GroupContainer({
     LayoutAxis? axis,
     LayoutAlign? mainAlignment,
     LayoutCrossAlign? crossAlignment,
-    double? gap,
+    double? spacing,
     EdgeInsets? padding,
     List<LayoutWidgetItem>? items,
   }) {
@@ -424,7 +436,7 @@ final class const GroupContainer({
       axis: axis ?? this.axis,
       mainAlignment: mainAlignment ?? this.mainAlignment,
       crossAlignment: crossAlignment ?? this.crossAlignment,
-      gap: gap ?? this.gap,
+      spacing: spacing ?? this.spacing,
       padding: padding ?? this.padding,
       items: items != null ? List.unmodifiable(items) : this.items,
     );
@@ -439,7 +451,7 @@ final class const GroupContainer({
     'axis': axis.name,
     'mainAlignment': mainAlignment.name,
     'crossAlignment': crossAlignment.name,
-    if (gap != 2.0) 'gap': gap,
+    if (spacing != 2.0) 'spacing': spacing,
     if (padding != EdgeInsets.zero)
       'padding': [padding.left, padding.top, padding.right, padding.bottom],
     'items': [for (final item in items) item.toJson()],
@@ -461,7 +473,9 @@ final class const GroupContainer({
     final crossAlignment =
         LayoutCrossAlign.values.where((a) => a.name == json['crossAlignment']).firstOrNull ??
         LayoutCrossAlign.center;
-    final gap = (json['gap'] is num) ? (json['gap'] as num).toDouble().clamp(0.0, 48.0) : 2.0;
+    final spacing = (json['spacing'] is num)
+        ? (json['spacing'] as num).toDouble().clamp(0.0, 64.0)
+        : 2.0;
     final size = LayoutSize.fromJson(json['size']);
 
     var padding = EdgeInsets.zero;
@@ -485,7 +499,7 @@ final class const GroupContainer({
       axis: axis,
       mainAlignment: mainAlignment,
       crossAlignment: crossAlignment,
-      gap: gap,
+      spacing: spacing,
       padding: padding,
       items: List.unmodifiable(parsedItems),
     );
@@ -500,7 +514,7 @@ final class const GroupContainer({
       other.axis == axis &&
       other.mainAlignment == mainAlignment &&
       other.crossAlignment == crossAlignment &&
-      other.gap == gap &&
+      other.spacing == spacing &&
       other.padding == padding &&
       listEquals(other.items, items);
 
@@ -513,7 +527,7 @@ final class const GroupContainer({
     axis,
     mainAlignment,
     crossAlignment,
-    gap,
+    spacing,
     padding,
     Object.hashAll(items),
   );
