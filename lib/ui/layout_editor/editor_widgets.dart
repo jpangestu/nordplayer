@@ -7,6 +7,13 @@ import 'package:nordplayer/core/layout/layout.dart';
 /// Shared icon representing a placeable widget across the layout editor.
 const IconData editorWidgetIcon = LucideIcons.layoutGrid;
 
+/// Whether the current primary focus belongs to an [EditableText] field.
+bool isEditableTextFocused() {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  return ctx != null &&
+      (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null);
+}
+
 /// Returns the icon representing a container of the given kind and [axis].
 IconData editorContainerAxisIcon({required bool isSplit, required LayoutAxis axis}) {
   if (isSplit) {

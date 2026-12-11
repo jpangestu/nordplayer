@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/canvas.dart';
+import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
+import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/left_bar.dart';
 import 'package:nordplayer/ui/layout_editor/right_bar.dart';
@@ -31,9 +33,11 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   bool _showRightBar = true;
 
   late final Map<LayoutZone, LayoutEditController> _controllers;
+  late final Map<LayoutZone, CanvasViewportController> _viewportControllers;
   late final ValueNotifier<double> _leftBarWidth;
 
   LayoutEditController get _activeController => _controllers[_activeZone]!;
+  CanvasViewportController get _activeViewport => _viewportControllers[_activeZone]!;
 
   @override
   void initState() {
@@ -44,6 +48,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
         zone: LayoutEditController(maxNestingDepth: zone.maxNestingDepth)
           ..enter(zone.configEntry(layoutConfig).value),
     };
+    _viewportControllers = {for (final zone in LayoutZone.values) zone: CanvasViewportController()};
     final initialWidth = ref.read(appConfigProvider).layoutEditor.leftBarWidth.value;
     _leftBarWidth = ValueNotifier<double>(initialWidth.clamp(_minLeftBarWidth, _maxLeftBarWidth));
   }
@@ -55,20 +60,39 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     for (final controller in _controllers.values) {
       controller.dispose();
     }
+    for (final viewport in _viewportControllers.values) {
+      viewport.dispose();
+    }
     super.dispose();
   }
 
-  KeyEventResult _handleCanvasKeyEvent(FocusNode _, KeyEvent event) {
-    if (_isPreview || event is! KeyDownEvent) return KeyEventResult.ignored;
+  KeyEventResult _handleEditorKeyEvent(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (!HardwareKeyboard.instance.isControlPressed || isEditableTextFocused()) {
+      return KeyEventResult.ignored;
+    }
 
-    final primary = FocusManager.instance.primaryFocus;
-    if (primary != null && primary != _canvasFocusNode) {
-      final ctx = primary.context;
-      if (ctx != null &&
-          (ctx.widget is EditableText ||
-              ctx.findAncestorWidgetOfExactType<EditableText>() != null)) {
-        return KeyEventResult.ignored;
-      }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.equal ||
+        key == LogicalKeyboardKey.add ||
+        key == LogicalKeyboardKey.numpadAdd) {
+      _activeViewport.zoomIn();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.minus || key == LogicalKeyboardKey.numpadSubtract) {
+      _activeViewport.zoomOut();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
+      _activeViewport.reset();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _handleCanvasKeyEvent(FocusNode _, KeyEvent event) {
+    if (_isPreview || event is! KeyDownEvent || isEditableTextFocused()) {
+      return KeyEventResult.ignored;
     }
 
     final controller = _activeController;
@@ -127,129 +151,136 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     final currentLayout = savedLayouts[_activeZone]!;
     final activeController = _activeController;
 
-    return MouseRegion(
-      cursor: _cursorOverride ?? MouseCursor.defer,
-      child: Material(
-        color: Theme.of(context).colorScheme.surface,
-        child: ValueListenableBuilder<LayoutEditState>(
-          valueListenable: activeController,
-          builder: (context, editState, _) {
-            final root = editState.draft ?? currentLayout;
-            final shellRoot =
-                _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
-            final playerBarHeight = resolvePlayerBarHeight(shellRoot);
-            final dirtyZones = {
-              for (final zone in LayoutZone.values)
-                if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!) zone,
-            };
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: _handleEditorKeyEvent,
+      child: MouseRegion(
+        cursor: _cursorOverride ?? MouseCursor.defer,
+        child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          child: ValueListenableBuilder<LayoutEditState>(
+            valueListenable: activeController,
+            builder: (context, editState, _) {
+              final root = editState.draft ?? currentLayout;
+              final shellRoot =
+                  _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
+              final playerBarHeight = resolvePlayerBarHeight(shellRoot);
+              final dirtyZones = {
+                for (final zone in LayoutZone.values)
+                  if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!)
+                    zone,
+              };
 
-            final leftBar = _showLeftBar
-                ? RepaintBoundary(
-                    child: EditorLeftBar(
-                      zone: _activeZone,
-                      root: root,
-                      controller: activeController,
-                      selectedNodeId: editState.selectedNode?.id,
-                      selectedWidgetId: editState.selectedWidget?.item.id,
-                      onCursorOverrideChanged: _setCursorOverride,
-                      isDraggingCanvasWidget: _isDraggingCanvasWidget,
-                      isPreview: _isPreview,
-                    ),
-                  )
-                : null;
-            final canvas = Expanded(
-              child: RepaintBoundary(
-                child: Focus(
-                  focusNode: _canvasFocusNode,
-                  onKeyEvent: _handleCanvasKeyEvent,
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (_) {
-                      if (!_canvasFocusNode.hasFocus) {
-                        _canvasFocusNode.requestFocus();
-                      }
-                    },
-                    child: EditorCanvas(
-                      zone: _activeZone,
-                      root: root,
-                      editController: activeController,
-                      playerBarHeight: playerBarHeight,
-                      isPreview: _isPreview,
-                      isDraggingCanvasWidget: _isDraggingCanvasWidget,
-                      onCursorOverrideChanged: _setCursorOverride,
-                      onWidgetDragChanged: _setDraggingCanvasWidget,
+              final leftBar = _showLeftBar
+                  ? RepaintBoundary(
+                      child: EditorLeftBar(
+                        zone: _activeZone,
+                        root: root,
+                        controller: activeController,
+                        selectedNodeId: editState.selectedNode?.id,
+                        selectedWidgetId: editState.selectedWidget?.item.id,
+                        onCursorOverrideChanged: _setCursorOverride,
+                        isDraggingCanvasWidget: _isDraggingCanvasWidget,
+                        isPreview: _isPreview,
+                      ),
+                    )
+                  : null;
+              final canvas = Expanded(
+                child: RepaintBoundary(
+                  child: Focus(
+                    focusNode: _canvasFocusNode,
+                    autofocus: true,
+                    onKeyEvent: _handleCanvasKeyEvent,
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (_) {
+                        if (!_canvasFocusNode.hasFocus) {
+                          _canvasFocusNode.requestFocus();
+                        }
+                      },
+                      child: EditorCanvas(
+                        zone: _activeZone,
+                        root: root,
+                        editController: activeController,
+                        viewportController: _activeViewport,
+                        playerBarHeight: playerBarHeight,
+                        isPreview: _isPreview,
+                        isDraggingCanvasWidget: _isDraggingCanvasWidget,
+                        onCursorOverrideChanged: _setCursorOverride,
+                        onWidgetDragChanged: _setDraggingCanvasWidget,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-            final rightBar = _showRightBar
-                ? RepaintBoundary(
-                    child: EditorRightBar(
-                      zone: _activeZone,
-                      root: root,
-                      selectedNode: editState.selectedNode,
-                      selectedWidget: editState.selectedWidget,
+              );
+              final rightBar = _showRightBar
+                  ? RepaintBoundary(
+                      child: EditorRightBar(
+                        zone: _activeZone,
+                        root: root,
+                        selectedNode: editState.selectedNode,
+                        selectedWidget: editState.selectedWidget,
+                        controller: activeController,
+                        isPreview: _isPreview,
+                      ),
+                    )
+                  : null;
+              final resizeHandle = _showLeftBar
+                  ? _VerticalResizeHandle(
+                      onDragDelta: _resizeLeft,
+                      onDragEnd: () => _commitLeftBarWidth(editorConfig),
+                      onDoubleTap: () => _resetLeftBarWidth(editorConfig),
+                      onDragActiveChanged: (active) =>
+                          _setCursorOverride(active ? SystemMouseCursors.resizeColumn : null),
+                    )
+                  : null;
+
+              return Column(
+                children: [
+                  RepaintBoundary(
+                    child: EditorTopBar(
+                      activeZone: _activeZone,
+                      dirtyZones: dirtyZones,
+                      onSelectZone: _selectZone,
                       controller: activeController,
                       isPreview: _isPreview,
+                      showLeftBar: _showLeftBar,
+                      showRightBar: _showRightBar,
+                      onSave: () => _saveLayout(layoutConfig),
+                      onRevert: () => activeController.push(currentLayout),
+                      onTogglePreview: () => setState(() => _isPreview = !_isPreview),
+                      onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
+                      onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
                     ),
-                  )
-                : null;
-            final resizeHandle = _showLeftBar
-                ? _VerticalResizeHandle(
-                    onDragDelta: _resizeLeft,
-                    onDragEnd: () => _commitLeftBarWidth(editorConfig),
-                    onDoubleTap: () => _resetLeftBarWidth(editorConfig),
-                    onDragActiveChanged: (active) =>
-                        _setCursorOverride(active ? SystemMouseCursors.resizeColumn : null),
-                  )
-                : null;
-
-            return Column(
-              children: [
-                RepaintBoundary(
-                  child: EditorTopBar(
-                    activeZone: _activeZone,
-                    dirtyZones: dirtyZones,
-                    onSelectZone: _selectZone,
-                    controller: activeController,
-                    isPreview: _isPreview,
-                    showLeftBar: _showLeftBar,
-                    showRightBar: _showRightBar,
-                    onSave: () => _saveLayout(layoutConfig),
-                    onRevert: () => activeController.push(currentLayout),
-                    onTogglePreview: () => setState(() => _isPreview = !_isPreview),
-                    onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
-                    onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
                   ),
-                ),
-                Expanded(
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _leftBarWidth,
-                    builder: (_, width, _) => Stack(
-                      children: [
-                        Row(
-                          children: [
-                            if (leftBar != null) SizedBox(width: width, child: leftBar),
-                            canvas,
-                            ?rightBar,
-                          ],
-                        ),
-                        if (resizeHandle != null)
-                          Positioned(
-                            top: 0,
-                            bottom: 0,
-                            left: width - _halfHit,
-                            width: _handleHitWidth,
-                            child: resizeHandle,
+                  Expanded(
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _leftBarWidth,
+                      builder: (_, width, _) => Stack(
+                        children: [
+                          Row(
+                            children: [
+                              if (leftBar != null) SizedBox(width: width, child: leftBar),
+                              canvas,
+                              ?rightBar,
+                            ],
                           ),
-                      ],
+                          if (resizeHandle != null)
+                            Positioned(
+                              top: 0,
+                              bottom: 0,
+                              left: width - _halfHit,
+                              width: _handleHitWidth,
+                              child: resizeHandle,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

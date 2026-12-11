@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
@@ -12,6 +13,7 @@ class const EditorCanvas({
   required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController editController,
+  required final CanvasViewportController viewportController,
   required final void Function(MouseCursor? value) onCursorOverrideChanged,
   final ValueChanged<bool>? onWidgetDragChanged,
   final double playerBarHeight = defaultPlayerBarHeight,
@@ -20,7 +22,6 @@ class const EditorCanvas({
 }) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
     final showRemovePill = !isPreview && isDraggingCanvasWidget;
 
     final canvasContent = switch (zone) {
@@ -37,38 +38,41 @@ class const EditorCanvas({
       LayoutZone.playerBar => _buildPlayerBarCanvas(context, ref),
     };
 
-    return ColoredBox(
-      color: colorScheme.surface,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          canvasContent,
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 20,
-            child: IgnorePointer(
-              ignoring: !showRemovePill,
-              child: AnimatedOpacity(
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        CanvasViewport(
+          controller: viewportController,
+          onCursorOverrideChanged: onCursorOverrideChanged,
+          frameChildWhenTransformed: zone == LayoutZone.shell,
+          child: canvasContent,
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 20,
+          child: IgnorePointer(
+            ignoring: !showRemovePill,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOutCubic,
+              opacity: showRemovePill ? 1.0 : 0.0,
+              child: AnimatedSlide(
                 duration: const Duration(milliseconds: 140),
                 curve: Curves.easeOutCubic,
-                opacity: showRemovePill ? 1.0 : 0.0,
-                child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 140),
-                  curve: Curves.easeOutCubic,
-                  offset: showRemovePill ? Offset.zero : const Offset(0, 0.35),
-                  child: Center(
-                    child: _DropToRemovePill(
-                      enabled: showRemovePill,
-                      onRemoveWidget: editController.removeWidget,
-                    ),
+                offset: showRemovePill ? Offset.zero : const Offset(0, 0.35),
+                child: Center(
+                  child: _DropToRemovePill(
+                    enabled: showRemovePill,
+                    onRemoveWidget: editController.removeWidget,
                   ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        Positioned(right: 14, bottom: 14, child: CanvasZoomHud(controller: viewportController)),
+      ],
     );
   }
 

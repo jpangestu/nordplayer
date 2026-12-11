@@ -372,6 +372,7 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
 
 class const _ActiveResize({
   required final double startPointer,
+  required final double scale,
   required final LayoutSize firstStartSize,
   required final LayoutSize secondStartSize,
   required final double firstStartExtent,
@@ -406,9 +407,13 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
     final secondExtent = widget.readPaneExtent(widget.dividerIndex + 1);
     if (edit == null || firstExtent == null || secondExtent == null) return;
 
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final rawScale = renderBox?.getTransformTo(null).getMaxScaleOnAxis() ?? 1.0;
+    final scale = rawScale > 0 ? rawScale : 1.0;
     final setCursor = scope!.onCursorOverrideChanged;
     _drag = _ActiveResize(
       startPointer: _isHorizontal ? globalPosition.dx : globalPosition.dy,
+      scale: scale,
       firstStartSize: widget.firstSize,
       secondStartSize: widget.secondSize,
       firstStartExtent: firstExtent,
@@ -434,7 +439,7 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
       secondStartSize: drag.secondStartSize,
       firstStartExtent: drag.firstStartExtent,
       secondStartExtent: drag.secondStartExtent,
-      deltaPixels: current - drag.startPointer,
+      deltaPixels: (current - drag.startPointer) / drag.scale,
     );
   }
 
