@@ -26,6 +26,8 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   final FocusNode _canvasFocusNode = FocusNode(debugLabel: 'layout_editor_canvas');
 
   LayoutZone _activeZone = LayoutZone.shell;
+  WindowSizePreset _windowSizePreset = WindowSizePreset.currentWindow;
+  Size? _customWindowSize;
   MouseCursor? _cursorOverride;
   bool _isDraggingCanvasWidget = false;
   bool _isPreview = false;
@@ -84,7 +86,11 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
-      _activeViewport.reset();
+      _activeViewport.fitToViewport();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) {
+      _activeViewport.zoomToActualSize();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -150,6 +156,8 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     };
     final currentLayout = savedLayouts[_activeZone]!;
     final activeController = _activeController;
+    final windowSize = MediaQuery.sizeOf(context);
+    final simulatedWindowSize = _customWindowSize ?? _windowSizePreset.resolve(windowSize);
 
     return Focus(
       canRequestFocus: false,
@@ -165,6 +173,10 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
               final shellRoot =
                   _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
               final playerBarHeight = resolvePlayerBarHeight(shellRoot);
+              final contentSize = switch (_activeZone) {
+                LayoutZone.shell => simulatedWindowSize,
+                LayoutZone.playerBar => Size(simulatedWindowSize.width, playerBarHeight),
+              };
               final dirtyZones = {
                 for (final zone in LayoutZone.values)
                   if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!)
@@ -203,7 +215,12 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                         root: root,
                         editController: activeController,
                         viewportController: _activeViewport,
-                        playerBarHeight: playerBarHeight,
+                        windowSize: windowSize,
+                        contentSize: contentSize,
+                        windowSizePreset: _windowSizePreset,
+                        customWindowSize: _customWindowSize,
+                        onSelectWindowSizePreset: _selectWindowSizePreset,
+                        onCustomWindowSizeChanged: _setCustomWindowSize,
                         isPreview: _isPreview,
                         isDraggingCanvasWidget: _isDraggingCanvasWidget,
                         onCursorOverrideChanged: _setCursorOverride,
@@ -293,6 +310,25 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
       _isDraggingCanvasWidget = false;
       _cursorOverride = null;
     });
+  }
+
+  void _selectWindowSizePreset(WindowSizePreset preset) {
+    if (_customWindowSize == null && _windowSizePreset == preset) return;
+    for (final viewport in _viewportControllers.values) {
+      viewport.requestFit();
+    }
+    setState(() {
+      _windowSizePreset = preset;
+      _customWindowSize = null;
+    });
+  }
+
+  void _setCustomWindowSize(Size size) {
+    if (_customWindowSize == size) return;
+    for (final viewport in _viewportControllers.values) {
+      viewport.requestFit();
+    }
+    setState(() => _customWindowSize = size);
   }
 
   void _saveLayout(LayoutConfig layoutConfig) {

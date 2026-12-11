@@ -6,7 +6,6 @@ import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
-import 'package:nordplayer/ui/shell/shell_layout.dart';
 
 class const EditorCanvas({
   super.key,
@@ -14,14 +13,20 @@ class const EditorCanvas({
   required final LayoutNode root,
   required final LayoutEditController editController,
   required final CanvasViewportController viewportController,
+  required final Size windowSize,
+  required final Size contentSize,
+  required final WindowSizePreset windowSizePreset,
+  required final Size? customWindowSize,
+  required final ValueChanged<WindowSizePreset> onSelectWindowSizePreset,
+  required final ValueChanged<Size> onCustomWindowSizeChanged,
   required final void Function(MouseCursor? value) onCursorOverrideChanged,
   final ValueChanged<bool>? onWidgetDragChanged,
-  final double playerBarHeight = defaultPlayerBarHeight,
   final bool isDraggingCanvasWidget = false,
   final bool isPreview = false,
 }) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
     final showRemovePill = !isPreview && isDraggingCanvasWidget;
 
     final canvasContent = switch (zone) {
@@ -35,7 +40,19 @@ class const EditorCanvas({
         onCursorOverrideChanged: onCursorOverrideChanged,
         onWidgetDragChanged: onWidgetDragChanged,
       ),
-      LayoutZone.playerBar => _buildPlayerBarCanvas(context, ref),
+      LayoutZone.playerBar => Material(
+        type: MaterialType.transparency,
+        child: LayoutTreeView(
+          key: const ValueKey(LayoutZone.playerBar),
+          root: root,
+          widgetBuilder: ref.watch(playerBarWidgetBuilderProvider).build,
+          dragFeedbackBuilder: _buildDragFeedback,
+          widgetLabelBuilder: zone.labelForWidget,
+          editController: isPreview ? null : editController,
+          onCursorOverrideChanged: onCursorOverrideChanged,
+          onWidgetDragChanged: onWidgetDragChanged,
+        ),
+      ),
     };
 
     return Stack(
@@ -44,7 +61,11 @@ class const EditorCanvas({
         CanvasViewport(
           controller: viewportController,
           onCursorOverrideChanged: onCursorOverrideChanged,
-          frameChildWhenTransformed: zone == LayoutZone.shell,
+          contentSize: contentSize,
+          contentLabel: zone.label.toUpperCase(),
+          contentBackground: zone == LayoutZone.playerBar
+              ? colorScheme.surfaceContainer
+              : colorScheme.surface,
           child: canvasContent,
         ),
         Positioned(
@@ -71,76 +92,21 @@ class const EditorCanvas({
             ),
           ),
         ),
+        Positioned(
+          left: 14,
+          bottom: 14,
+          child: CanvasWindowSizeHud(
+            preset: windowSizePreset,
+            customSize: customWindowSize,
+            windowSize: windowSize,
+            activeSize: contentSize,
+            fixedHeight: zone == LayoutZone.playerBar ? contentSize.height : null,
+            onSelectPreset: onSelectWindowSizePreset,
+            onCustomSizeChanged: onCustomWindowSizeChanged,
+          ),
+        ),
         Positioned(right: 14, bottom: 14, child: CanvasZoomHud(controller: viewportController)),
       ],
-    );
-  }
-
-  Widget _buildPlayerBarCanvas(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final playerBarBuilder = ref.watch(playerBarWidgetBuilderProvider);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'PLAYER BAR',
-                  style: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.7,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${playerBarHeight.round()}px',
-                  style: TextStyle(
-                    fontFamily: 'jetbrains_mono',
-                    fontSize: 10.5,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              height: playerBarHeight,
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainer,
-                border: Border.all(color: colorScheme.outlineVariant),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: LayoutTreeView(
-                  key: const ValueKey(LayoutZone.playerBar),
-                  root: root,
-                  widgetBuilder: playerBarBuilder.build,
-                  dragFeedbackBuilder: _buildDragFeedback,
-                  widgetLabelBuilder: zone.labelForWidget,
-                  editController: isPreview ? null : editController,
-                  onCursorOverrideChanged: onCursorOverrideChanged,
-                  onWidgetDragChanged: onWidgetDragChanged,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
