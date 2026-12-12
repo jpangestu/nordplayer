@@ -52,9 +52,10 @@ sealed class const LayoutSize({final double minExtent = 16.0, final double? maxE
   static LayoutSize fromJson(dynamic json) {
     if (json is! Map) return const FlexSize(1.0);
     final type = json['type'];
+    final defaultMinExtent = type == 'fit' ? 0.0 : 16.0;
     final minExtent = (json['minExtent'] is num)
         ? (json['minExtent'] as num).toDouble().clamp(0.0, 2000.0)
-        : 16.0;
+        : defaultMinExtent;
     final maxExtent = (json['maxExtent'] is num) ? (json['maxExtent'] as num).toDouble() : null;
 
     return switch (type) {

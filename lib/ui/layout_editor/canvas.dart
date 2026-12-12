@@ -1,16 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LayoutWidgetBuilder;
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
+import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
+import 'package:nordplayer/ui/shell/shell_layout.dart';
 
 class const EditorCanvas({
   super.key,
   required final LayoutZone zone,
   required final LayoutNode root,
+  required final LayoutNode playerBarRoot,
   required final LayoutEditController editController,
   required final CanvasViewportController viewportController,
   required final Size windowSize,
@@ -19,6 +22,7 @@ class const EditorCanvas({
   required final Size? customWindowSize,
   required final ValueChanged<WindowSizePreset> onSelectWindowSizePreset,
   required final ValueChanged<Size> onCustomWindowSizeChanged,
+  required final ValueChanged<Size> onWindowSizeResized,
   required final void Function(MouseCursor? value) onCursorOverrideChanged,
   final ValueChanged<bool>? onWidgetDragChanged,
   final bool isDraggingCanvasWidget = false,
@@ -28,12 +32,14 @@ class const EditorCanvas({
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final showRemovePill = !isPreview && isDraggingCanvasWidget;
+    final playerBarWidgetBuilder = ref.watch(playerBarWidgetBuilderProvider).build;
 
     final canvasContent = switch (zone) {
       LayoutZone.shell => LayoutTreeView(
         key: const ValueKey(LayoutZone.shell),
         root: root,
-        widgetBuilder: _buildShellPreviewWidget,
+        widgetBuilder: (context, item, renderContext) =>
+            _buildShellPreviewWidget(context, item, renderContext, playerBarWidgetBuilder),
         dragFeedbackBuilder: _buildDragFeedback,
         widgetLabelBuilder: zone.labelForWidget,
         editController: isPreview ? null : editController,
@@ -45,7 +51,7 @@ class const EditorCanvas({
         child: LayoutTreeView(
           key: const ValueKey(LayoutZone.playerBar),
           root: root,
-          widgetBuilder: ref.watch(playerBarWidgetBuilderProvider).build,
+          widgetBuilder: playerBarWidgetBuilder,
           dragFeedbackBuilder: _buildDragFeedback,
           widgetLabelBuilder: zone.labelForWidget,
           editController: isPreview ? null : editController,
@@ -66,6 +72,9 @@ class const EditorCanvas({
           contentBackground: zone == LayoutZone.playerBar
               ? colorScheme.surfaceContainer
               : colorScheme.surface,
+          canResizeWidth: true,
+          canResizeHeight: zone == LayoutZone.shell,
+          onContentSizeResized: onWindowSizeResized,
           child: canvasContent,
         ),
         Positioned(
@@ -114,55 +123,41 @@ class const EditorCanvas({
     BuildContext context,
     LayoutWidgetItem item,
     LayoutWidgetRenderContext renderContext,
+    LayoutWidgetBuilder playerBarWidgetBuilder,
   ) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final label = zone.labelForWidget(item.type);
-
-    final card = Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(12),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(editorWidgetIcon, size: 15, color: colorScheme.onSurfaceVariant),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'inter',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
+    final panelType = ShellPanelType.tryFromName(item.type);
+    final preview = ShellPanelPreview(
+      panelType: panelType,
+      fallbackLabel: zone.labelForWidget(item.type),
+      playerBarRoot: playerBarRoot,
+      playerBarWidgetBuilder: playerBarWidgetBuilder,
+      isPreview: isPreview,
     );
+
+    final (fallbackWidth, fallbackHeight) = switch (panelType) {
+      ShellPanelType.sidebar => (280.0, 220.0),
+      ShellPanelType.content => (360.0, 240.0),
+      ShellPanelType.playerBar => (520.0, 84.0),
+      null => (240.0, 160.0),
+    };
 
     if (renderContext.isHorizontalGroup) {
       final sized = SizedBox(
-        height: renderContext.hasBoundedHeight ? double.infinity : 84.0,
-        child: card,
+        height: renderContext.hasBoundedHeight ? double.infinity : fallbackHeight,
+        child: preview,
       );
       return renderContext.hasBoundedWidth
           ? Expanded(child: sized)
-          : SizedBox(width: 240.0, child: sized);
+          : SizedBox(width: fallbackWidth, child: sized);
     }
 
     final sized = SizedBox(
-      width: renderContext.hasBoundedWidth ? double.infinity : 240.0,
-      child: card,
+      width: renderContext.hasBoundedWidth ? double.infinity : fallbackWidth,
+      child: preview,
     );
     return renderContext.hasBoundedHeight
         ? Expanded(child: sized)
-        : SizedBox(height: 160.0, child: sized);
+        : SizedBox(height: fallbackHeight, child: sized);
   }
 
   Widget _buildDragFeedback(BuildContext context, String widgetType) =>

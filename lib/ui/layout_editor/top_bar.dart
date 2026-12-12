@@ -1,8 +1,6 @@
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
-import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 
@@ -10,6 +8,8 @@ class const EditorTopBar({
   super.key,
   required final LayoutZone activeZone,
   required final Set<LayoutZone> dirtyZones,
+  required final bool isDefault,
+  final bool justSaved = false,
   required final ValueChanged<LayoutZone> onSelectZone,
   required final LayoutEditController controller,
   required final bool isPreview,
@@ -17,15 +17,31 @@ class const EditorTopBar({
   required final bool showRightBar,
   required final VoidCallback onSave,
   required final VoidCallback onRevert,
+  required final VoidCallback onResetToDefault,
   required final VoidCallback onTogglePreview,
   required final VoidCallback onToggleLeftBar,
   required final VoidCallback onToggleRightBar,
+  required final VoidCallback onClose,
   final double height = 44.0,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDirty = dirtyZones.contains(activeZone);
+    final orderedDirty = [
+      for (final zone in LayoutZone.values)
+        if (dirtyZones.contains(zone)) zone,
+    ];
+    final hasAnyDirty = orderedDirty.isNotEmpty;
+    final isActiveDirty = dirtyZones.contains(activeZone);
+    final showSavedCheck = justSaved && !hasAnyDirty;
+
+    final saveTooltip = showSavedCheck
+        ? 'Saved'
+        : !hasAnyDirty
+        ? 'No unsaved changes'
+        : orderedDirty.length == 1
+        ? 'Save ${orderedDirty.first.label} (Ctrl+S)'
+        : 'Save all changes (${orderedDirty.map((z) => z.label).join(', ')}) (Ctrl+S)';
 
     final leftControls = Container(
       height: 30,
@@ -40,32 +56,41 @@ class const EditorTopBar({
         children: [
           _ToolbarIconButton(
             icon: LucideIcons.undo2,
-            tooltip: 'Undo',
+            tooltip: 'Undo (Ctrl+Z)',
             onPressed: !isPreview && controller.canUndo ? controller.undo : null,
           ),
           const SizedBox(width: 2),
           _ToolbarIconButton(
             icon: LucideIcons.redo2,
-            tooltip: 'Redo',
+            tooltip: 'Redo (Ctrl+Y)',
             onPressed: !isPreview && controller.canRedo ? controller.redo : null,
           ),
           const _ToolbarDivider(),
-          _ToolbarIconButton(
-            icon: LucideIcons.save,
-            tooltip: isDirty ? 'Save layout' : 'No unsaved changes',
-            color: colorScheme.primary,
-            onPressed: isDirty ? onSave : null,
+          _SaveToolbarButton(
+            tooltip: saveTooltip,
+            showSavedCheck: showSavedCheck,
+            onPressed: hasAnyDirty ? onSave : null,
           ),
           const SizedBox(width: 2),
           _ToolbarIconButton(
             icon: LucideIcons.rotateCcw,
-            tooltip: isDirty ? 'Revert unsaved changes' : 'No unsaved changes',
-            onPressed: isDirty ? onRevert : null,
+            tooltip: isActiveDirty
+                ? 'Revert ${activeZone.label} changes'
+                : 'No unsaved changes in ${activeZone.label}',
+            onPressed: !isPreview && isActiveDirty ? onRevert : null,
+          ),
+          const SizedBox(width: 2),
+          _ToolbarIconButton(
+            icon: LucideIcons.rotateCcwSquare,
+            tooltip: isDefault
+                ? 'Already using default layout'
+                : 'Reset ${activeZone.label} to default',
+            onPressed: !isPreview && !isDefault ? onResetToDefault : null,
           ),
           const _ToolbarDivider(),
           _ToolbarIconButton(
             icon: isPreview ? LucideIcons.eyeOff : LucideIcons.eye,
-            tooltip: isPreview ? 'Exit preview' : 'Preview layout',
+            tooltip: isPreview ? 'Exit preview (Ctrl+P)' : 'Preview layout (Ctrl+P)',
             color: isPreview ? colorScheme.primary : null,
             onPressed: onTogglePreview,
           ),
@@ -78,14 +103,16 @@ class const EditorTopBar({
       children: [
         _ToolbarIconButton(
           icon: LucideIcons.panelLeft,
-          tooltip: showLeftBar ? 'Hide left sidebar' : 'Show left sidebar',
+          tooltip: showLeftBar ? 'Hide left sidebar (Ctrl+B)' : 'Show left sidebar (Ctrl+B)',
           muted: !showLeftBar,
           onPressed: onToggleLeftBar,
         ),
         const SizedBox(width: 2),
         _ToolbarIconButton(
           icon: LucideIcons.panelRight,
-          tooltip: showRightBar ? 'Hide right sidebar' : 'Show right sidebar',
+          tooltip: showRightBar
+              ? 'Hide right sidebar (Ctrl+Shift+B)'
+              : 'Show right sidebar (Ctrl+Shift+B)',
           muted: !showRightBar,
           onPressed: onToggleRightBar,
         ),
@@ -94,7 +121,7 @@ class const EditorTopBar({
           icon: LucideIcons.x,
           tooltip: 'Close editor',
           color: colorScheme.onSurfaceVariant,
-          onPressed: () => context.go(Routes.libraryView),
+          onPressed: onClose,
         ),
       ],
     );
@@ -125,6 +152,59 @@ class const EditorTopBar({
             child: Align(alignment: Alignment.centerRight, child: rightControls),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class const _SaveToolbarButton({
+  required final String tooltip,
+  required final bool showSavedCheck,
+  required final VoidCallback? onPressed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final enabled = onPressed != null;
+    final foreground = colorScheme.primary;
+    final iconColor = showSavedCheck || enabled
+        ? foreground
+        : colorScheme.onSurface.withValues(alpha: 0.32);
+
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 400),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(4),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(4),
+          hoverColor: foreground.withValues(alpha: 0.10),
+          splashColor: foreground.withValues(alpha: 0.14),
+          child: SizedBox(
+            width: 26,
+            height: 24,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.72, end: 1.0).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: Icon(
+                showSavedCheck ? LucideIcons.check : LucideIcons.save,
+                key: ValueKey(showSavedCheck),
+                size: 15,
+                color: iconColor,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

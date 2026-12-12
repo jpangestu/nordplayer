@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/ui/layout_editor/canvas.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
@@ -22,6 +27,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   static const double _halfHit = (_handleHitWidth + 1.0) / 2;
   static const double _minLeftBarWidth = 180.0;
   static const double _maxLeftBarWidth = 400.0;
+  static const Duration _savedFeedbackDuration = Duration(milliseconds: 1400);
 
   final FocusNode _canvasFocusNode = FocusNode(debugLabel: 'layout_editor_canvas');
 
@@ -33,6 +39,9 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   bool _isPreview = false;
   bool _showLeftBar = true;
   bool _showRightBar = true;
+  bool _justSaved = false;
+  bool _isConfirmingClose = false;
+  Timer? _savedFeedbackTimer;
 
   late final Map<LayoutZone, LayoutEditController> _controllers;
   late final Map<LayoutZone, CanvasViewportController> _viewportControllers;
@@ -48,7 +57,8 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     _controllers = {
       for (final zone in LayoutZone.values)
         zone: LayoutEditController(maxNestingDepth: zone.maxNestingDepth)
-          ..enter(zone.configEntry(layoutConfig).value),
+          ..enter(zone.configEntry(layoutConfig).value)
+          ..addListener(_onControllerChanged),
     };
     _viewportControllers = {for (final zone in LayoutZone.values) zone: CanvasViewportController()};
     final initialWidth = ref.read(appConfigProvider).layoutEditor.leftBarWidth.value;
@@ -57,9 +67,11 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
 
   @override
   void dispose() {
+    _savedFeedbackTimer?.cancel();
     _canvasFocusNode.dispose();
     _leftBarWidth.dispose();
     for (final controller in _controllers.values) {
+      controller.removeListener(_onControllerChanged);
       controller.dispose();
     }
     for (final viewport in _viewportControllers.values) {
@@ -69,12 +81,54 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   }
 
   KeyEventResult _handleEditorKeyEvent(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-    if (!HardwareKeyboard.instance.isControlPressed || isEditableTextFocused()) {
-      return KeyEventResult.ignored;
+    final isDown = event is KeyDownEvent;
+    if (!isDown && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (isEditableTextFocused()) return KeyEventResult.ignored;
+
+    final keyboard = HardwareKeyboard.instance;
+    final hasPrimaryModifier = keyboard.isControlPressed || keyboard.isMetaPressed;
+    if (!hasPrimaryModifier || keyboard.isAltPressed) return KeyEventResult.ignored;
+
+    final isShift = keyboard.isShiftPressed;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.keyZ) {
+      if (!_isPreview) {
+        if (isShift) {
+          if (_activeController.canRedo) _activeController.redo();
+        } else {
+          if (_activeController.canUndo) _activeController.undo();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyY && !isShift) {
+      if (!_isPreview && _activeController.canRedo) {
+        _activeController.redo();
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyS && !isShift) {
+      if (isDown) _saveAllLayouts(ref.read(layoutConfigProvider));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyP && !isShift) {
+      if (isDown) setState(() => _isPreview = !_isPreview);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyB) {
+      if (isDown) {
+        setState(() {
+          if (isShift) {
+            _showRightBar = !_showRightBar;
+          } else {
+            _showLeftBar = !_showLeftBar;
+          }
+        });
+      }
+      return KeyEventResult.handled;
     }
 
-    final key = event.logicalKey;
     if (key == LogicalKeyboardKey.equal ||
         key == LogicalKeyboardKey.add ||
         key == LogicalKeyboardKey.numpadAdd) {
@@ -155,6 +209,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
         zone: ref.watch(zone.configEntry(layoutConfig).provider),
     };
     final currentLayout = savedLayouts[_activeZone]!;
+    final defaultLayout = _activeZone.configEntry(layoutConfig).defaultValue;
     final activeController = _activeController;
     final windowSize = MediaQuery.sizeOf(context);
     final simulatedWindowSize = _customWindowSize ?? _windowSizePreset.resolve(windowSize);
@@ -172,6 +227,8 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
               final root = editState.draft ?? currentLayout;
               final shellRoot =
                   _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
+              final playerBarRoot =
+                  _controllers[LayoutZone.playerBar]!.draft ?? savedLayouts[LayoutZone.playerBar]!;
               final playerBarHeight = resolvePlayerBarHeight(shellRoot);
               final contentSize = switch (_activeZone) {
                 LayoutZone.shell => simulatedWindowSize,
@@ -182,6 +239,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                   if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!)
                     zone,
               };
+              final isDefault = root == defaultLayout;
 
               final leftBar = _showLeftBar
                   ? RepaintBoundary(
@@ -213,6 +271,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                       child: EditorCanvas(
                         zone: _activeZone,
                         root: root,
+                        playerBarRoot: playerBarRoot,
                         editController: activeController,
                         viewportController: _activeViewport,
                         windowSize: windowSize,
@@ -221,6 +280,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                         customWindowSize: _customWindowSize,
                         onSelectWindowSizePreset: _selectWindowSizePreset,
                         onCustomWindowSizeChanged: _setCustomWindowSize,
+                        onWindowSizeResized: (size) => _resizeWindowSize(size, simulatedWindowSize),
                         isPreview: _isPreview,
                         isDraggingCanvasWidget: _isDraggingCanvasWidget,
                         onCursorOverrideChanged: _setCursorOverride,
@@ -258,16 +318,20 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                     child: EditorTopBar(
                       activeZone: _activeZone,
                       dirtyZones: dirtyZones,
+                      isDefault: isDefault,
+                      justSaved: _justSaved,
                       onSelectZone: _selectZone,
                       controller: activeController,
                       isPreview: _isPreview,
                       showLeftBar: _showLeftBar,
                       showRightBar: _showRightBar,
-                      onSave: () => _saveLayout(layoutConfig),
+                      onSave: () => _saveAllLayouts(layoutConfig),
                       onRevert: () => activeController.push(currentLayout),
+                      onResetToDefault: () => _resetToDefault(layoutConfig),
                       onTogglePreview: () => setState(() => _isPreview = !_isPreview),
                       onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
                       onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
+                      onClose: () => _handleClose(layoutConfig),
                     ),
                   ),
                   Expanded(
@@ -303,6 +367,21 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     );
   }
 
+  List<LayoutZone> _dirtyZones(LayoutConfig layoutConfig) => [
+    for (final zone in LayoutZone.values)
+      if ((_controllers[zone]!.draft ?? zone.configEntry(layoutConfig).value) !=
+          zone.configEntry(layoutConfig).value)
+        zone,
+  ];
+
+  void _onControllerChanged() {
+    if (!_justSaved) return;
+    if (_dirtyZones(ref.read(layoutConfigProvider)).isEmpty) return;
+    _savedFeedbackTimer?.cancel();
+    _savedFeedbackTimer = null;
+    if (mounted) setState(() => _justSaved = false);
+  }
+
   void _selectZone(LayoutZone zone) {
     if (_activeZone == zone) return;
     setState(() {
@@ -331,10 +410,74 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     setState(() => _customWindowSize = size);
   }
 
-  void _saveLayout(LayoutConfig layoutConfig) {
-    final draft = _activeController.draft;
-    if (draft == null) return;
-    _activeZone.configEntry(layoutConfig).value = draft;
+  void _resizeWindowSize(Size nextContentSize, Size currentSimulatedWindowSize) {
+    final nextWindowSize = switch (_activeZone) {
+      LayoutZone.shell => nextContentSize,
+      LayoutZone.playerBar => Size(nextContentSize.width, currentSimulatedWindowSize.height),
+    };
+    if (_customWindowSize == nextWindowSize) return;
+    for (final entry in _viewportControllers.entries) {
+      if (entry.key != _activeZone) {
+        entry.value.requestFit();
+      }
+    }
+    setState(() => _customWindowSize = nextWindowSize);
+  }
+
+  void _saveAllLayouts(LayoutConfig layoutConfig) {
+    var savedAny = false;
+    for (final zone in LayoutZone.values) {
+      final draft = _controllers[zone]!.draft;
+      if (draft == null) continue;
+      final entry = zone.configEntry(layoutConfig);
+      if (draft == entry.value) continue;
+      if (draft == entry.defaultValue) {
+        entry.reset();
+      } else {
+        entry.value = draft;
+      }
+      savedAny = true;
+    }
+    if (savedAny) {
+      _triggerSavedFeedback();
+    }
+  }
+
+  void _triggerSavedFeedback() {
+    _savedFeedbackTimer?.cancel();
+    if (mounted) setState(() => _justSaved = true);
+    _savedFeedbackTimer = Timer(_savedFeedbackDuration, () {
+      _savedFeedbackTimer = null;
+      if (mounted && _justSaved) setState(() => _justSaved = false);
+    });
+  }
+
+  void _resetToDefault(LayoutConfig layoutConfig) {
+    final defaultLayout = _activeZone.configEntry(layoutConfig).defaultValue;
+    if (_activeController.draft == defaultLayout) return;
+    _activeController.push(defaultLayout);
+  }
+
+  Future<void> _handleClose(LayoutConfig layoutConfig) async {
+    if (_isConfirmingClose) return;
+    final dirtyZones = _dirtyZones(layoutConfig);
+    if (dirtyZones.isEmpty) {
+      context.go(Routes.libraryView);
+      return;
+    }
+
+    _isConfirmingClose = true;
+    final action = await showDialog<_UnsavedCloseAction>(
+      context: context,
+      builder: (_) => _UnsavedChangesDialog(dirtyZones: dirtyZones),
+    );
+    _isConfirmingClose = false;
+    if (!mounted || action == null || action == _UnsavedCloseAction.cancel) return;
+
+    if (action == _UnsavedCloseAction.saveAndClose) {
+      _saveAllLayouts(layoutConfig);
+    }
+    context.go(Routes.libraryView);
   }
 
   void _setCursorOverride(MouseCursor? cursor) {
@@ -365,6 +508,147 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   void _resetLeftBarWidth(LayoutEditorConfig config) {
     config.leftBarWidth.reset();
     _leftBarWidth.value = config.leftBarWidth.value.clamp(_minLeftBarWidth, _maxLeftBarWidth);
+  }
+}
+
+enum _UnsavedCloseAction { saveAndClose, discard, cancel }
+
+class const _UnsavedChangesDialog({required final List<LayoutZone> dirtyZones})
+    extends StatelessWidget {
+  String _formatZoneList() {
+    final labels = [for (final zone in dirtyZones) zone.label];
+    if (labels.length == 1) return labels.first;
+    if (labels.length == 2) return '${labels[0]} and ${labels[1]}';
+    return '${labels.sublist(0, labels.length - 1).join(', ')}, and ${labels.last}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final zoneSummary = _formatZoneList();
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: colorScheme.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(LucideIcons.triangleAlert, size: 16, color: colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Unsaved changes',
+                    style: TextStyle(
+                      fontFamily: 'inter',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'You have unsaved changes in $zoneSummary. Save them before closing?',
+                style: TextStyle(
+                  fontFamily: 'inter',
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  _DialogActionButton(
+                    label: 'Discard',
+                    foreground: colorScheme.error,
+                    hoverColor: colorScheme.errorContainer.withValues(alpha: 0.45),
+                    onPressed: () => Navigator.of(context).pop(_UnsavedCloseAction.discard),
+                  ),
+                  const Spacer(),
+                  _DialogActionButton(
+                    label: 'Cancel',
+                    background: colorScheme.surfaceContainer,
+                    borderColor: colorScheme.outlineVariant,
+                    foreground: colorScheme.onSurface,
+                    hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
+                    onPressed: () => Navigator.of(context).pop(_UnsavedCloseAction.cancel),
+                  ),
+                  const SizedBox(width: 8),
+                  _DialogActionButton(
+                    label: 'Save & Close',
+                    background: colorScheme.primary,
+                    foreground: colorScheme.onPrimary,
+                    hoverColor: colorScheme.onPrimary.withValues(alpha: 0.12),
+                    fontWeight: FontWeight.w600,
+                    onPressed: () => Navigator.of(context).pop(_UnsavedCloseAction.saveAndClose),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class const _DialogActionButton({
+  required final String label,
+  required final Color foreground,
+  required final Color hoverColor,
+  required final VoidCallback onPressed,
+  final Color background = Colors.transparent,
+  final Color? borderColor,
+  final FontWeight fontWeight = FontWeight.w500,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: borderColor != null ? BorderSide(color: borderColor!) : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        hoverColor: hoverColor,
+        splashColor: hoverColor,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'inter',
+              fontSize: 12,
+              fontWeight: fontWeight,
+              color: foreground,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

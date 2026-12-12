@@ -10,6 +10,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 
+/// Minimum and maximum simulated window dimensions supported by the layout editor.
+const double minSimulatedWindowWidth = 640.0;
+const double maxSimulatedWindowWidth = 3840.0;
+const double minSimulatedWindowHeight = 480.0;
+const double maxSimulatedWindowHeight = 2160.0;
+
 /// Simulated window dimensions for the layout editor canvas.
 enum const WindowSizePreset({required final String label, required final Size? size}) {
   currentWindow(label: 'Current Window', size: null),
@@ -73,6 +79,7 @@ class CanvasViewportController extends ChangeNotifier
   Size _viewportSize = Size.zero;
   Size _contentSize = Size.zero;
   bool _fitOnNextMetrics = true;
+  bool _resizeLocked = false;
   bool _notifyScheduled = false;
   bool _disposed = false;
 
@@ -125,6 +132,34 @@ class CanvasViewportController extends ChangeNotifier
     _fitOnNextMetrics = true;
   }
 
+  /// Freezes auto-fitting and pan clamping while the user drags a simulated frame edge.
+  void beginFrameResize() {
+    _resizeLocked = true;
+    _fitOnNextMetrics = false;
+  }
+
+  /// Synchronously updates [contentSize] and [offset] during an active frame resize drag so the
+  /// opposite edge stays anchored without a 1-frame jump.
+  void updateFrameResize({required Size contentSize, required Offset offset}) {
+    _contentSize = contentSize;
+    final next = CanvasViewportState(scale: _value.scale, offset: offset);
+    if (_value != next) {
+      _value = next;
+      notifyListeners();
+    }
+  }
+
+  /// Releases the frame resize lock and clamps the pan offset if needed.
+  void endFrameResize() {
+    if (!_resizeLocked) return;
+    _resizeLocked = false;
+    final clampedOffset = _clampOffset(_value.offset, _value.scale);
+    if (clampedOffset != _value.offset) {
+      _value = CanvasViewportState(scale: _value.scale, offset: clampedOffset);
+      notifyListeners();
+    }
+  }
+
   /// Records the current [viewportSize] and [contentSize] during layout.
   ///
   /// When fitting is pending (initial layout or window size change) or the viewport was already
@@ -132,6 +167,12 @@ class CanvasViewportController extends ChangeNotifier
   /// (such as [CanvasZoomHud]) post-frame. Otherwise, clamps the pan offset so content remains
   /// reachable if the viewport shrinks.
   void attachMetrics({required Size viewportSize, required Size contentSize}) {
+    if (_resizeLocked) {
+      _viewportSize = viewportSize;
+      _contentSize = contentSize;
+      return;
+    }
+
     final metricsChanged = _viewportSize != viewportSize || _contentSize != contentSize;
     if (!metricsChanged && !_fitOnNextMetrics) return;
 
@@ -265,12 +306,35 @@ class CanvasViewportController extends ChangeNotifier
   }
 }
 
+enum const _FrameResizeEdge({
+  required final int dxSign,
+  required final int dySign,
+  required final MouseCursor cursor,
+}) {
+  left(dxSign: -1, dySign: 0, cursor: SystemMouseCursors.resizeLeftRight),
+  right(dxSign: 1, dySign: 0, cursor: SystemMouseCursors.resizeLeftRight),
+  top(dxSign: 0, dySign: -1, cursor: SystemMouseCursors.resizeUpDown),
+  bottom(dxSign: 0, dySign: 1, cursor: SystemMouseCursors.resizeUpDown),
+  topLeft(dxSign: -1, dySign: -1, cursor: SystemMouseCursors.resizeUpLeftDownRight),
+  topRight(dxSign: 1, dySign: -1, cursor: SystemMouseCursors.resizeUpRightDownLeft),
+  bottomLeft(dxSign: -1, dySign: 1, cursor: SystemMouseCursors.resizeUpRightDownLeft),
+  bottomRight(dxSign: 1, dySign: 1, cursor: SystemMouseCursors.resizeUpLeftDownRight);
+
+  bool get affectsWidth => dxSign != 0;
+  bool get affectsHeight => dySign != 0;
+  bool get affectsLeft => dxSign < 0;
+  bool get affectsRight => dxSign > 0;
+  bool get affectsTop => dySign < 0;
+  bool get affectsBottom => dySign > 0;
+}
+
 /// Interactive zoom & pan viewport hosting bounded layout content on a dot-grid canvas.
 ///
 /// Supports:
 /// - `Ctrl + Mouse Wheel` or trackpad pinch to zoom toward the pointer
 /// - Mouse wheel (`Shift` for horizontal), trackpad two-finger pan, middle-mouse drag, or
 ///   `Space + Left-Drag` to pan without interfering with left-click selection or dragging
+/// - Optional drag-to-resize handles on the outer edges and corners of the simulated frame
 class const CanvasViewport({
   super.key,
   required final CanvasViewportController controller,
@@ -278,6 +342,9 @@ class const CanvasViewport({
   final Size? contentSize,
   final String? contentLabel,
   final Color? contentBackground,
+  final bool canResizeWidth = false,
+  final bool canResizeHeight = false,
+  final ValueChanged<Size>? onContentSizeResized,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -285,6 +352,10 @@ class const CanvasViewport({
 }
 
 class _CanvasViewportState extends State<CanvasViewport> {
+  static const double _edgeHitThickness = 10.0;
+  static const double _cornerHitSize = 14.0;
+  static const double _snapStep = 10.0;
+
   final _DotGridBuffers _gridBuffers = _DotGridBuffers();
 
   bool _pointerInside = false;
@@ -293,7 +364,15 @@ class _CanvasViewportState extends State<CanvasViewport> {
   Offset? _lastPanPosition;
   double _lastPanZoomScale = 1.0;
 
+  _FrameResizeEdge? _hoveredResizeEdge;
+  _FrameResizeEdge? _activeResizeEdge;
+  Size _resizeStartSize = Size.zero;
+  Offset _resizeStartOffset = Offset.zero;
+  double _resizeStartScale = 1.0;
+  Offset _resizeStartGlobal = Offset.zero;
+
   bool get _isPanning => _panPointerId != null;
+  bool get _isResizing => _activeResizeEdge != null;
 
   @override
   void initState() {
@@ -304,17 +383,33 @@ class _CanvasViewportState extends State<CanvasViewport> {
   @override
   void didUpdateWidget(CanvasViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.controller != oldWidget.controller && _isPanning) {
-      _panPointerId = null;
-      _lastPanPosition = null;
-      _clearGlobalCursorPostFrame(oldWidget.onCursorOverrideChanged);
+    if (widget.controller != oldWidget.controller) {
+      if (_isPanning) {
+        _panPointerId = null;
+        _lastPanPosition = null;
+        _clearGlobalCursorPostFrame(oldWidget.onCursorOverrideChanged);
+      }
+      if (_isResizing) {
+        oldWidget.controller.endFrameResize();
+        _activeResizeEdge = null;
+        _hoveredResizeEdge = null;
+        _clearGlobalCursorPostFrame(oldWidget.onCursorOverrideChanged);
+      }
+    }
+    if (_hoveredResizeEdge != null &&
+        ((!widget.canResizeWidth && _hoveredResizeEdge!.affectsWidth) ||
+            (!widget.canResizeHeight && _hoveredResizeEdge!.affectsHeight))) {
+      _hoveredResizeEdge = null;
     }
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
-    if (_isPanning) {
+    if (_isResizing) {
+      widget.controller.endFrameResize();
+    }
+    if (_isPanning || _isResizing) {
       _clearGlobalCursorPostFrame(widget.onCursorOverrideChanged);
     }
     super.dispose();
@@ -361,7 +456,76 @@ class _CanvasViewportState extends State<CanvasViewport> {
     widget.onCursorOverrideChanged(null);
   }
 
+  void _beginResize(_FrameResizeEdge edge, Size currentContentSize, Offset globalPosition) {
+    final controller = widget.controller;
+    _resizeStartSize = currentContentSize;
+    _resizeStartOffset = controller.offset;
+    _resizeStartScale = controller.scale;
+    _resizeStartGlobal = globalPosition;
+    controller.beginFrameResize();
+    setState(() => _activeResizeEdge = edge);
+    widget.onCursorOverrideChanged(edge.cursor);
+  }
+
+  void _updateResize(Offset globalPosition) {
+    final edge = _activeResizeEdge;
+    final onResized = widget.onContentSizeResized;
+    if (edge == null || onResized == null) return;
+
+    final dragDelta = globalPosition - _resizeStartGlobal;
+    final snap = HardwareKeyboard.instance.isShiftPressed;
+
+    double resolveExtent({
+      required double start,
+      required double deltaScreen,
+      required int sign,
+      required double min,
+      required double max,
+    }) {
+      if (sign == 0) return start;
+      final raw = start + (deltaScreen / _resizeStartScale) * sign;
+      final rounded = snap ? (raw / _snapStep).round() * _snapStep : raw.roundToDouble();
+      return rounded.clamp(min, max).toDouble();
+    }
+
+    final nextW = resolveExtent(
+      start: _resizeStartSize.width,
+      deltaScreen: dragDelta.dx,
+      sign: edge.dxSign,
+      min: minSimulatedWindowWidth,
+      max: maxSimulatedWindowWidth,
+    );
+    final nextH = resolveExtent(
+      start: _resizeStartSize.height,
+      deltaScreen: dragDelta.dy,
+      sign: edge.dySign,
+      min: minSimulatedWindowHeight,
+      max: maxSimulatedWindowHeight,
+    );
+
+    final nextSize = Size(nextW, nextH);
+    final nextOffset = Offset(
+      edge.affectsLeft
+          ? _resizeStartOffset.dx - (nextW - _resizeStartSize.width) * _resizeStartScale
+          : _resizeStartOffset.dx,
+      edge.affectsTop
+          ? _resizeStartOffset.dy - (nextH - _resizeStartSize.height) * _resizeStartScale
+          : _resizeStartOffset.dy,
+    );
+
+    widget.controller.updateFrameResize(contentSize: nextSize, offset: nextOffset);
+    onResized(nextSize);
+  }
+
+  void _endResize() {
+    if (_activeResizeEdge == null) return;
+    widget.controller.endFrameResize();
+    setState(() => _activeResizeEdge = null);
+    widget.onCursorOverrideChanged(null);
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
+    if (_isResizing) return;
     if (event is PointerScrollEvent) {
       GestureBinding.instance.pointerSignalResolver.register(event, (_) {
         if (!mounted) return;
@@ -386,6 +550,211 @@ class _CanvasViewportState extends State<CanvasViewport> {
     }
   }
 
+  List<Widget> _buildResizeHandles({
+    required ColorScheme colorScheme,
+    required Size contentSize,
+    required double frameLeft,
+    required double frameTop,
+    required double frameWidth,
+    required double frameHeight,
+  }) {
+    final canW = widget.canResizeWidth && widget.onContentSizeResized != null;
+    final canH = widget.canResizeHeight && widget.onContentSizeResized != null;
+    if (!canW && !canH) return const [];
+
+    final highlight = _activeResizeEdge ?? _hoveredResizeEdge;
+    final leftHot = highlight?.affectsLeft ?? false;
+    final rightHot = highlight?.affectsRight ?? false;
+    final topHot = highlight?.affectsTop ?? false;
+    final bottomHot = highlight?.affectsBottom ?? false;
+
+    Widget buildHitBox({
+      required _FrameResizeEdge edge,
+      required double left,
+      required double top,
+      required double width,
+      required double height,
+      Widget? child,
+    }) {
+      return Positioned(
+        key: ValueKey(edge),
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+        child: MouseRegion(
+          cursor: edge.cursor,
+          onEnter: (_) {
+            if (_hoveredResizeEdge != edge) setState(() => _hoveredResizeEdge = edge);
+          },
+          onExit: (_) {
+            if (_hoveredResizeEdge == edge) setState(() => _hoveredResizeEdge = null);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (details) => _beginResize(edge, contentSize, details.globalPosition),
+            onPanUpdate: (details) => _updateResize(details.globalPosition),
+            onPanEnd: (_) => _endResize(),
+            onPanCancel: _endResize,
+            child: child,
+          ),
+        ),
+      );
+    }
+
+    Widget gripPill({required bool vertical, required bool hot}) {
+      final length = hot ? 36.0 : 28.0;
+      final thickness = hot ? 3.5 : 3.0;
+      return Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOutCubic,
+          width: vertical ? thickness : length,
+          height: vertical ? length : thickness,
+          decoration: BoxDecoration(
+            color: hot ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      );
+    }
+
+    final handles = <Widget>[];
+
+    if (canW) {
+      handles.add(
+        buildHitBox(
+          edge: _FrameResizeEdge.left,
+          left: frameLeft - _edgeHitThickness,
+          top: frameTop,
+          width: _edgeHitThickness,
+          height: frameHeight,
+          child: leftHot ? gripPill(vertical: true, hot: true) : null,
+        ),
+      );
+      handles.add(
+        buildHitBox(
+          edge: _FrameResizeEdge.right,
+          left: frameLeft + frameWidth,
+          top: frameTop,
+          width: _edgeHitThickness,
+          height: frameHeight,
+          child: gripPill(vertical: true, hot: rightHot),
+        ),
+      );
+    }
+
+    if (canH) {
+      handles.add(
+        buildHitBox(
+          edge: _FrameResizeEdge.top,
+          left: frameLeft,
+          top: frameTop - _edgeHitThickness,
+          width: frameWidth,
+          height: _edgeHitThickness,
+          child: topHot ? gripPill(vertical: false, hot: true) : null,
+        ),
+      );
+      handles.add(
+        buildHitBox(
+          edge: _FrameResizeEdge.bottom,
+          left: frameLeft,
+          top: frameTop + frameHeight,
+          width: frameWidth,
+          height: _edgeHitThickness,
+          child: gripPill(vertical: false, hot: bottomHot),
+        ),
+      );
+    }
+
+    if (canW && canH) {
+      const overlap = 2.0;
+      const outer = _cornerHitSize - overlap;
+      handles.addAll([
+        buildHitBox(
+          edge: _FrameResizeEdge.topLeft,
+          left: frameLeft - outer,
+          top: frameTop - outer,
+          width: _cornerHitSize,
+          height: _cornerHitSize,
+        ),
+        buildHitBox(
+          edge: _FrameResizeEdge.topRight,
+          left: frameLeft + frameWidth - overlap,
+          top: frameTop - outer,
+          width: _cornerHitSize,
+          height: _cornerHitSize,
+        ),
+        buildHitBox(
+          edge: _FrameResizeEdge.bottomLeft,
+          left: frameLeft - outer,
+          top: frameTop + frameHeight - overlap,
+          width: _cornerHitSize,
+          height: _cornerHitSize,
+        ),
+        buildHitBox(
+          edge: _FrameResizeEdge.bottomRight,
+          left: frameLeft + frameWidth - overlap,
+          top: frameTop + frameHeight - overlap,
+          width: _cornerHitSize,
+          height: _cornerHitSize,
+        ),
+      ]);
+    }
+
+    // Crisp 2px edge highlights placed after hit boxes so toggling them never shifts element identity.
+    if (leftHot) {
+      handles.add(
+        Positioned(
+          key: const ValueKey('resize_highlight_left'),
+          left: frameLeft - 2,
+          top: frameTop - (topHot ? 2 : 0),
+          width: 2,
+          height: frameHeight + (topHot ? 2 : 0) + (bottomHot ? 2 : 0),
+          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
+        ),
+      );
+    }
+    if (rightHot) {
+      handles.add(
+        Positioned(
+          key: const ValueKey('resize_highlight_right'),
+          left: frameLeft + frameWidth,
+          top: frameTop - (topHot ? 2 : 0),
+          width: 2,
+          height: frameHeight + (topHot ? 2 : 0) + (bottomHot ? 2 : 0),
+          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
+        ),
+      );
+    }
+    if (topHot) {
+      handles.add(
+        Positioned(
+          key: const ValueKey('resize_highlight_top'),
+          left: frameLeft - (leftHot ? 2 : 0),
+          top: frameTop - 2,
+          width: frameWidth + (leftHot ? 2 : 0) + (rightHot ? 2 : 0),
+          height: 2,
+          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
+        ),
+      );
+    }
+    if (bottomHot) {
+      handles.add(
+        Positioned(
+          key: const ValueKey('resize_highlight_bottom'),
+          left: frameLeft - (leftHot ? 2 : 0),
+          top: frameTop + frameHeight,
+          width: frameWidth + (leftHot ? 2 : 0) + (rightHot ? 2 : 0),
+          height: 2,
+          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
+        ),
+      );
+    }
+
+    return handles;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -405,6 +774,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
         onPointerSignal: _handlePointerSignal,
         onPointerPanZoomStart: (_) => _lastPanZoomScale = 1.0,
         onPointerPanZoomUpdate: (event) {
+          if (_isResizing) return;
           if (event.panDelta != Offset.zero) {
             widget.controller.panBy(event.panDelta);
           }
@@ -416,6 +786,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
         },
         onPointerPanZoomEnd: (_) => _lastPanZoomScale = 1.0,
         onPointerDown: (event) {
+          if (_isResizing) return;
           final isMiddle = (event.buttons & kMiddleMouseButton) != 0;
           final isSpacePrimary = _spacePressed && (event.buttons & kPrimaryMouseButton) != 0;
           if (isMiddle || isSpacePrimary) {
@@ -462,6 +833,11 @@ class _CanvasViewportState extends State<CanvasViewport> {
                       valueListenable: widget.controller,
                       child: cachedContent,
                       builder: (context, state, content) {
+                        final frameLeft = state.offset.dx;
+                        final frameTop = state.offset.dy;
+                        final frameWidth = contentSize.width * state.scale;
+                        final frameHeight = contentSize.height * state.scale;
+
                         return Stack(
                           fit: StackFit.expand,
                           clipBehavior: Clip.none,
@@ -499,10 +875,18 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                 ),
                               ),
                             ),
+                            ..._buildResizeHandles(
+                              colorScheme: colorScheme,
+                              contentSize: contentSize,
+                              frameLeft: frameLeft,
+                              frameTop: frameTop,
+                              frameWidth: frameWidth,
+                              frameHeight: frameHeight,
+                            ),
                             if (widget.contentLabel != null)
                               Positioned(
-                                left: state.offset.dx,
-                                top: state.offset.dy - 22,
+                                left: frameLeft,
+                                top: frameTop - 22,
                                 child: IgnorePointer(
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -525,9 +909,14 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                         style: TextStyle(
                                           fontFamily: 'jetbrains_mono',
                                           fontSize: 10.5,
-                                          color: colorScheme.onSurfaceVariant.withValues(
-                                            alpha: 0.65,
-                                          ),
+                                          fontWeight: _isResizing
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: _isResizing
+                                              ? colorScheme.primary
+                                              : colorScheme.onSurfaceVariant.withValues(
+                                                  alpha: 0.65,
+                                                ),
                                         ),
                                       ),
                                     ],
@@ -813,8 +1202,8 @@ class const CanvasWindowSizeHud({
                         label: 'W',
                         unit: null,
                         value: baseSize.width,
-                        min: 640,
-                        max: 3840,
+                        min: minSimulatedWindowWidth,
+                        max: maxSimulatedWindowWidth,
                         step: 10,
                         enabled: true,
                         onCommit: (nextW, _) {
@@ -830,8 +1219,8 @@ class const CanvasWindowSizeHud({
                         label: 'H',
                         unit: null,
                         value: fixedHeight ?? baseSize.height,
-                        min: 480,
-                        max: 2160,
+                        min: minSimulatedWindowHeight,
+                        max: maxSimulatedWindowHeight,
                         step: 10,
                         enabled: fixedHeight == null,
                         onCommit: (nextH, _) {
