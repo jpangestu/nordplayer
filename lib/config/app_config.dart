@@ -4,6 +4,7 @@ import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
 const currentSchemaVersion = 1;
@@ -91,6 +92,20 @@ final class LayoutConfig(super.builder) extends TypedConfig {
     'shellLayout',
     defaultShellLayout,
     fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultShellLayout,
+    toJson: (value) => value.toJson(),
+  );
+
+  final titleBarLayout = builder.define<LayoutNode>(
+    'titleBarLayout',
+    defaultTitleBarLayout,
+    fromJson: (json) {
+      final parsed = LayoutNode.tryFromJson(json);
+      if (parsed == null ||
+          !LayoutOps.containsAllWidgetTypes(parsed, requiredTitleBarWidgetTypes)) {
+        return defaultTitleBarLayout;
+      }
+      return parsed;
+    },
     toJson: (value) => value.toJson(),
   );
 

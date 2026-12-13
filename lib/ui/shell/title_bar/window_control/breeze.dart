@@ -20,6 +20,8 @@ class BreezeWindowControl extends ConsumerWidget {
         : colorScheme.onSurface.withValues(alpha: 0.45);
 
     return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         BaseButton(
           svgAssetPath: 'assets/icons/window_control/kde_breeze/window-minimize.svg',

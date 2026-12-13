@@ -135,11 +135,19 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
                   widget.selectedWidgetId,
                 );
                 final isRenaming = !entry.isWidget && _renamingNodeId == entry.targetNodeId;
+                final canRemoveWidget =
+                    entry.isWidget && widget.controller.canRemoveWidget(entry.widgetItem!.id);
+                final isLockedWidget =
+                    entry.isWidget &&
+                    !canRemoveWidget &&
+                    widget.controller.isWidgetTypeRequired(entry.widgetItem!.type);
                 return _TreeRow(
                   key: ValueKey(entry.key),
                   entry: entry,
                   isSelected: isSelected,
                   isRenaming: isRenaming,
+                  isLocked: isLockedWidget,
+                  lockTooltip: isLockedWidget ? 'Required in ${widget.zone.label}' : null,
                   onTap: () => _handleRowTap(entry),
                   onCommitRename: (text, {required refocusTree}) =>
                       _commitRename(entry.targetNodeId, text, refocusTree: refocusTree),
@@ -147,7 +155,7 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
                   onToggleExpand: entry.hasChildren
                       ? () => _toggleExpanded(entry.targetNodeId)
                       : null,
-                  onRemoveWidget: (!widget.isPreview && entry.isWidget)
+                  onRemoveWidget: (!widget.isPreview && canRemoveWidget)
                       ? () => widget.controller.removeWidget(entry.widgetItem!.id)
                       : null,
                 );
@@ -401,6 +409,8 @@ class const _TreeRow({
   required final _TreeEntry entry,
   required final bool isSelected,
   required final bool isRenaming,
+  final bool isLocked = false,
+  final String? lockTooltip,
   required final VoidCallback onTap,
   required final void Function(String text, {required bool refocusTree}) onCommitRename,
   required final VoidCallback onCancelRename,
@@ -530,6 +540,16 @@ class _TreeRowState extends State<_TreeRow> {
                     tooltip: 'Remove from layout',
                     iconSize: 12,
                     onPressed: widget.onRemoveWidget,
+                  )
+                else if (widget.isLocked)
+                  Tooltip(
+                    message: widget.lockTooltip ?? 'Required',
+                    waitDuration: const Duration(milliseconds: 400),
+                    child: Icon(
+                      LucideIcons.lock,
+                      size: 10.5,
+                      color: colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+                    ),
                   )
                 else if (!isRenaming && entry.sizeTag != null) ...[
                   const SizedBox(width: 6),
@@ -691,7 +711,10 @@ class const _WidgetsSection({
     final placedCount = widgets.where((w) => placements.containsKey(w.type)).length;
 
     return DragTarget<LayoutWidgetDragPayload>(
-      onWillAcceptWithDetails: (details) => !isPreview && details.data.sourceWidgetId != null,
+      onWillAcceptWithDetails: (details) =>
+          !isPreview &&
+          details.data.sourceWidgetId != null &&
+          controller.canRemoveWidget(details.data.sourceWidgetId!),
       onAcceptWithDetails: (details) {
         if (details.data.sourceWidgetId case final itemId?) {
           controller.removeWidget(itemId);
@@ -765,10 +788,15 @@ class const _WidgetsSection({
                   itemBuilder: (context, index) {
                     final descriptor = widgets[index];
                     final placement = placements[descriptor.type];
+                    final canRemove =
+                        placement != null && controller.canRemoveWidget(placement.itemId);
+                    final isRequired = controller.isWidgetTypeRequired(descriptor.type);
 
                     return _WidgetRow(
                       descriptor: descriptor,
                       isPlaced: placement != null,
+                      isRequired: isRequired,
+                      requiredTooltip: 'Required in ${zone.label}',
                       isSelectedWidget: placement != null && placement.itemId == selectedWidgetId,
                       isSelectedGroup:
                           selectedWidgetId == null &&
@@ -786,7 +814,7 @@ class const _WidgetsSection({
                               targetIndex: selectedGroup.items.length,
                             )
                           : null,
-                      onRemove: !isPreview && placement != null
+                      onRemove: !isPreview && canRemove
                           ? () => controller.removeWidget(placement.itemId)
                           : null,
                       onDragActiveChanged: (active) => onCursorOverrideChanged?.call(
@@ -807,6 +835,8 @@ class const _WidgetsSection({
 class const _WidgetRow({
   required final LayoutWidgetDescriptor descriptor,
   required final bool isPlaced,
+  final bool isRequired = false,
+  final String? requiredTooltip,
   required final bool isSelectedWidget,
   required final bool isSelectedGroup,
   required final bool canDrag,
@@ -877,6 +907,19 @@ class const _WidgetRow({
                     tooltip: 'Remove from layout',
                     iconSize: 12,
                     onPressed: onRemove,
+                  )
+                else if (isPlaced && isRequired)
+                  Tooltip(
+                    message: requiredTooltip ?? 'Required',
+                    waitDuration: const Duration(milliseconds: 400),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        LucideIcons.lock,
+                        size: 11,
+                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      ),
+                    ),
                   )
                 else if (isPlaced)
                   Padding(

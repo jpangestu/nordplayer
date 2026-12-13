@@ -39,7 +39,7 @@ typedef LayoutWidgetDragFeedbackBuilder = Widget Function(BuildContext context, 
 /// Maps a [LayoutWidgetItem.type] identifier to a human-readable label for editor tooltips.
 typedef LayoutWidgetLabelBuilder = String Function(String widgetType);
 
-enum _DragKind { container, widget }
+enum _DragKind { container, widget, lockedWidget }
 
 /// Generic renderer for any [LayoutNode] tree ([SplitContainer] + [GroupContainer]).
 ///
@@ -203,7 +203,8 @@ class const _LayoutTreeScope({
   required final ValueChanged<_DragKind?>? onDragKindChanged,
   required super.child,
 }) extends InheritedWidget {
-  bool get isDraggingWidget => activeDrag == _DragKind.widget;
+  bool get isDraggingWidget =>
+      activeDrag == _DragKind.widget || activeDrag == _DragKind.lockedWidget;
   bool get isDraggingContainer => activeDrag == _DragKind.container;
 
   static _LayoutTreeScope of(BuildContext context) =>
@@ -1141,7 +1142,11 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
         dragAnchorStrategy: pointerDragAnchorStrategy,
         onDragStarted: () {
           _lastTapTime = null;
-          onDragKindChanged?.call(_DragKind.widget);
+          onDragKindChanged?.call(
+            editController.canRemoveWidget(widget.item.id)
+                ? _DragKind.widget
+                : _DragKind.lockedWidget,
+          );
         },
         // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
         onDragCompleted: () => onDragKindChanged?.call(null),

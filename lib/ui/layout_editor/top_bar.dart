@@ -8,7 +8,7 @@ class const EditorTopBar({
   super.key,
   required final LayoutZone activeZone,
   required final Set<LayoutZone> dirtyZones,
-  required final bool isDefault,
+  required final Set<LayoutZone> nonDefaultZones,
   final bool justSaved = false,
   required final ValueChanged<LayoutZone> onSelectZone,
   required final LayoutEditController controller,
@@ -17,7 +17,7 @@ class const EditorTopBar({
   required final bool showRightBar,
   required final VoidCallback onSave,
   required final VoidCallback onRevert,
-  required final VoidCallback onResetToDefault,
+  required final ValueChanged<LayoutZone> onResetZoneToDefault,
   required final VoidCallback onTogglePreview,
   required final VoidCallback onToggleLeftBar,
   required final VoidCallback onToggleRightBar,
@@ -79,14 +79,6 @@ class const EditorTopBar({
                 : 'No unsaved changes in ${activeZone.label}',
             onPressed: !isPreview && isActiveDirty ? onRevert : null,
           ),
-          const SizedBox(width: 2),
-          _ToolbarIconButton(
-            icon: LucideIcons.rotateCcwSquare,
-            tooltip: isDefault
-                ? 'Already using default layout'
-                : 'Reset ${activeZone.label} to default',
-            onPressed: !isPreview && !isDefault ? onResetToDefault : null,
-          ),
           const _ToolbarDivider(),
           _ToolbarIconButton(
             icon: isPreview ? LucideIcons.eyeOff : LucideIcons.eye,
@@ -146,7 +138,14 @@ class const EditorTopBar({
             ),
           ),
           const SizedBox(width: 8),
-          _ZoneSwitcher(activeZone: activeZone, dirtyZones: dirtyZones, onSelectZone: onSelectZone),
+          _ZoneSwitcher(
+            activeZone: activeZone,
+            dirtyZones: dirtyZones,
+            nonDefaultZones: nonDefaultZones,
+            isPreview: isPreview,
+            onSelectZone: onSelectZone,
+            onResetZone: onResetZoneToDefault,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Align(alignment: Alignment.centerRight, child: rightControls),
@@ -213,7 +212,10 @@ class const _SaveToolbarButton({
 class const _ZoneSwitcher({
   required final LayoutZone activeZone,
   required final Set<LayoutZone> dirtyZones,
+  required final Set<LayoutZone> nonDefaultZones,
+  required final bool isPreview,
   required final ValueChanged<LayoutZone> onSelectZone,
+  required final ValueChanged<LayoutZone> onResetZone,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -274,7 +276,7 @@ class const _ZoneSwitcher({
       },
       popoverBuilder: (context, controller) {
         return SizedBox(
-          width: 248,
+          width: 268,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -297,10 +299,13 @@ class const _ZoneSwitcher({
                   zone: zone,
                   isSelected: zone == activeZone,
                   isDirty: dirtyZones.contains(zone),
+                  isNonDefault: nonDefaultZones.contains(zone),
+                  isPreview: isPreview,
                   onTap: () {
                     controller.hide();
                     onSelectZone(zone);
                   },
+                  onReset: () => onResetZone(zone),
                 ),
             ],
           ),
@@ -314,7 +319,10 @@ class const _ZoneOptionRow({
   required final LayoutZone zone,
   required final bool isSelected,
   required final bool isDirty,
+  required final bool isNonDefault,
+  required final bool isPreview,
   required final VoidCallback onTap,
+  required final VoidCallback onReset,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -349,13 +357,17 @@ class const _ZoneOptionRow({
                     children: [
                       Row(
                         children: [
-                          Text(
-                            zone.label,
-                            style: TextStyle(
-                              fontFamily: 'inter',
-                              fontSize: 12.5,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                              color: colorScheme.onSurface,
+                          Flexible(
+                            child: Text(
+                              zone.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'inter',
+                                fontSize: 12.5,
+                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                color: colorScheme.onSurface,
+                              ),
                             ),
                           ),
                           if (isDirty) ...[const SizedBox(width: 6), const _DirtyDot()],
@@ -375,10 +387,41 @@ class const _ZoneOptionRow({
                     ],
                   ),
                 ),
-                if (isSelected) ...[
+                if (isNonDefault) ...[
                   const SizedBox(width: 6),
-                  Icon(LucideIcons.check, size: 14, color: colorScheme.primary),
+                  Tooltip(
+                    message: isPreview ? 'Exit preview to reset' : 'Reset ${zone.label} to default',
+                    waitDuration: const Duration(milliseconds: 400),
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(5),
+                      child: InkWell(
+                        onTap: isPreview ? null : onReset,
+                        borderRadius: BorderRadius.circular(5),
+                        hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
+                        splashColor: colorScheme.onSurface.withValues(alpha: 0.12),
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Icon(
+                            LucideIcons.rotateCcwSquare,
+                            size: 13.5,
+                            color: isPreview
+                                ? colorScheme.onSurface.withValues(alpha: 0.28)
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 14,
+                  child: isSelected
+                      ? Icon(LucideIcons.check, size: 14, color: colorScheme.primary)
+                      : null,
+                ),
               ],
             ),
           ),

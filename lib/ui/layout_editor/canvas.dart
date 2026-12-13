@@ -8,11 +8,14 @@ import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';
 
 class const EditorCanvas({
   super.key,
   required final LayoutZone zone,
   required final LayoutNode root,
+  required final LayoutNode titleBarRoot,
   required final LayoutNode playerBarRoot,
   required final LayoutEditController editController,
   required final CanvasViewportController viewportController,
@@ -28,6 +31,10 @@ class const EditorCanvas({
   final bool isDraggingCanvasWidget = false,
   final bool isPreview = false,
 }) extends ConsumerWidget {
+  static const TitleBarWidgetBuilder _titleBarPreviewBuilder = TitleBarWidgetBuilder(
+    previewOnly: true,
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -35,16 +42,43 @@ class const EditorCanvas({
     final playerBarWidgetBuilder = ref.watch(playerBarWidgetBuilderProvider).build;
 
     final canvasContent = switch (zone) {
-      LayoutZone.shell => LayoutTreeView(
-        key: const ValueKey(LayoutZone.shell),
-        root: root,
-        widgetBuilder: (context, item, renderContext) =>
-            _buildShellPreviewWidget(context, item, renderContext, playerBarWidgetBuilder),
-        dragFeedbackBuilder: _buildDragFeedback,
-        widgetLabelBuilder: zone.labelForWidget,
-        editController: isPreview ? null : editController,
-        onCursorOverrideChanged: onCursorOverrideChanged,
-        onWidgetDragChanged: onWidgetDragChanged,
+      LayoutZone.shell => Column(
+        children: [
+          SizedBox(
+            height: defaultTitleBarHeight,
+            child: ShellPinnedTitleBarPreview(
+              root: titleBarRoot,
+              widgetBuilder: _titleBarPreviewBuilder.build,
+              interactive: isPreview,
+            ),
+          ),
+          Expanded(
+            child: LayoutTreeView(
+              key: const ValueKey(LayoutZone.shell),
+              root: root,
+              widgetBuilder: (context, item, renderContext) =>
+                  _buildShellPreviewWidget(context, item, renderContext, playerBarWidgetBuilder),
+              dragFeedbackBuilder: _buildDragFeedback,
+              widgetLabelBuilder: zone.labelForWidget,
+              editController: isPreview ? null : editController,
+              onCursorOverrideChanged: onCursorOverrideChanged,
+              onWidgetDragChanged: onWidgetDragChanged,
+            ),
+          ),
+        ],
+      ),
+      LayoutZone.titleBar => Material(
+        type: MaterialType.transparency,
+        child: LayoutTreeView(
+          key: const ValueKey(LayoutZone.titleBar),
+          root: root,
+          widgetBuilder: _titleBarPreviewBuilder.build,
+          dragFeedbackBuilder: _buildDragFeedback,
+          widgetLabelBuilder: zone.labelForWidget,
+          editController: isPreview ? null : editController,
+          onCursorOverrideChanged: onCursorOverrideChanged,
+          onWidgetDragChanged: onWidgetDragChanged,
+        ),
       ),
       LayoutZone.playerBar => Material(
         type: MaterialType.transparency,
@@ -69,9 +103,9 @@ class const EditorCanvas({
           onCursorOverrideChanged: onCursorOverrideChanged,
           contentSize: contentSize,
           contentLabel: zone.label.toUpperCase(),
-          contentBackground: zone == LayoutZone.playerBar
-              ? colorScheme.surfaceContainer
-              : colorScheme.surface,
+          contentBackground: zone == LayoutZone.shell
+              ? colorScheme.surface
+              : colorScheme.surfaceContainer,
           canResizeWidth: true,
           canResizeHeight: zone == LayoutZone.shell,
           onContentSizeResized: onWindowSizeResized,
@@ -94,6 +128,7 @@ class const EditorCanvas({
                 child: Center(
                   child: _DropToRemovePill(
                     enabled: showRemovePill,
+                    canRemoveWidget: editController.canRemoveWidget,
                     onRemoveWidget: editController.removeWidget,
                   ),
                 ),
@@ -109,7 +144,7 @@ class const EditorCanvas({
             customSize: customWindowSize,
             windowSize: windowSize,
             activeSize: contentSize,
-            fixedHeight: zone == LayoutZone.playerBar ? contentSize.height : null,
+            fixedHeight: zone == LayoutZone.shell ? null : contentSize.height,
             onSelectPreset: onSelectWindowSizePreset,
             onCustomSizeChanged: onCustomWindowSizeChanged,
           ),
@@ -166,6 +201,7 @@ class const EditorCanvas({
 
 class const _DropToRemovePill({
   required final bool enabled,
+  required final bool Function(String widgetId) canRemoveWidget,
   required final ValueChanged<String> onRemoveWidget,
 }) extends StatelessWidget {
   @override
@@ -173,7 +209,10 @@ class const _DropToRemovePill({
     final colorScheme = Theme.of(context).colorScheme;
 
     return DragTarget<LayoutWidgetDragPayload>(
-      onWillAcceptWithDetails: (details) => enabled && details.data.sourceWidgetId != null,
+      onWillAcceptWithDetails: (details) =>
+          enabled &&
+          details.data.sourceWidgetId != null &&
+          canRemoveWidget(details.data.sourceWidgetId!),
       onAcceptWithDetails: (details) {
         if (details.data.sourceWidgetId case final itemId?) {
           onRemoveWidget(itemId);

@@ -93,6 +93,21 @@ abstract final class LayoutOps {
     };
   }
 
+  /// Number of widget items of [widgetType] across all [GroupContainer]s in [root].
+  static int countWidgetType(LayoutNode root, String widgetType) {
+    return switch (root) {
+      GroupContainer(:final items) => items.where((i) => i.type == widgetType).length,
+      SplitContainer(:final children) => children.fold<int>(
+        0,
+        (sum, child) => sum + countWidgetType(child, widgetType),
+      ),
+    };
+  }
+
+  /// Whether [root] contains at least one item for every type in [widgetTypes].
+  static bool containsAllWidgetTypes(LayoutNode root, Iterable<String> widgetTypes) =>
+      widgetTypes.every((type) => containsWidgetType(root, type));
+
   /// Normalizes the tree to preserve invariants:
   /// 1. Flattens any child [SplitContainer] that shares the same [LayoutAxis] as its parent.
   /// 2. Unwraps any [SplitContainer] with a single child (promoting that child while keeping the split's size).

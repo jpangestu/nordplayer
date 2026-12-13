@@ -51,7 +51,10 @@ class const LayoutEditState({
 
 /// Reusable [ValueNotifier] controller for editing a [LayoutNode] tree with draft/commit,
 /// undo/redo, live zero-spam divider resizing, and tree invariants.
-class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifier<LayoutEditState> {
+class LayoutEditController({
+  final int maxNestingDepth = 3,
+  final Set<String> requiredWidgetTypes = const {},
+}) extends ValueNotifier<LayoutEditState> {
   this : super(const LayoutEditState());
 
   static const Duration _coalesceWindow = Duration(milliseconds: 800);
@@ -71,6 +74,36 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
   LayoutWidgetLocation? get selectedWidget => value.selectedWidget;
   bool get canUndo => value.canUndo;
   bool get canRedo => value.canRedo;
+
+  /// Whether [widgetType] must remain present at least once in this layout tree.
+  bool isWidgetTypeRequired(String widgetType) => requiredWidgetTypes.contains(widgetType);
+
+  /// Whether removing [widgetId] is allowed without violating [requiredWidgetTypes].
+  bool canRemoveWidget(String widgetId) {
+    final root = value.draft;
+    if (root == null) return false;
+    final loc = LayoutOps.findWidget(root, widgetId);
+    if (loc == null) return false;
+    if (!requiredWidgetTypes.contains(loc.item.type)) return true;
+    return LayoutOps.countWidgetType(root, loc.item.type) > 1;
+  }
+
+  /// Whether removing container [nodeId] is allowed (not root and preserves all
+  /// [requiredWidgetTypes]).
+  bool canRemoveNode(String nodeId) {
+    final root = value.draft;
+    if (root == null || root.id == nodeId) return false;
+    final node = LayoutOps.findNode(root, nodeId);
+    if (node == null) return false;
+    for (final requiredType in requiredWidgetTypes) {
+      final insideNode = LayoutOps.countWidgetType(node, requiredType);
+      if (insideNode == 0) continue;
+      if (LayoutOps.countWidgetType(root, requiredType) - insideNode < 1) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   /// Returns the live draft while editing, or [committed] otherwise.
   LayoutNode activeRoot(LayoutNode committed) =>
@@ -259,10 +292,11 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     push(result.root, selectNodeId: result.createdId);
   }
 
-  /// Removes [nodeId] (unless it is the root) and selects its parent container.
+  /// Removes [nodeId] (unless it is the root or contains the last instance of a required widget)
+  /// and selects its parent container.
   void removeNode(String nodeId) {
     final root = value.draft;
-    if (root == null || root.id == nodeId) return;
+    if (root == null || !canRemoveNode(nodeId)) return;
     final parent = LayoutOps.parentOf(root, nodeId);
     final next = LayoutOps.removeNode(root, nodeId);
     push(next, selectNodeId: parent?.id ?? next.id);
@@ -309,10 +343,11 @@ class LayoutEditController({final int maxNestingDepth = 3}) extends ValueNotifie
     push(next, selectWidgetId: placedId);
   }
 
-  /// Removes [widgetId] from its owning [GroupContainer] and falls back selection to that group.
+  /// Removes [widgetId] from its owning [GroupContainer] (unless required) and falls back
+  /// selection to that group.
   void removeWidget(String widgetId) {
     final root = value.draft;
-    if (root == null) return;
+    if (root == null || !canRemoveWidget(widgetId)) return;
     final ownerGroupId = LayoutOps.findWidget(root, widgetId)?.group.id;
     push(LayoutOps.removeWidget(root, widgetId), selectNodeId: ownerGroupId);
   }

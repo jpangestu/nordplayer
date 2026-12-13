@@ -101,6 +101,8 @@ class const _WidgetInspector({
     final label = zone.labelForWidget(item.type);
     final isHorizontal = group.axis == LayoutAxis.horizontal;
     final groupTag = '${isHorizontal ? 'Row' : 'Col'} · ${group.size.shortLabel}';
+    final isRequired = controller.isWidgetTypeRequired(item.type);
+    final canRemove = controller.canRemoveWidget(item.id);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -162,6 +164,18 @@ class const _WidgetInspector({
                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                 ),
               ),
+              if (isRequired) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Required in ${zone.label}',
+                  waitDuration: const Duration(milliseconds: 400),
+                  child: Icon(
+                    LucideIcons.lock,
+                    size: 11,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -280,9 +294,11 @@ class const _WidgetInspector({
             InspectorActionButton(
               icon: LucideIcons.trash2,
               label: 'Remove Widget',
-              tooltip: 'Remove widget from layout (Delete)',
+              tooltip: canRemove
+                  ? 'Remove widget from layout (Delete)'
+                  : 'Required in ${zone.label} — cannot be removed',
               destructive: true,
-              onPressed: enabled ? () => controller.removeWidget(item.id) : null,
+              onPressed: enabled && canRemove ? () => controller.removeWidget(item.id) : null,
             ),
           ],
         ),
@@ -370,6 +386,7 @@ class const _ActionsSection({
   Widget build(BuildContext context) {
     final canSplitRow = enabled && controller.canSplit(node.id, LayoutAxis.horizontal);
     final canSplitCol = enabled && controller.canSplit(node.id, LayoutAxis.vertical);
+    final canDelete = controller.canRemoveNode(node.id);
     final split = switch (node) {
       final SplitContainer s => s,
       _ => null,
@@ -409,9 +426,11 @@ class const _ActionsSection({
               const SizedBox(width: 6),
               InspectorActionButton(
                 icon: LucideIcons.trash2,
-                tooltip: 'Delete container',
+                tooltip: canDelete
+                    ? 'Delete container'
+                    : 'Contains a required widget — move it out before deleting',
                 destructive: true,
-                onPressed: enabled ? () => controller.removeNode(node.id) : null,
+                onPressed: enabled && canDelete ? () => controller.removeNode(node.id) : null,
               ),
             ],
           ],

@@ -16,6 +16,7 @@ import 'package:nordplayer/ui/layout_editor/left_bar.dart';
 import 'package:nordplayer/ui/layout_editor/right_bar.dart';
 import 'package:nordplayer/ui/layout_editor/top_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 
 class const LayoutEditor({super.key}) extends ConsumerStatefulWidget {
   @override
@@ -56,9 +57,13 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     final layoutConfig = ref.read(layoutConfigProvider);
     _controllers = {
       for (final zone in LayoutZone.values)
-        zone: LayoutEditController(maxNestingDepth: zone.maxNestingDepth)
-          ..enter(zone.configEntry(layoutConfig).value)
-          ..addListener(_onControllerChanged),
+        zone:
+            LayoutEditController(
+                maxNestingDepth: zone.maxNestingDepth,
+                requiredWidgetTypes: zone.requiredWidgetTypes,
+              )
+              ..enter(zone.configEntry(layoutConfig).value)
+              ..addListener(_onControllerChanged),
     };
     _viewportControllers = {for (final zone in LayoutZone.values) zone: CanvasViewportController()};
     final initialWidth = ref.read(appConfigProvider).layoutEditor.leftBarWidth.value;
@@ -209,7 +214,6 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
         zone: ref.watch(zone.configEntry(layoutConfig).provider),
     };
     final currentLayout = savedLayouts[_activeZone]!;
-    final defaultLayout = _activeZone.configEntry(layoutConfig).defaultValue;
     final activeController = _activeController;
     final windowSize = MediaQuery.sizeOf(context);
     final simulatedWindowSize = _customWindowSize ?? _windowSizePreset.resolve(windowSize);
@@ -227,11 +231,14 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
               final root = editState.draft ?? currentLayout;
               final shellRoot =
                   _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
+              final titleBarRoot =
+                  _controllers[LayoutZone.titleBar]!.draft ?? savedLayouts[LayoutZone.titleBar]!;
               final playerBarRoot =
                   _controllers[LayoutZone.playerBar]!.draft ?? savedLayouts[LayoutZone.playerBar]!;
               final playerBarHeight = resolvePlayerBarHeight(shellRoot);
               final contentSize = switch (_activeZone) {
                 LayoutZone.shell => simulatedWindowSize,
+                LayoutZone.titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
                 LayoutZone.playerBar => Size(simulatedWindowSize.width, playerBarHeight),
               };
               final dirtyZones = {
@@ -239,7 +246,12 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                   if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!)
                     zone,
               };
-              final isDefault = root == defaultLayout;
+              final nonDefaultZones = {
+                for (final zone in LayoutZone.values)
+                  if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) !=
+                      zone.configEntry(layoutConfig).defaultValue)
+                    zone,
+              };
 
               final leftBar = _showLeftBar
                   ? RepaintBoundary(
@@ -271,6 +283,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                       child: EditorCanvas(
                         zone: _activeZone,
                         root: root,
+                        titleBarRoot: titleBarRoot,
                         playerBarRoot: playerBarRoot,
                         editController: activeController,
                         viewportController: _activeViewport,
@@ -318,7 +331,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                     child: EditorTopBar(
                       activeZone: _activeZone,
                       dirtyZones: dirtyZones,
-                      isDefault: isDefault,
+                      nonDefaultZones: nonDefaultZones,
                       justSaved: _justSaved,
                       onSelectZone: _selectZone,
                       controller: activeController,
@@ -327,7 +340,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                       showRightBar: _showRightBar,
                       onSave: () => _saveAllLayouts(layoutConfig),
                       onRevert: () => activeController.push(currentLayout),
-                      onResetToDefault: () => _resetToDefault(layoutConfig),
+                      onResetZoneToDefault: (zone) => _resetZoneToDefault(layoutConfig, zone),
                       onTogglePreview: () => setState(() => _isPreview = !_isPreview),
                       onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
                       onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
@@ -413,6 +426,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   void _resizeWindowSize(Size nextContentSize, Size currentSimulatedWindowSize) {
     final nextWindowSize = switch (_activeZone) {
       LayoutZone.shell => nextContentSize,
+      LayoutZone.titleBar ||
       LayoutZone.playerBar => Size(nextContentSize.width, currentSimulatedWindowSize.height),
     };
     if (_customWindowSize == nextWindowSize) return;
@@ -452,10 +466,14 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     });
   }
 
-  void _resetToDefault(LayoutConfig layoutConfig) {
-    final defaultLayout = _activeZone.configEntry(layoutConfig).defaultValue;
-    if (_activeController.draft == defaultLayout) return;
-    _activeController.push(defaultLayout);
+  void _resetZoneToDefault(LayoutConfig layoutConfig, LayoutZone zone) {
+    final defaultLayout = zone.configEntry(layoutConfig).defaultValue;
+    final controller = _controllers[zone]!;
+    if (controller.draft == defaultLayout) return;
+    controller.push(defaultLayout);
+    if (zone != _activeZone && mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _handleClose(LayoutConfig layoutConfig) async {

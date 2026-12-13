@@ -3,6 +3,42 @@ import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 
+/// Renders a live, non-editable Title Bar strip pinned at the top of the Shell canvas preview
+/// (reflecting unsaved Title Bar edits in real time).
+class const ShellPinnedTitleBarPreview({
+  super.key,
+  required final LayoutNode root,
+  required final LayoutWidgetBuilder widgetBuilder,
+  required final bool interactive,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return RepaintBoundary(
+      child: ClipRect(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainer,
+            border: Border(bottom: BorderSide(color: colorScheme.outlineVariant, width: 1)),
+          ),
+          child: IgnorePointer(
+            ignoring: !interactive,
+            child: Material(
+              type: MaterialType.transparency,
+              child: LayoutTreeView(
+                root: root,
+                widgetBuilder: widgetBuilder,
+                dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Renders a preview of a [ShellPanelType] inside the Layout Editor's Shell canvas.
 ///
 /// - [ShellPanelType.playerBar] renders the live Player Bar widget tree using [playerBarRoot]
