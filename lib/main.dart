@@ -3,6 +3,8 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:nordplayer/core/audio/audio_providers.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/theme/app_theme.dart';
@@ -14,6 +16,7 @@ import 'routing/router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  MpvAudioKit.ensureInitialized();
 
   final appSupportDir = await getConfigDirectory();
   final appConfigFile = File(p.join(appSupportDir.path, 'config.json'));
@@ -69,8 +72,9 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
 
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
-        // Flushes any debounced dirty config changes before window closes
+        // Tear down native audio resources and flush debounced config changes before exit.
         await Future.wait([
+          ref.read(playbackControllerProvider).dispose(),
           ref.read(appConfigProvider).flush(),
           ref.read(layoutConfigProvider).flush(),
         ]);
