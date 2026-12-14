@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show BoxFit, ThemeMode;
+import 'package:nordplayer/core/audio/audio_models.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
+import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart' show TimeLabelType;
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
@@ -20,6 +22,7 @@ final class AppConfig(super.builder) extends TypedConfig {
   final surface = builder.group('surface', SurfaceConfig.new);
   final performance = builder.group('performance', PerformanceMetricsConfig.new);
   final layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
+  final AudioConfig audio = builder.group('audio', AudioConfig.new);
 }
 
 enum WindowBackdropType { solid, platformStyle, albumArt, customImage }
@@ -84,6 +87,33 @@ final class PerformanceMetricsConfig(super.builder) extends ConfigGroup {
 
 final class LayoutEditorConfig(super.builder) extends ConfigGroup {
   final leftBarWidth = builder.define('leftBarWidth', 260.0);
+}
+
+final class AudioConfig(super.builder) extends ConfigGroup {
+  final ConfigEntry<double> volume = builder.define('volume', 75.0);
+  final ConfigEntry<bool> isMuted = builder.define('isMuted', false);
+  final ConfigEntry<PlaybackRepeatMode> repeatMode = builder.defineEnum(
+    'repeatMode',
+    PlaybackRepeatMode.off,
+    values: PlaybackRepeatMode.values,
+  );
+  final ConfigEntry<bool> isShuffle = builder.define('isShuffle', false);
+  final ConfigEntry<TimeLabelType> timeLabelType = builder.defineEnum(
+    'timeLabelType',
+    TimeLabelType.totalTime,
+    values: TimeLabelType.values,
+  );
+  final ConfigEntry<String> audioDevice = builder.define('audioDevice', 'auto');
+  final ConfigEntry<AudioGaplessMode> gapless = builder.defineEnum(
+    'gapless',
+    AudioGaplessMode.weak,
+    values: AudioGaplessMode.values,
+  );
+  final ConfigEntry<AudioReplayGainMode> replayGain = builder.defineEnum(
+    'replayGain',
+    AudioReplayGainMode.off,
+    values: AudioReplayGainMode.values,
+  );
 }
 
 // ====== Layout Config ===========================================================================
