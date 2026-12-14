@@ -296,48 +296,52 @@ class const _PlayerBarProgressBar({final bool previewOnly = false}) extends Cons
     final timeLabelEntry = ref.watch(appConfigProvider).audio.timeLabelType;
     final timeLabelType = ref.watch(timeLabelEntry.provider);
 
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        playback.currentTrack,
-        playback.position,
-        playback.duration,
-        playback.buffered,
-      ]),
-      builder: (_, _) {
-        final track = playback.currentTrack.value;
-        if (track == null && previewOnly) {
+    return RepaintBoundary(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          playback.currentTrack,
+          playback.position,
+          playback.duration,
+          playback.buffered,
+        ]),
+        builder: (_, _) {
+          final track = playback.currentTrack.value;
+          if (track == null && previewOnly) {
+            return ProgressBar(
+              progress: _previewPlaceholderPosition,
+              total: _previewPlaceholderTrack.duration ?? Duration.zero,
+              buffered: _previewPlaceholderBuffered,
+              timeLabelType: timeLabelType,
+              onSeek: (_) {},
+              onRightTimeLabelTap: () {},
+            );
+          }
+
+          final engineDuration = playback.duration.value;
+          final total = track == null
+              ? Duration.zero
+              : (engineDuration > Duration.zero
+                    ? engineDuration
+                    : (track.duration ?? Duration.zero));
+
           return ProgressBar(
-            progress: _previewPlaceholderPosition,
-            total: _previewPlaceholderTrack.duration ?? Duration.zero,
-            buffered: _previewPlaceholderBuffered,
+            progress: track != null ? playback.position.value : Duration.zero,
+            total: total,
+            buffered: track != null ? playback.buffered.value : Duration.zero,
             timeLabelType: timeLabelType,
-            onSeek: (_) {},
-            onRightTimeLabelTap: () {},
+            onSeek: previewOnly
+                ? (_) {}
+                : (track != null ? (pos) => unawaited(playback.seek(pos)) : null),
+            onRightTimeLabelTap: previewOnly
+                ? () {}
+                : () {
+                    timeLabelEntry.value = timeLabelEntry.value == TimeLabelType.totalTime
+                        ? TimeLabelType.remainingTime
+                        : TimeLabelType.totalTime;
+                  },
           );
-        }
-
-        final engineDuration = playback.duration.value;
-        final total = track == null
-            ? Duration.zero
-            : (engineDuration > Duration.zero ? engineDuration : (track.duration ?? Duration.zero));
-
-        return ProgressBar(
-          progress: track != null ? playback.position.value : Duration.zero,
-          total: total,
-          buffered: track != null ? playback.buffered.value : Duration.zero,
-          timeLabelType: timeLabelType,
-          onSeek: previewOnly
-              ? (_) {}
-              : (track != null ? (pos) => unawaited(playback.seek(pos)) : null),
-          onRightTimeLabelTap: previewOnly
-              ? () {}
-              : () {
-                  timeLabelEntry.value = timeLabelEntry.value == TimeLabelType.totalTime
-                      ? TimeLabelType.remainingTime
-                      : TimeLabelType.totalTime;
-                },
-        );
-      },
+        },
+      ),
     );
   }
 }

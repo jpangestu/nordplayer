@@ -139,35 +139,88 @@ class const OutlineFramePainter({
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
 
-    final Path borderPath;
+    final double effectiveRadius;
     if (isOuterSharp) {
+      effectiveRadius = 0.0;
       canvas.drawRect(Offset.zero & size, fillPaint);
       if (!dashed) {
         canvas.drawRect(rect, strokePaint);
         return;
       }
-      borderPath = Path()..addRect(rect);
     } else {
-      final effectiveRadius = math.min(radius, math.min(rect.width, rect.height) / 2);
+      effectiveRadius = math.min(radius, math.min(rect.width, rect.height) / 2);
       final rrect = RRect.fromRectAndRadius(rect, Radius.circular(effectiveRadius));
       canvas.drawRRect(rrect, fillPaint);
       if (!dashed) {
         canvas.drawRRect(rrect, strokePaint);
         return;
       }
-      borderPath = Path()..addRRect(rrect);
     }
 
+    // Build all dashes into a single Path analytically instead of PathMetrics.extractPath() in a
+    // loop, avoiding hundreds of Path allocations and GPU draw calls on large panels.
+    canvas.drawPath(_buildDashedRectPath(rect, effectiveRadius), strokePaint);
+  }
+
+  static Path _buildDashedRectPath(Rect rect, double radius) {
     const dashLength = 4.0;
     const gapLength = 3.0;
-    for (final metric in borderPath.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        final next = math.min(distance + dashLength, metric.length);
-        canvas.drawPath(metric.extractPath(distance, next), strokePaint);
-        distance += dashLength + gapLength;
+    const step = dashLength + gapLength;
+
+    final path = Path();
+
+    void addHorizontalDashes(double startX, double endX, double y) {
+      final length = endX - startX;
+      if (length <= 0) return;
+      for (var d = 0.0; d < length; d += step) {
+        final next = math.min(d + dashLength, length);
+        path
+          ..moveTo(startX + d, y)
+          ..lineTo(startX + next, y);
       }
     }
+
+    void addVerticalDashes(double x, double startY, double endY) {
+      final length = endY - startY;
+      if (length <= 0) return;
+      for (var d = 0.0; d < length; d += step) {
+        final next = math.min(d + dashLength, length);
+        path
+          ..moveTo(x, startY + d)
+          ..lineTo(x, startY + next);
+      }
+    }
+
+    addHorizontalDashes(rect.left + radius, rect.right - radius, rect.top);
+    addHorizontalDashes(rect.left + radius, rect.right - radius, rect.bottom);
+    addVerticalDashes(rect.left, rect.top + radius, rect.bottom - radius);
+    addVerticalDashes(rect.right, rect.top + radius, rect.bottom - radius);
+
+    if (radius > 0.0) {
+      final diameter = radius * 2;
+      path
+        ..arcTo(Rect.fromLTWH(rect.left, rect.top, diameter, diameter), math.pi, math.pi / 2, true)
+        ..arcTo(
+          Rect.fromLTWH(rect.right - diameter, rect.top, diameter, diameter),
+          -math.pi / 2,
+          math.pi / 2,
+          true,
+        )
+        ..arcTo(
+          Rect.fromLTWH(rect.right - diameter, rect.bottom - diameter, diameter, diameter),
+          0.0,
+          math.pi / 2,
+          true,
+        )
+        ..arcTo(
+          Rect.fromLTWH(rect.left, rect.bottom - diameter, diameter, diameter),
+          math.pi / 2,
+          math.pi / 2,
+          true,
+        );
+    }
+
+    return path;
   }
 
   @override

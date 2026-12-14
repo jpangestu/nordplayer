@@ -855,25 +855,52 @@ class _CanvasViewportState extends State<CanvasViewport> {
                               child: Transform(
                                 transform: state.toMatrix4(),
                                 alignment: Alignment.topLeft,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: widget.contentBackground ?? colorScheme.surface,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.18),
-                                        blurRadius: 24,
-                                        offset: const Offset(0, 8),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    // Isolate the frame shadow in its own RepaintBoundary so
+                                    // internal divider drags inside `content` never re-rasterize
+                                    // the 24px Gaussian shadow every frame.
+                                    Positioned(
+                                      left: -48,
+                                      top: -48,
+                                      right: -48,
+                                      bottom: -56,
+                                      child: IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(48, 48, 48, 56),
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    widget.contentBackground ?? colorScheme.surface,
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black.withValues(alpha: 0.18),
+                                                    blurRadius: 24,
+                                                    offset: const Offset(0, 8),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ],
-                                  ),
-                                  foregroundDecoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: colorScheme.outlineVariant,
-                                      width: 1.0 / state.scale,
-                                      strokeAlign: BorderSide.strokeAlignOutside,
                                     ),
-                                  ),
-                                  child: content,
+                                    content!,
+                                    IgnorePointer(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          border: Border.all(
+                                            color: colorScheme.outlineVariant,
+                                            width: 1.0 / state.scale,
+                                            strokeAlign: BorderSide.strokeAlignOutside,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

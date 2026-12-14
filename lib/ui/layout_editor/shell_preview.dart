@@ -83,22 +83,20 @@ class const _ShellEmbeddedLayoutPreview({
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return RepaintBoundary(
-      child: ClipRect(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainer,
-            border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-          ),
-          child: IgnorePointer(
-            ignoring: !interactive,
-            child: Material(
-              type: MaterialType.transparency,
-              child: LayoutTreeView(
-                root: root,
-                widgetBuilder: widgetBuilder,
-                dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-              ),
+    return ClipRect(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainer,
+          border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
+        child: IgnorePointer(
+          ignoring: !interactive,
+          child: Material(
+            type: MaterialType.transparency,
+            child: LayoutTreeView(
+              root: root,
+              widgetBuilder: widgetBuilder,
+              dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
             ),
           ),
         ),

@@ -415,6 +415,7 @@ class LayoutEditController({
       firstSize: resized.first,
       secondSize: resized.second,
     );
+    if (nextRoot == root) return;
     value = LayoutEditState(
       isEditing: true,
       draft: nextRoot,
