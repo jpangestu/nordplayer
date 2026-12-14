@@ -1,239 +1,360 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/shell/adaptive_surface.dart';
+import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_widgets.dart';
-import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart' show TimeLabelType;
-
-final playerBarControllerProvider = Provider<PlayerBarController>((ref) {
-  final controller = _DummyPlayerBarController();
-  ref.onDispose(controller.dispose);
-  return controller;
-});
-
-final playerBarWidgetBuilderProvider = Provider<PlayerBarWidgetBuilder>((ref) {
-  return PlayerBarWidgetBuilder(ref.watch(playerBarControllerProvider));
-});
+import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart';
+import 'package:nordplayer/ui/shell/player_bar/volume_slider.dart';
 
 class const PlayerBar({super.key}) extends ConsumerWidget {
+  static const PlayerBarWidgetBuilder _widgetBuilder = PlayerBarWidgetBuilder();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final layoutConfig = ref.watch(layoutConfigProvider);
     final layoutRoot = ref.watch(layoutConfig.playerBarLayout.provider);
-    final widgetBuilder = ref.watch(playerBarWidgetBuilderProvider);
 
     return AdaptiveSurface(
       elevation: .mid,
       child: LayoutTreeView(
         root: layoutRoot,
-        widgetBuilder: widgetBuilder.build,
+        widgetBuilder: _widgetBuilder.build,
         dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
       ),
     );
   }
 }
 
-// ====== Dummy Stuff ==============================================================================
+// ====== Widget Builder ===========================================================================
 
-class _DummyPlayerBarController implements PlayerBarController {
-  static const _tickInterval = Duration(milliseconds: 200);
+const AudioTrack _previewPlaceholderTrack = AudioTrack(
+  id: 'preview_placeholder',
+  uri: 'preview://myself_and_i',
+  title: 'Myself & I - Orchestral Version',
+  artist: 'TheFatRat',
+  album: 'Myself & I - Orchestral Version',
+  duration: Duration(minutes: 3, seconds: 23),
+  artwork: AssetImage('assets/album_art.jpg'),
+);
+const Duration _previewPlaceholderPosition = Duration(seconds: 32);
+const Duration _previewPlaceholderBuffered = Duration(seconds: 77);
 
-  Timer? _timer;
-  double _lastNonZeroVolume = 75.0;
+/// Builds layout-managed [PlayerBar] widgets.
+///
+/// Set [previewOnly] to `true` inside the Layout Editor canvas so controls cannot alter live
+/// playback and sample placeholder metadata is shown when no track is loaded.
+class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
+  Widget build(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) {
+    final widgetType = PlayerBarWidgetType.tryFromName(item.type);
+    if (widgetType == null) return const SizedBox.shrink();
 
-  @override
-  final ValueNotifier<int> trackIndex = ValueNotifier<int>(0);
-  @override
-  final ValueNotifier<Duration> progress = ValueNotifier<Duration>(const Duration(seconds: 32));
-  @override
-  final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);
-  @override
-  final ValueNotifier<bool> isShuffle = ValueNotifier<bool>(false);
-  @override
-  final ValueNotifier<PlaybackRepeatMode> repeatMode = ValueNotifier<PlaybackRepeatMode>(
-    PlaybackRepeatMode.off,
-  );
-  @override
-  final ValueNotifier<TimeLabelType> timeLabelType = ValueNotifier<TimeLabelType>(
-    TimeLabelType.totalTime,
-  );
-  @override
-  final ValueNotifier<Set<int>> favoriteTracks = ValueNotifier<Set<int>>(const {0});
-  @override
-  final ValueNotifier<double> volume = ValueNotifier<double>(75.0);
-  @override
-  final ValueNotifier<bool> isMuted = ValueNotifier<bool>(false);
-
-  @override
-  PlayerBarTrack get currentTrack => _dummyTracks[trackIndex.value];
-
-  @override
-  Duration get buffered {
-    final target = progress.value + const Duration(seconds: 45);
-    return target > currentTrack.duration ? currentTrack.duration : target;
-  }
-
-  @override
-  VoidCallback? get onAlbumArtTap => () {};
-  @override
-  VoidCallback? get onTitleTap => () {};
-  @override
-  VoidCallback? get onArtistTap => () {};
-  @override
-  VoidCallback? get onAlbumTap => () {};
-
-  @override
-  void toggleShuffle() => isShuffle.value = !isShuffle.value;
-
-  @override
-  void togglePlayPause() {
-    if (!isPlaying.value && progress.value >= currentTrack.duration) {
-      progress.value = Duration.zero;
-    }
-    isPlaying.value = !isPlaying.value;
-    _syncTimer();
-  }
-
-  void _syncTimer() {
-    _timer?.cancel();
-    if (!isPlaying.value) return;
-
-    _timer = Timer.periodic(_tickInterval, (_) {
-      final next = progress.value + _tickInterval;
-      if (next >= currentTrack.duration) {
-        _handleTrackEnded();
-      } else {
-        progress.value = next;
-      }
-    });
-  }
-
-  void _handleTrackEnded() {
-    switch (repeatMode.value) {
-      case PlaybackRepeatMode.one:
-        progress.value = Duration.zero;
-      case PlaybackRepeatMode.all:
-        trackIndex.value = (trackIndex.value + 1) % _dummyTracks.length;
-        progress.value = Duration.zero;
-      case PlaybackRepeatMode.off:
-        if (trackIndex.value < _dummyTracks.length - 1) {
-          trackIndex.value = trackIndex.value + 1;
-          progress.value = Duration.zero;
-        } else {
-          progress.value = currentTrack.duration;
-          isPlaying.value = false;
-          _timer?.cancel();
-        }
-    }
-  }
-
-  @override
-  void skipPrevious() {
-    if (progress.value > const Duration(seconds: 3)) {
-      progress.value = Duration.zero;
-    } else {
-      trackIndex.value = (trackIndex.value - 1 + _dummyTracks.length) % _dummyTracks.length;
-      progress.value = Duration.zero;
-    }
-  }
-
-  @override
-  void skipNext() {
-    trackIndex.value = (trackIndex.value + 1) % _dummyTracks.length;
-    progress.value = Duration.zero;
-  }
-
-  @override
-  void cycleRepeatMode() {
-    repeatMode.value = switch (repeatMode.value) {
-      PlaybackRepeatMode.off => PlaybackRepeatMode.all,
-      PlaybackRepeatMode.all => PlaybackRepeatMode.one,
-      PlaybackRepeatMode.one => PlaybackRepeatMode.off,
+    return switch (widgetType) {
+      PlayerBarWidgetType.albumArt => _PlayerBarAlbumArt(previewOnly: previewOnly),
+      PlayerBarWidgetType.trackTitle => _wrapFlexibleHorizontal(
+        _PlayerBarTrackLabel(
+          previewOnly: previewOnly,
+          valueKeyOf: (t) => t?.displayTitle,
+          builder: (t) => t != null
+              ? TrackTitle(title: t.displayTitle)
+              : const TrackTitle(title: 'Not Playing', isIdle: true),
+        ),
+        ctx,
+      ),
+      PlayerBarWidgetType.trackArtist => _wrapFlexibleHorizontal(
+        _PlayerBarTrackLabel(
+          previewOnly: previewOnly,
+          valueKeyOf: (t) => t?.displayArtist ?? '',
+          builder: (t) => t != null && t.displayArtist.isNotEmpty
+              ? TrackArtist(artist: t.displayArtist)
+              : const SizedBox.shrink(),
+        ),
+        ctx,
+      ),
+      PlayerBarWidgetType.trackAlbum => _wrapFlexibleHorizontal(
+        _PlayerBarTrackLabel(
+          previewOnly: previewOnly,
+          valueKeyOf: (t) => t == null ? null : (t.displayAlbum ?? ''),
+          builder: (t) => t != null ? TrackAlbum(album: t.displayAlbum) : const SizedBox.shrink(),
+        ),
+        ctx,
+      ),
+      PlayerBarWidgetType.favorite => _PlayerBarFavoriteButton(previewOnly: previewOnly),
+      PlayerBarWidgetType.shuffle => _PlayerBarShuffleButton(previewOnly: previewOnly),
+      PlayerBarWidgetType.previous => _PlayerBarPreviousButton(previewOnly: previewOnly),
+      PlayerBarWidgetType.playPause => _PlayerBarPlayPauseButton(previewOnly: previewOnly),
+      PlayerBarWidgetType.next => _PlayerBarNextButton(previewOnly: previewOnly),
+      PlayerBarWidgetType.repeat => _PlayerBarRepeatButton(previewOnly: previewOnly),
+      PlayerBarWidgetType.progressBar => _wrapExpandingHorizontal(
+        _PlayerBarProgressBar(previewOnly: previewOnly),
+        ctx,
+        fallbackWidth: 240.0,
+      ),
+      PlayerBarWidgetType.volumeSlider => _buildVolumeSlider(ctx),
     };
   }
 
-  @override
-  void toggleFavorite() {
-    final next = Set<int>.of(favoriteTracks.value);
-    if (!next.add(trackIndex.value)) {
-      next.remove(trackIndex.value);
+  Widget _wrapFlexibleHorizontal(Widget child, LayoutWidgetRenderContext ctx) {
+    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: child) : child;
+  }
+
+  Widget _wrapExpandingHorizontal(
+    Widget child,
+    LayoutWidgetRenderContext ctx, {
+    required double fallbackWidth,
+  }) {
+    if (ctx.isHorizontalGroup) {
+      return ctx.hasBoundedWidth
+          ? Expanded(child: child)
+          : SizedBox(width: fallbackWidth, child: child);
     }
-    favoriteTracks.value = next;
+    return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : fallbackWidth, child: child);
   }
 
-  @override
-  void seek(Duration position) => progress.value = position;
+  Widget _buildVolumeSlider(LayoutWidgetRenderContext ctx) {
+    final slider = _PlayerBarVolumeSlider(previewOnly: previewOnly);
+    final constrained = ctx.hasBoundedWidth
+        ? ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160.0), child: slider)
+        : SizedBox(width: 160.0, child: slider);
 
-  @override
-  void toggleTimeLabelType() {
-    timeLabelType.value = timeLabelType.value == TimeLabelType.totalTime
-        ? TimeLabelType.remainingTime
-        : TimeLabelType.totalTime;
-  }
-
-  @override
-  void setVolume(double value) {
-    volume.value = value;
-    if (value > 0) {
-      _lastNonZeroVolume = value;
-      isMuted.value = false;
-    } else {
-      isMuted.value = true;
-    }
-  }
-
-  @override
-  void toggleMute() {
-    if (isMuted.value) {
-      isMuted.value = false;
-      if (volume.value <= 0) {
-        volume.value = _lastNonZeroVolume > 0 ? _lastNonZeroVolume : 50.0;
-      }
-    } else {
-      if (volume.value > 0) {
-        _lastNonZeroVolume = volume.value;
-      }
-      isMuted.value = true;
-    }
-  }
-
-  void dispose() {
-    _timer?.cancel();
-    trackIndex.dispose();
-    progress.dispose();
-    isPlaying.dispose();
-    isShuffle.dispose();
-    repeatMode.dispose();
-    timeLabelType.dispose();
-    favoriteTracks.dispose();
-    volume.dispose();
-    isMuted.dispose();
+    return ctx.isHorizontalGroup && ctx.hasBoundedWidth
+        ? Flexible(child: constrained)
+        : constrained;
   }
 }
 
-const _dummyTracks = <PlayerBarTrack>[
-  (
-    title: 'Fjord Drift',
-    artist: 'Nordic Signals',
-    album: 'Polar Night Sessions',
-    duration: Duration(minutes: 4, seconds: 16),
-    albumArt: AssetImage('assets/album_art.jpg'),
-  ),
-  (
-    title: 'Midnight Aurora',
-    artist: 'Polar Echoes',
-    album: 'Frostline',
-    duration: Duration(minutes: 3, seconds: 42),
-    albumArt: null,
-  ),
-  (
-    title: 'Long Winter Set (Live at Tromsø)',
-    artist: 'Arctic Ambient',
-    album: 'Northern Transmissions',
-    duration: Duration(hours: 1, minutes: 4, seconds: 18),
-    albumArt: AssetImage('assets/album_art.jpg'),
-  ),
-];
+// ====== Widgets Wiring ===========================================================================
+
+class const _PlayerBarAlbumArt({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) {
+        final effectiveTrack = track ?? (previewOnly ? _previewPlaceholderTrack : null);
+        return LayoutBuilder(
+          builder: (_, constraints) {
+            final availableHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : 84.0;
+            final size = math.min(
+              (availableHeight - 28.0).clamp(36.0, 68.0),
+              constraints.biggest.shortestSide,
+            );
+            return AlbumArt(size: size, image: effectiveTrack?.artwork);
+          },
+        );
+      },
+    );
+  }
+}
+
+class const _PlayerBarTrackLabel({
+  required final Widget Function(AudioTrack? track) builder,
+  required final Object? Function(AudioTrack? track) valueKeyOf,
+  final bool previewOnly = false,
+}) extends ConsumerWidget {
+  static const Duration _transitionDuration = Duration(milliseconds: 180);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) {
+        final effective = track ?? (previewOnly ? _previewPlaceholderTrack : null);
+        return AnimatedSwitcher(
+          duration: _transitionDuration,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [...previousChildren, ?currentChild],
+          ),
+          child: KeyedSubtree(
+            key: ValueKey<Object?>(valueKeyOf(effective)),
+            child: builder(effective),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class const _PlayerBarFavoriteButton({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.currentTrack, playback.isCurrentTrackFavorite]),
+      builder: (_, _) {
+        final hasTrack = playback.currentTrack.value != null;
+        return FavoriteButton(
+          isFavorite: hasTrack ? playback.isCurrentTrackFavorite.value : previewOnly,
+          onPressed: previewOnly
+              ? () {}
+              : (hasTrack ? () => unawaited(playback.toggleFavorite()) : null),
+        );
+      },
+    );
+  }
+}
+
+class const _PlayerBarShuffleButton({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: playback.isShuffle,
+      builder: (_, value, _) => ShuffleButton(
+        isShuffle: value,
+        onPressed: previewOnly ? () {} : () => unawaited(playback.toggleShuffle()),
+      ),
+    );
+  }
+}
+
+class const _PlayerBarPreviousButton({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) => PreviousButton(
+        onPressed: previewOnly
+            ? () {}
+            : (track != null ? () => unawaited(playback.skipPrevious()) : null),
+      ),
+    );
+  }
+}
+
+class const _PlayerBarPlayPauseButton({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.currentTrack, playback.isPlaying]),
+      builder: (_, _) {
+        final hasTrack = playback.currentTrack.value != null;
+        return PlayPauseButton(
+          isPlaying: hasTrack && playback.isPlaying.value,
+          onPressed: previewOnly
+              ? () {}
+              : (hasTrack ? () => unawaited(playback.togglePlayPause()) : null),
+        );
+      },
+    );
+  }
+}
+
+class const _PlayerBarNextButton({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) => NextButton(
+        onPressed: previewOnly
+            ? () {}
+            : (track != null ? () => unawaited(playback.skipNext()) : null),
+      ),
+    );
+  }
+}
+
+class const _PlayerBarRepeatButton({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<PlaybackRepeatMode>(
+      valueListenable: playback.repeatMode,
+      builder: (_, mode, _) => RepeatButton(
+        mode: mode,
+        onPressed: previewOnly ? () {} : () => unawaited(playback.cycleRepeatMode()),
+      ),
+    );
+  }
+}
+
+class const _PlayerBarProgressBar({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+    final timeLabelEntry = ref.watch(appConfigProvider).audio.timeLabelType;
+    final timeLabelType = ref.watch(timeLabelEntry.provider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        playback.currentTrack,
+        playback.position,
+        playback.duration,
+        playback.buffered,
+      ]),
+      builder: (_, _) {
+        final track = playback.currentTrack.value;
+        if (track == null && previewOnly) {
+          return ProgressBar(
+            progress: _previewPlaceholderPosition,
+            total: _previewPlaceholderTrack.duration ?? Duration.zero,
+            buffered: _previewPlaceholderBuffered,
+            timeLabelType: timeLabelType,
+            onSeek: (_) {},
+            onRightTimeLabelTap: () {},
+          );
+        }
+
+        final engineDuration = playback.duration.value;
+        final total = track == null
+            ? Duration.zero
+            : (engineDuration > Duration.zero ? engineDuration : (track.duration ?? Duration.zero));
+
+        return ProgressBar(
+          progress: track != null ? playback.position.value : Duration.zero,
+          total: total,
+          buffered: track != null ? playback.buffered.value : Duration.zero,
+          timeLabelType: timeLabelType,
+          onSeek: previewOnly
+              ? (_) {}
+              : (track != null ? (pos) => unawaited(playback.seek(pos)) : null),
+          onRightTimeLabelTap: previewOnly
+              ? () {}
+              : () {
+                  timeLabelEntry.value = timeLabelEntry.value == TimeLabelType.totalTime
+                      ? TimeLabelType.remainingTime
+                      : TimeLabelType.totalTime;
+                },
+        );
+      },
+    );
+  }
+}
+
+class const _PlayerBarVolumeSlider({final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.volume, playback.isMuted]),
+      builder: (_, _) => VolumeSlider(
+        volume: playback.volume.value,
+        isMuted: playback.isMuted.value,
+        onChanged: previewOnly ? (_) {} : (value) => unawaited(playback.setVolume(value)),
+        onMute: previewOnly ? () {} : () => unawaited(playback.toggleMute()),
+      ),
+    );
+  }
+}

@@ -5,54 +5,13 @@ import 'package:flutter_svg/svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
-import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_indicator.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_metrics.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_panel.dart';
-import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/window_control/breeze.dart';
 import 'package:nordplayer/ui/shell/title_bar/window_control/windows11.dart';
-
-// ====== Widget Builder ===========================================================================
-
-/// Builds layout-managed [TitleBar] components.
-///
-/// Set [previewOnly] to `true` inside the Layout Editor canvas so interacting with window controls
-/// in preview mode cannot minimize, maximize, or close the live application window.
-class const TitleBarWidgetBuilder({final bool previewOnly = false}) {
-  Widget build(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) {
-    final widgetType = TitleBarWidgetType.tryFromName(item.type);
-    if (widgetType == null) return const SizedBox.shrink();
-
-    return switch (widgetType) {
-      TitleBarWidgetType.appLogo => IgnorePointer(
-        ignoring: !ctx.isEditing,
-        child: const TitleBarAppLogo(),
-      ),
-      TitleBarWidgetType.appTitle => _wrapFlexibleHorizontal(
-        IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarAppTitle()),
-        ctx,
-      ),
-      TitleBarWidgetType.performanceIndicator => _wrapFlexibleHorizontal(
-        IgnorePointer(
-          ignoring: !ctx.isEditing,
-          child: TitleBarPerformanceIndicator(showPlaceholderWhenEmpty: ctx.isEditing),
-        ),
-        ctx,
-      ),
-      TitleBarWidgetType.performanceButton => const TitleBarPerformanceButton(),
-      TitleBarWidgetType.windowControls => TitleBarWindowControls(interactive: !previewOnly),
-    };
-  }
-
-  Widget _wrapFlexibleHorizontal(Widget child, LayoutWidgetRenderContext ctx) {
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: child) : child;
-  }
-}
-
-// ====== Components ===============================================================================
 
 class const TitleBarAppLogo({super.key}) extends ConsumerWidget {
   @override

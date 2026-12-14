@@ -4,7 +4,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
-import 'package:nordplayer/core/audio/audio_providers.dart';
+import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/theme/app_theme.dart';

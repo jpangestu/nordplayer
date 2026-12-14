@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 
 /// Root window backdrop that coordinates native platform translucency (Mica/Acrylic),
@@ -15,14 +16,29 @@ class const WindowBackdrop({super.key, required final Widget child})
   ConsumerState<WindowBackdrop> createState() => _WindowBackdropState();
 }
 
-class _WindowBackdropState extends ConsumerState<WindowBackdrop> {
+class _WindowBackdropState extends ConsumerState<WindowBackdrop>
+    with SingleTickerProviderStateMixin {
+  static const Duration _albumArtTransitionDuration = Duration(milliseconds: 500);
+
   ImageInfo? _albumArtInfo;
+  ImageInfo? _outgoingAlbumArtInfo;
+  bool _isCrossfadingArt = false;
   ImageStream? _imageStream;
   ImageStreamListener? _streamListener;
+
+  late final AnimationController _artFadeController;
+  late final CurvedAnimation _artFadeOpacity;
 
   @override
   void initState() {
     super.initState();
+    _artFadeController = AnimationController(
+      vsync: this,
+      duration: _albumArtTransitionDuration,
+      value: 1.0,
+    )..addStatusListener(_handleArtFadeStatus);
+    _artFadeOpacity = CurvedAnimation(parent: _artFadeController, curve: Curves.easeInOutCubic);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _applyPlatformStyle();
@@ -33,13 +49,30 @@ class _WindowBackdropState extends ConsumerState<WindowBackdrop> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final backdropType = ref.read(ref.read(appConfigProvider).windowBackdrop.type.provider);
-    _syncAlbumArtStream(needsAlbumArt: backdropType == .albumArt);
+    final albumArt = ref.read(currentAlbumArtProvider);
+    _syncAlbumArtStream(
+      needsAlbumArt: backdropType == .albumArt,
+      artwork: albumArt,
+      inBuildPhase: true,
+    );
   }
 
   @override
   void dispose() {
-    _clearAlbumArtStream();
+    _artFadeOpacity.dispose();
+    _artFadeController
+      ..removeStatusListener(_handleArtFadeStatus)
+      ..dispose();
+    _clearAlbumArtStream(disposeCurrent: true);
     super.dispose();
+  }
+
+  void _handleArtFadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_isCrossfadingArt) return;
+    _outgoingAlbumArtInfo?.dispose();
+    _outgoingAlbumArtInfo = null;
+    _isCrossfadingArt = false;
+    if (mounted) setState(() {});
   }
 
   @override
@@ -48,10 +81,18 @@ class _WindowBackdropState extends ConsumerState<WindowBackdrop> {
     final backdropType = ref.watch(appConfig.windowBackdrop.type.provider);
     final colorScheme = Theme.of(context).colorScheme;
 
-    // Reactively update native window backdrop & image stream when config changes.
+    // Reactively update native window backdrop & image stream when config or track artwork changes.
     ref.listen(appConfig.windowBackdrop.type.provider, (_, nextType) {
       _applyPlatformStyle();
-      _syncAlbumArtStream(needsAlbumArt: nextType == .albumArt);
+      _syncAlbumArtStream(
+        needsAlbumArt: nextType == .albumArt,
+        artwork: ref.read(currentAlbumArtProvider),
+      );
+    });
+    ref.listen<ImageProvider?>(currentAlbumArtProvider, (_, nextArt) {
+      if (ref.read(appConfig.windowBackdrop.type.provider) == .albumArt) {
+        _syncAlbumArtStream(needsAlbumArt: true, artwork: nextArt);
+      }
     });
     ref.listen(appConfig.windowBackdrop.platformStyle.windows.provider, (_, _) {
       if (Platform.isWindows &&
@@ -95,8 +136,35 @@ class _WindowBackdropState extends ConsumerState<WindowBackdrop> {
   Widget _buildAlbumArtBackdrop(AppConfig appConfig, ColorScheme colorScheme) {
     final blurRadius = ref.watch(appConfig.windowBackdrop.albumArt.blurRadius.provider);
     final fit = ref.watch(appConfig.windowBackdrop.albumArt.fit.provider);
-    final image = _albumArtInfo?.image;
 
+    final currentLayer = RepaintBoundary(
+      key: ValueKey<Object?>(_albumArtInfo?.image),
+      child: _buildAlbumArtLayer(_albumArtInfo, blurRadius, fit, colorScheme),
+    );
+
+    if (!_isCrossfadingArt) {
+      return currentLayer;
+    }
+
+    return Stack(
+      fit: .expand,
+      children: [
+        RepaintBoundary(
+          key: ValueKey<Object?>(_outgoingAlbumArtInfo?.image),
+          child: _buildAlbumArtLayer(_outgoingAlbumArtInfo, blurRadius, fit, colorScheme),
+        ),
+        FadeTransition(opacity: _artFadeOpacity, child: currentLayer),
+      ],
+    );
+  }
+
+  Widget _buildAlbumArtLayer(
+    ImageInfo? info,
+    double blurRadius,
+    BoxFit fit,
+    ColorScheme colorScheme,
+  ) {
+    final image = info?.image;
     if (image == null) {
       return ColoredBox(color: colorScheme.surface);
     }
@@ -121,57 +189,115 @@ class _WindowBackdropState extends ConsumerState<WindowBackdrop> {
             sigmaX: blurRadius,
             sigmaY: blurRadius,
           ),
-          child: RawImage(image: image, scale: _albumArtInfo!.scale, fit: fit),
+          child: RawImage(image: image, scale: info!.scale, fit: fit),
         ),
       ],
     );
   }
 
-  void _syncAlbumArtStream({required bool needsAlbumArt}) {
+  void _syncAlbumArtStream({
+    required bool needsAlbumArt,
+    required ImageProvider? artwork,
+    bool inBuildPhase = false,
+  }) {
     if (!needsAlbumArt) {
-      _clearAlbumArtStream();
+      final hadImage =
+          _albumArtInfo != null || _outgoingAlbumArtInfo != null || _imageStream != null;
+      _clearAlbumArtStream(disposeCurrent: true);
+      if (hadImage && !inBuildPhase && mounted) {
+        setState(() {});
+      }
       return;
     }
-    _resolveAlbumArt();
+
+    if (artwork == null) {
+      _detachImageStream();
+      if (_albumArtInfo != null) {
+        _transitionAlbumArt(null, animate: !inBuildPhase, updateState: !inBuildPhase);
+      }
+      return;
+    }
+
+    _resolveAlbumArt(artwork, inBuildPhase: inBuildPhase);
   }
 
-  // TODO: wire to the currently playing track's album art stream.
-  void _resolveAlbumArt() {
-    const assetImage = AssetImage('assets/album_art.jpg');
+  void _resolveAlbumArt(ImageProvider artwork, {bool inBuildPhase = false}) {
     final imageConfig = createLocalImageConfiguration(context);
-    final newStream = assetImage.resolve(imageConfig);
+    final newStream = artwork.resolve(imageConfig);
 
     if (newStream.key == _imageStream?.key) return;
 
-    if (_imageStream != null && _streamListener != null) {
-      _imageStream!.removeListener(_streamListener!);
-    }
+    _detachImageStream();
 
+    var isResolvingSync = true;
     _imageStream = newStream;
-    _streamListener = ImageStreamListener((info, synchronousCall) {
-      if (!mounted) {
-        info.dispose();
-        return;
-      }
-      final previous = _albumArtInfo;
-      _albumArtInfo = info;
-      previous?.dispose();
-      if (!synchronousCall) {
-        setState(() {});
-      }
-    });
+    _streamListener = ImageStreamListener(
+      (info, synchronousCall) {
+        if (!mounted) {
+          info.dispose();
+          return;
+        }
+        final canUpdateState = !inBuildPhase || !synchronousCall;
+        _transitionAlbumArt(info, animate: canUpdateState, updateState: canUpdateState);
+      },
+      onError: (_, _) {
+        if (!mounted) return;
+        if (_albumArtInfo != null) {
+          final canUpdateState = !(inBuildPhase && isResolvingSync);
+          _transitionAlbumArt(null, animate: canUpdateState, updateState: canUpdateState);
+        }
+      },
+    );
 
     _imageStream!.addListener(_streamListener!);
+    isResolvingSync = false;
   }
 
-  void _clearAlbumArtStream() {
+  void _transitionAlbumArt(
+    ImageInfo? nextInfo, {
+    required bool animate,
+    required bool updateState,
+  }) {
+    if (!animate) {
+      _artFadeController.value = 1.0;
+      _isCrossfadingArt = false;
+      _outgoingAlbumArtInfo?.dispose();
+      _outgoingAlbumArtInfo = null;
+      final previous = _albumArtInfo;
+      _albumArtInfo = nextInfo;
+      previous?.dispose();
+      if (updateState && mounted) setState(() {});
+      return;
+    }
+
+    if (_albumArtInfo == null && nextInfo == null) return;
+
+    _outgoingAlbumArtInfo?.dispose();
+    _outgoingAlbumArtInfo = _albumArtInfo;
+    _albumArtInfo = nextInfo;
+    _isCrossfadingArt = true;
+    _artFadeController.forward(from: 0.0);
+    if (updateState && mounted) setState(() {});
+  }
+
+  void _detachImageStream() {
     if (_imageStream != null && _streamListener != null) {
       _imageStream!.removeListener(_streamListener!);
     }
     _imageStream = null;
     _streamListener = null;
-    _albumArtInfo?.dispose();
-    _albumArtInfo = null;
+  }
+
+  void _clearAlbumArtStream({required bool disposeCurrent}) {
+    _detachImageStream();
+    _artFadeController.value = 1.0;
+    _isCrossfadingArt = false;
+    _outgoingAlbumArtInfo?.dispose();
+    _outgoingAlbumArtInfo = null;
+    if (disposeCurrent) {
+      _albumArtInfo?.dispose();
+      _albumArtInfo = null;
+    }
   }
 
   void _applyPlatformStyle() {

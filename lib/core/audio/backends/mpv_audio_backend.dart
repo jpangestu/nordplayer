@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show Uint8List, listEquals;
 import 'package:flutter/painting.dart' show ImageProvider;
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:nordplayer/core/audio/audio_models.dart';
@@ -11,6 +12,8 @@ import 'package:nordplayer/core/audio/audio_models.dart';
 /// media-session integration (Windows SMTC / Linux MPRIS).
 final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
     implements AudioBackend {
+  static const int _maxCoverArtCacheEntries = 64;
+
   static const Set<MediaAction> _mediaSessionActions = {
     MediaAction.play,
     MediaAction.pause,
@@ -51,8 +54,9 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
   bool _loopSingle = false;
 
   AudioTrack? _preloadedNextTrack;
-  CoverArt? _cachedCoverArt;
-  ImageProvider? _cachedCoverImage;
+  final List<({Uint8List bytes, ImageProvider image})> _coverArtCache = [];
+  ImageProvider? _currentCoverImage;
+  bool _metadataEmitScheduled = false;
   TrackMetadataSnapshot _lastMetadata = TrackMetadataSnapshot.empty;
 
   // ====== Lifecycle ==============================================================================
@@ -85,14 +89,11 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
 
     _subscriptions.addAll([
       _player.stream.playlist.listen(_handlePlaylistChanged),
-      _player.stream.metadata.listen((_) => _emitMetadataSnapshot()),
-      _player.stream.mediaTitle.listen((_) => _emitMetadataSnapshot()),
+      _player.stream.metadata.listen((_) => _scheduleMetadataEmit()),
+      _player.stream.mediaTitle.listen((_) => _scheduleMetadataEmit()),
       _player.stream.coverArt.listen((art) {
-        if (!identical(_cachedCoverArt, art)) {
-          _cachedCoverArt = art;
-          _cachedCoverImage = art?.image;
-        }
-        _emitMetadataSnapshot();
+        _currentCoverImage = art == null ? null : _resolveCachedCoverImage(art);
+        _scheduleMetadataEmit();
       }),
       _player.stream.error.listen(_handleError),
       _player.stream.mediaSessionCommands.listen(_handleMediaSessionCommand),
@@ -112,6 +113,8 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
       await sub.cancel();
     }
     _subscriptions.clear();
+    _coverArtCache.clear();
+    _currentCoverImage = null;
     await _player.dispose();
     await _autoAdvancedController.close();
     await _metadataController.close();
@@ -329,6 +332,36 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
     }
   }
 
+  ImageProvider _resolveCachedCoverImage(CoverArt art) {
+    final bytes = art.bytes;
+    for (var i = _coverArtCache.length - 1; i >= 0; i--) {
+      final entry = _coverArtCache[i];
+      if (entry.bytes.length == bytes.length && listEquals(entry.bytes, bytes)) {
+        if (i != _coverArtCache.length - 1) {
+          _coverArtCache
+            ..removeAt(i)
+            ..add(entry);
+        }
+        return entry.image;
+      }
+    }
+    final image = art.image;
+    _coverArtCache.add((bytes: bytes, image: image));
+    if (_coverArtCache.length > _maxCoverArtCacheEntries) {
+      _coverArtCache.removeAt(0);
+    }
+    return image;
+  }
+
+  void _scheduleMetadataEmit() {
+    if (_disposed || _metadataEmitScheduled) return;
+    _metadataEmitScheduled = true;
+    scheduleMicrotask(() {
+      _metadataEmitScheduled = false;
+      _emitMetadataSnapshot();
+    });
+  }
+
   void _emitMetadataSnapshot() {
     if (_disposed) return;
     final file = _player.state.file;
@@ -342,7 +375,7 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
       title: _lookupTag(tags, const ['title', 'icy-title']),
       artist: _lookupTag(tags, const ['artist', 'album_artist', 'albumartist', 'performer']),
       album: _lookupTag(tags, const ['album']),
-      artwork: _cachedCoverImage,
+      artwork: _currentCoverImage,
       fallbackTitle: file.mediaTitle,
     );
 

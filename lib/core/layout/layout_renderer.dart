@@ -58,6 +58,8 @@ class const LayoutTreeView({
   final LayoutEditController? editController,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
   final ValueChanged<bool>? onWidgetDragChanged,
+  final Color? splitDividerColor,
+  final double splitDividerThickness = 1.0,
 }) extends StatefulWidget {
   @override
   State<LayoutTreeView> createState() => _LayoutTreeViewState();
@@ -146,6 +148,8 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
         activeDrag: null,
         onCursorOverrideChanged: _setActiveCursor,
         onDragKindChanged: null,
+        splitDividerColor: widget.splitDividerColor,
+        splitDividerThickness: widget.splitDividerThickness,
         child: rootNodeView,
       );
     }
@@ -183,6 +187,8 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
           activeDrag: editState.isEditing ? _activeDrag : null,
           onCursorOverrideChanged: _setActiveCursor,
           onDragKindChanged: editState.isEditing ? _setActiveDrag : null,
+          splitDividerColor: widget.splitDividerColor,
+          splitDividerThickness: widget.splitDividerThickness,
           child: MouseRegion(cursor: _activeCursor ?? MouseCursor.defer, child: content),
         );
       },
@@ -201,6 +207,8 @@ class const _LayoutTreeScope({
   required final _DragKind? activeDrag,
   required final ValueChanged<MouseCursor?> onCursorOverrideChanged,
   required final ValueChanged<_DragKind?>? onDragKindChanged,
+  required final Color? splitDividerColor,
+  required final double splitDividerThickness,
   required super.child,
 }) extends InheritedWidget {
   bool get isDraggingWidget =>
@@ -224,7 +232,9 @@ class const _LayoutTreeScope({
       activeCursorOverride != oldWidget.activeCursorOverride ||
       activeDrag != oldWidget.activeDrag ||
       onCursorOverrideChanged != oldWidget.onCursorOverrideChanged ||
-      onDragKindChanged != oldWidget.onDragKindChanged;
+      onDragKindChanged != oldWidget.onDragKindChanged ||
+      splitDividerColor != oldWidget.splitDividerColor ||
+      splitDividerThickness != oldWidget.splitDividerThickness;
 }
 
 // ====== Node Dispatch ===========================================================================
@@ -344,6 +354,8 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
         key: _splitBoxKey,
         axis: split.axis,
         spacing: split.spacing,
+        dividerColor: scope.splitDividerColor,
+        dividerThickness: scope.splitDividerThickness,
         children: slotChildren,
       ),
     );

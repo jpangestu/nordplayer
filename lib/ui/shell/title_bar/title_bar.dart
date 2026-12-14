@@ -4,6 +4,7 @@ import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/drag_to_move_area.dart';
 import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/ui/shell/adaptive_surface.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';
 
@@ -18,27 +19,9 @@ class const TitleBar({super.key}) extends ConsumerWidget {
     final layoutConfig = ref.watch(layoutConfigProvider);
     final layoutRoot = ref.watch(layoutConfig.titleBarLayout.provider);
 
-    final colorScheme = Theme.of(context).colorScheme;
-    final appConfig = ref.watch(appConfigProvider);
-    final windowBackdropType = ref.watch(appConfig.windowBackdrop.type.provider);
-    final isSolidSurface =
-        windowBackdropType == WindowBackdropType.solid ||
-        windowBackdropType == WindowBackdropType.platformStyle;
-    final backgroundColor = isSolidSurface
-        ? colorScheme.surfaceContainer
-        : colorScheme.surfaceContainer.withValues(
-            alpha: (ref.watch(appConfig.windowBackdrop.themeOverlayOpacity.provider) + 0.4).clamp(
-              0.0,
-              1.0,
-            ),
-          );
-
-    return Container(
+    return AdaptiveSurface(
+      elevation: .mid,
       height: defaultTitleBarHeight,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant, width: 1)),
-      ),
       child: Stack(
         children: [
           const Positioned.fill(child: DragToMoveArea(child: SizedBox.expand())),
@@ -91,5 +74,42 @@ class const TitleBar({super.key}) extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+// ====== Widget Builder ===========================================================================
+
+/// Builds layout-managed [TitleBar] widgets.
+///
+/// Set [previewOnly] to `true` inside the Layout Editor canvas so interacting with window controls
+/// in preview mode cannot minimize, maximize, or close the live application window.
+class const TitleBarWidgetBuilder({final bool previewOnly = false}) {
+  Widget build(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) {
+    final widgetType = TitleBarWidgetType.tryFromName(item.type);
+    if (widgetType == null) return const SizedBox.shrink();
+
+    return switch (widgetType) {
+      TitleBarWidgetType.appLogo => IgnorePointer(
+        ignoring: !ctx.isEditing,
+        child: const TitleBarAppLogo(),
+      ),
+      TitleBarWidgetType.appTitle => _wrapFlexibleHorizontal(
+        IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarAppTitle()),
+        ctx,
+      ),
+      TitleBarWidgetType.performanceIndicator => _wrapFlexibleHorizontal(
+        IgnorePointer(
+          ignoring: !ctx.isEditing,
+          child: TitleBarPerformanceIndicator(showPlaceholderWhenEmpty: ctx.isEditing),
+        ),
+        ctx,
+      ),
+      TitleBarWidgetType.performanceButton => const TitleBarPerformanceButton(),
+      TitleBarWidgetType.windowControls => TitleBarWindowControls(interactive: !previewOnly),
+    };
+  }
+
+  Widget _wrapFlexibleHorizontal(Widget child, LayoutWidgetRenderContext ctx) {
+    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: child) : child;
   }
 }

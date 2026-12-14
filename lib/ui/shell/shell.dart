@@ -79,6 +79,7 @@ class _ShellState extends ConsumerState<Shell> {
   Widget build(BuildContext context) {
     final layoutConfig = ref.watch(layoutConfigProvider);
     final layoutRoot = ref.watch(layoutConfig.shellLayout.provider);
+    final dividerColor = Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
 
     return WindowBackdrop(
       child: Material(
@@ -86,11 +87,13 @@ class _ShellState extends ConsumerState<Shell> {
         child: Column(
           children: [
             const TitleBar(),
+            Divider(height: 1, thickness: 1, color: dividerColor),
             Expanded(
               child: LayoutTreeView(
                 root: layoutRoot,
                 widgetBuilder: _buildShellWidget,
                 dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
+                splitDividerColor: dividerColor,
               ),
             ),
           ],

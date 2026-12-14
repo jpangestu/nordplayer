@@ -11,6 +11,9 @@ import 'package:typed_config/typed_config.dart';
 /// specific audio engine implementation.
 final class PlaybackController({required final AudioBackend backend, required AudioConfig config}) {
   static const Duration _previousRestartThreshold = Duration(seconds: 3);
+  static const Duration _uncachedMetadataHoldTimeout = Duration(milliseconds: 140);
+  static const Duration _partialMetadataSettleDelay = Duration(milliseconds: 45);
+  static const int _maxMetadataCacheEntries = 64;
 
   static double _initialLastNonZeroVolume(double initial) {
     final clamped = initial.clamp(0.0, 100.0);
@@ -25,12 +28,15 @@ final class PlaybackController({required final AudioBackend backend, required Au
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final Set<String> _favoriteTrackIds = {};
+  final Map<String, TrackMetadataSnapshot> _metadataCache = {};
 
   double _lastNonZeroVolume = _initialLastNonZeroVolume(config.volume.value);
   TrackMetadataSnapshot _latestMetadata = TrackMetadataSnapshot.empty;
 
   Future<void>? _initFuture;
   Future<void>? _disposeFuture;
+  Timer? _pendingTrackCommitTimer;
+  bool _hasPendingTrackCommit = false;
   bool _disposed = false;
   bool _isTrackLoaded = false;
   int _loadGeneration = 0;
@@ -112,16 +118,17 @@ final class PlaybackController({required final AudioBackend backend, required Au
         _syncConfig(_config.isMuted, muted);
       }),
       backend.autoAdvancedStream.listen((_) => _handleAutoAdvanced()),
-      backend.trackMetadataStream.listen((meta) {
-        if (_disposed) return;
-        _latestMetadata = meta;
-        _resolveCurrentTrack();
-      }),
+      backend.trackMetadataStream.listen(_handleTrackMetadata),
       backend.audioDevicesStream.listen((devices) {
         if (!_disposed) audioDevices.value = devices;
       }),
       backend.errorStream.listen((error) {
-        if (!_disposed) lastError.value = error;
+        if (_disposed) return;
+        lastError.value = error;
+        if (error.isFatal && _hasPendingTrackCommit) {
+          _cancelPendingTrackCommit();
+          _resolveCurrentTrack();
+        }
       }),
       backend.mediaCommandStream.listen(_handleMediaCommand),
 
@@ -240,7 +247,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
   });
 
   Future<void> pause() => _whenReady(() async {
-    if (currentTrack.value == null) return;
+    if (_queue.currentTrack == null) return;
     await backend.pause();
   });
 
@@ -271,7 +278,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
   });
 
   Future<void> seek(Duration target) => _whenReady(() async {
-    if (currentTrack.value == null || !_isTrackLoaded) return;
+    if (_queue.currentTrack == null || !_isTrackLoaded) return;
     final maxDuration = duration.value;
     final clamped = target < Duration.zero
         ? Duration.zero
@@ -281,14 +288,14 @@ final class PlaybackController({required final AudioBackend backend, required Au
   });
 
   Future<void> skipNext() => _whenReady(() async {
-    if (currentTrack.value == null) return;
+    if (_queue.currentTrack == null) return;
     final next = _queue.stepNext();
     if (next == null) return;
     await _loadActiveTrack(next, play: true);
   });
 
   Future<void> skipPrevious() => _whenReady(() async {
-    if (currentTrack.value == null) return;
+    if (_queue.currentTrack == null) return;
     if (position.value > _previousRestartThreshold) {
       await seek(Duration.zero);
       return;
@@ -372,7 +379,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
   }
 
   Future<void> toggleFavorite() => _whenReady(() async {
-    final track = currentTrack.value;
+    final track = _queue.currentTrack;
     if (track == null) return;
 
     final isNowFavorite = _favoriteTrackIds.add(track.id);
@@ -410,6 +417,8 @@ final class PlaybackController({required final AudioBackend backend, required Au
   }
 
   Future<void> _performDispose() async {
+    _cancelPendingTrackCommit();
+    _metadataCache.clear();
     for (final sub in _subscriptions) {
       await sub.cancel();
     }
@@ -449,15 +458,24 @@ final class PlaybackController({required final AudioBackend backend, required Au
 
   Future<void> _loadActiveTrack(AudioTrack track, {required bool play}) async {
     final generation = ++_loadGeneration;
-    _latestMetadata = TrackMetadataSnapshot.empty;
+    _cancelPendingTrackCommit();
+
+    final cached = _metadataCache[_normalizeUri(track.uri)];
+    _latestMetadata = cached ?? TrackMetadataSnapshot.empty;
     position.value = Duration.zero;
     duration.value = track.duration ?? Duration.zero;
     buffered.value = Duration.zero;
     queue.value = _queue.snapshot;
-    _resolveCurrentTrack();
 
     final favorite = _favoriteTrackIds.contains(track.id);
     isCurrentTrackFavorite.value = favorite;
+
+    final hasImmediateMetadata = cached != null || (track.title != null && track.artwork != null);
+    if (hasImmediateMetadata) {
+      _resolveCurrentTrack();
+    } else {
+      _schedulePendingTrackCommit(_uncachedMetadataHoldTimeout, generation);
+    }
 
     await backend.load(track, play: play);
     if (_disposed || generation != _loadGeneration) return;
@@ -470,6 +488,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
 
   Future<void> _resetToEmpty() async {
     final generation = ++_loadGeneration;
+    _cancelPendingTrackCommit();
     _isTrackLoaded = false;
     _latestMetadata = TrackMetadataSnapshot.empty;
     queue.value = PlaybackQueueSnapshot.empty;
@@ -485,7 +504,8 @@ final class PlaybackController({required final AudioBackend backend, required Au
 
   void _handleAutoAdvanced() {
     if (_disposed) return;
-    ++_loadGeneration;
+    final generation = ++_loadGeneration;
+    _cancelPendingTrackCommit();
     final promoted = _queue.commitAutoAdvance();
     queue.value = _queue.snapshot;
 
@@ -496,16 +516,94 @@ final class PlaybackController({required final AudioBackend backend, required Au
       return;
     }
 
-    if (!_sourceMatchesTrack(_latestMetadata.sourceUri, promoted)) {
-      _latestMetadata = TrackMetadataSnapshot.empty;
-    }
-    _resolveCurrentTrack();
-
     final favorite = _favoriteTrackIds.contains(promoted.id);
     isCurrentTrackFavorite.value = favorite;
 
+    final cached = _metadataCache[_normalizeUri(promoted.uri)];
+    final matchesLive = _sourceMatchesTrack(_latestMetadata.sourceUri, promoted);
+    if (!matchesLive) {
+      _latestMetadata = cached ?? TrackMetadataSnapshot.empty;
+    }
+
+    final hasImmediateMetadata =
+        matchesLive || cached != null || (promoted.title != null && promoted.artwork != null);
+    if (hasImmediateMetadata) {
+      _resolveCurrentTrack();
+    } else {
+      _schedulePendingTrackCommit(_uncachedMetadataHoldTimeout, generation);
+    }
+
     unawaited(backend.setMediaSessionFavorite(favorite));
     unawaited(backend.preloadNext(_queue.peekNext()));
+  }
+
+  void _handleTrackMetadata(TrackMetadataSnapshot meta) {
+    if (_disposed) return;
+    final active = _queue.currentTrack;
+    if (active == null) {
+      _latestMetadata = meta;
+      return;
+    }
+    if (!_sourceMatchesTrack(meta.sourceUri, active)) {
+      _latestMetadata = meta;
+      return;
+    }
+
+    final key = _normalizeUri(active.uri);
+    final existing = _metadataCache[key];
+    final effective = existing == null
+        ? meta
+        : TrackMetadataSnapshot(
+            sourceUri: meta.sourceUri,
+            title: meta.title ?? existing.title,
+            artist: meta.artist ?? existing.artist,
+            album: meta.album ?? existing.album,
+            artwork: meta.artwork ?? existing.artwork,
+            fallbackTitle: meta.fallbackTitle.isNotEmpty
+                ? meta.fallbackTitle
+                : existing.fallbackTitle,
+          );
+
+    _latestMetadata = effective;
+    _cacheMetadata(key, effective);
+
+    if (_hasPendingTrackCommit) {
+      final hasTags = effective.title != null || effective.artist != null;
+      if (effective.artwork != null && hasTags) {
+        _cancelPendingTrackCommit();
+        _resolveCurrentTrack();
+      } else {
+        _schedulePendingTrackCommit(_partialMetadataSettleDelay, _loadGeneration);
+      }
+      return;
+    }
+
+    _resolveCurrentTrack();
+  }
+
+  void _cacheMetadata(String key, TrackMetadataSnapshot snapshot) {
+    _metadataCache.remove(key);
+    _metadataCache[key] = snapshot;
+    if (_metadataCache.length > _maxMetadataCacheEntries) {
+      _metadataCache.remove(_metadataCache.keys.first);
+    }
+  }
+
+  void _schedulePendingTrackCommit(Duration delay, int generation) {
+    _pendingTrackCommitTimer?.cancel();
+    _hasPendingTrackCommit = true;
+    _pendingTrackCommitTimer = Timer(delay, () {
+      if (_disposed || generation != _loadGeneration) return;
+      _hasPendingTrackCommit = false;
+      _pendingTrackCommitTimer = null;
+      _resolveCurrentTrack();
+    });
+  }
+
+  void _cancelPendingTrackCommit() {
+    _pendingTrackCommitTimer?.cancel();
+    _pendingTrackCommitTimer = null;
+    _hasPendingTrackCommit = false;
   }
 
   void _handleBackendVolumeChanged(double next) {
@@ -561,10 +659,12 @@ final class PlaybackController({required final AudioBackend backend, required Au
     );
   }
 
+  static String _normalizeUri(String uri) => p.normalize(uri);
+
   static bool _sourceMatchesTrack(String? sourceUri, AudioTrack track) {
     if (sourceUri == null || sourceUri.isEmpty) return false;
     if (sourceUri == track.uri) return true;
-    return p.normalize(sourceUri) == p.normalize(track.uri);
+    return _normalizeUri(sourceUri) == _normalizeUri(track.uri);
   }
 
   static String? _firstNonEmpty(List<String?> candidates) {

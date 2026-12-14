@@ -1,281 +1,218 @@
-import 'dart:math' as math;
-
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/core/layout/layout.dart';
-import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
-import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart';
-import 'package:nordplayer/ui/shell/player_bar/volume_slider.dart';
+import 'package:nordplayer/core/audio/audio.dart' show PlaybackRepeatMode;
 
-/// Track metadata rendered by player bar components.
-typedef PlayerBarTrack = ({
-  String title,
-  String artist,
-  String? album,
-  Duration duration,
-  ImageProvider? albumArt,
-});
+// ====== Track Widgets ============================================================================
 
-/// Playback repeat mode for the player bar.
-enum PlaybackRepeatMode { off, all, one }
-
-/// Reactive playback state and actions consumed by [PlayerBarWidgetBuilder].
-abstract interface class PlayerBarController {
-  ValueListenable<int> get trackIndex;
-  PlayerBarTrack get currentTrack;
-  ValueListenable<Duration> get progress;
-  Duration get buffered;
-  ValueListenable<bool> get isPlaying;
-  ValueListenable<bool> get isShuffle;
-  ValueListenable<PlaybackRepeatMode> get repeatMode;
-  ValueListenable<TimeLabelType> get timeLabelType;
-  ValueListenable<Set<int>> get favoriteTracks;
-  ValueListenable<double> get volume;
-  ValueListenable<bool> get isMuted;
-
-  VoidCallback? get onAlbumArtTap;
-  VoidCallback? get onTitleTap;
-  VoidCallback? get onArtistTap;
-  VoidCallback? get onAlbumTap;
-
-  void toggleFavorite();
-  void toggleShuffle();
-  void skipPrevious();
-  void togglePlayPause();
-  void skipNext();
-  void cycleRepeatMode();
-  void seek(Duration position);
-  void toggleTimeLabelType();
-  void setVolume(double value);
-  void toggleMute();
-}
-
-// ====== Widget Builder ===========================================================================
-
-/// Builds layout-managed [PlayerBar] components bound to a [PlayerBarController].
-class PlayerBarWidgetBuilder(final PlayerBarController controller) {
-  late final Listenable _favoriteListenable = Listenable.merge([
-    controller.trackIndex,
-    controller.favoriteTracks,
-  ]);
-  late final Listenable _progressListenable = Listenable.merge([
-    controller.trackIndex,
-    controller.progress,
-    controller.timeLabelType,
-  ]);
-  late final Listenable _volumeListenable = Listenable.merge([
-    controller.volume,
-    controller.isMuted,
-  ]);
-
-  Widget build(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) {
-    final widgetType = PlayerBarWidgetType.tryFromName(item.type);
-    if (widgetType == null) return const SizedBox.shrink();
-
-    return switch (widgetType) {
-      PlayerBarWidgetType.albumArt => _buildAlbumArt(),
-      PlayerBarWidgetType.trackTitle => _buildTrackLabel(
-        ctx,
-        (t) => TrackTitle(title: t.title, onTap: controller.onTitleTap),
-      ),
-      PlayerBarWidgetType.trackArtist => _buildTrackLabel(
-        ctx,
-        (t) => TrackArtist(artist: t.artist, onTap: controller.onArtistTap),
-      ),
-      PlayerBarWidgetType.trackAlbum => _buildTrackLabel(
-        ctx,
-        (t) => TrackAlbum(album: t.album, onTap: controller.onAlbumTap),
-      ),
-      PlayerBarWidgetType.favorite => _buildFavoriteButton(),
-      PlayerBarWidgetType.shuffle => _buildShuffleButton(),
-      PlayerBarWidgetType.previous => PreviousButton(onPressed: controller.skipPrevious),
-      PlayerBarWidgetType.playPause => _buildPlayPauseButton(),
-      PlayerBarWidgetType.next => NextButton(onPressed: controller.skipNext),
-      PlayerBarWidgetType.repeat => _buildRepeatButton(),
-      PlayerBarWidgetType.progressBar => _buildProgressBar(ctx),
-      PlayerBarWidgetType.volumeSlider => _buildVolumeSlider(ctx),
-    };
-  }
-
-  Widget _wrapExpandingHorizontal(
-    Widget child,
-    LayoutWidgetRenderContext ctx, {
-    required double fallbackWidth,
-  }) {
-    if (ctx.isHorizontalGroup) {
-      return ctx.hasBoundedWidth
-          ? Expanded(child: child)
-          : SizedBox(width: fallbackWidth, child: child);
-    }
-    return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : fallbackWidth, child: child);
-  }
-
-  Widget _buildAlbumArt() {
-    return ValueListenableBuilder<int>(
-      valueListenable: controller.trackIndex,
-      builder: (_, _, _) {
-        final albumArt = controller.currentTrack.albumArt;
-        return LayoutBuilder(
-          builder: (_, constraints) {
-            final availableHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : 84.0;
-            final size = math.min(
-              (availableHeight - 28.0).clamp(36.0, 68.0),
-              constraints.biggest.shortestSide,
-            );
-            return AlbumArt(size: size, image: albumArt, onTap: controller.onAlbumArtTap);
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildTrackLabel(
-    LayoutWidgetRenderContext ctx,
-    Widget Function(PlayerBarTrack track) builder,
-  ) {
-    final label = ValueListenableBuilder<int>(
-      valueListenable: controller.trackIndex,
-      builder: (_, _, _) => builder(controller.currentTrack),
-    );
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: label) : label;
-  }
-
-  Widget _buildFavoriteButton() {
-    return ListenableBuilder(
-      listenable: _favoriteListenable,
-      builder: (_, _) => FavoriteButton(
-        isFavorite: controller.favoriteTracks.value.contains(controller.trackIndex.value),
-        onPressed: controller.toggleFavorite,
-      ),
-    );
-  }
-
-  Widget _buildShuffleButton() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: controller.isShuffle,
-      builder: (_, value, _) =>
-          ShuffleButton(isShuffle: value, onPressed: controller.toggleShuffle),
-    );
-  }
-
-  Widget _buildPlayPauseButton() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: controller.isPlaying,
-      builder: (_, value, _) =>
-          PlayPauseButton(isPlaying: value, onPressed: controller.togglePlayPause),
-    );
-  }
-
-  Widget _buildRepeatButton() {
-    return ValueListenableBuilder<PlaybackRepeatMode>(
-      valueListenable: controller.repeatMode,
-      builder: (_, mode, _) => RepeatButton(mode: mode, onPressed: controller.cycleRepeatMode),
-    );
-  }
-
-  Widget _buildProgressBar(LayoutWidgetRenderContext ctx) {
-    final bar = ListenableBuilder(
-      listenable: _progressListenable,
-      builder: (_, _) => ProgressBar(
-        progress: controller.progress.value,
-        total: controller.currentTrack.duration,
-        buffered: controller.buffered,
-        timeLabelType: controller.timeLabelType.value,
-        onSeek: controller.seek,
-        onRightTimeLabelTap: controller.toggleTimeLabelType,
-      ),
-    );
-
-    return _wrapExpandingHorizontal(bar, ctx, fallbackWidth: 240.0);
-  }
-
-  Widget _buildVolumeSlider(LayoutWidgetRenderContext ctx) {
-    final slider = ListenableBuilder(
-      listenable: _volumeListenable,
-      builder: (_, _) => VolumeSlider(
-        volume: controller.volume.value,
-        isMuted: controller.isMuted.value,
-        onChanged: controller.setVolume,
-        onMute: controller.toggleMute,
-      ),
-    );
-
-    final constrained = ctx.hasBoundedWidth
-        ? ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160.0), child: slider)
-        : SizedBox(width: 160.0, child: slider);
-
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth
-        ? Flexible(child: constrained)
-        : constrained;
-  }
-}
-
-// ====== Track Components =========================================================================
-
-/// Square album artwork with fallback music icon placeholder.
+/// Square album artwork with fallback music icon placeholder and smooth decode-first crossfade.
 class const AlbumArt({
   super.key,
   final double size = 56.0,
   final ImageProvider? image,
   final VoidCallback? onTap,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+  State<AlbumArt> createState() => _AlbumArtState();
+}
 
-    Widget placeholder() => ColoredBox(
+class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin {
+  static const Duration _transitionDuration = Duration(milliseconds: 220);
+
+  ImageInfo? _currentInfo;
+  ImageInfo? _outgoingInfo;
+  bool _isCrossfading = false;
+  ImageStream? _imageStream;
+  ImageStreamListener? _streamListener;
+
+  late final AnimationController _fadeController;
+  late final CurvedAnimation _fadeOpacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeController = AnimationController(vsync: this, duration: _transitionDuration, value: 1.0)
+      ..addStatusListener(_handleFadeStatus);
+    _fadeOpacity = CurvedAnimation(parent: _fadeController, curve: Curves.easeOutCubic);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncImage(widget.image, inBuildPhase: true);
+  }
+
+  @override
+  void didUpdateWidget(AlbumArt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image) {
+      _syncImage(widget.image);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fadeOpacity.dispose();
+    _fadeController
+      ..removeStatusListener(_handleFadeStatus)
+      ..dispose();
+    _detachStream();
+    _outgoingInfo?.dispose();
+    _outgoingInfo = null;
+    _currentInfo?.dispose();
+    _currentInfo = null;
+    super.dispose();
+  }
+
+  void _handleFadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_isCrossfading) return;
+    _outgoingInfo?.dispose();
+    _outgoingInfo = null;
+    _isCrossfading = false;
+    if (mounted) setState(() {});
+  }
+
+  void _syncImage(ImageProvider? provider, {bool inBuildPhase = false}) {
+    if (provider == null) {
+      _detachStream();
+      if (_currentInfo != null) {
+        _transitionTo(null, animate: !inBuildPhase, updateState: !inBuildPhase);
+      }
+      return;
+    }
+
+    final newStream = provider.resolve(createLocalImageConfiguration(context));
+    if (newStream.key == _imageStream?.key) return;
+
+    _detachStream();
+    var isResolvingSync = true;
+    _imageStream = newStream;
+    _streamListener = ImageStreamListener(
+      (info, synchronousCall) {
+        if (!mounted) {
+          info.dispose();
+          return;
+        }
+        final canAnimate = !inBuildPhase || !synchronousCall;
+        _transitionTo(info, animate: canAnimate, updateState: canAnimate);
+      },
+      onError: (_, _) {
+        if (!mounted) return;
+        if (_currentInfo != null) {
+          final canUpdateState = !(inBuildPhase && isResolvingSync);
+          _transitionTo(null, animate: canUpdateState, updateState: canUpdateState);
+        }
+      },
+    );
+    _imageStream!.addListener(_streamListener!);
+    isResolvingSync = false;
+  }
+
+  void _transitionTo(ImageInfo? nextInfo, {required bool animate, required bool updateState}) {
+    if (!animate) {
+      _fadeController.value = 1.0;
+      _isCrossfading = false;
+      _outgoingInfo?.dispose();
+      _outgoingInfo = null;
+      final previous = _currentInfo;
+      _currentInfo = nextInfo;
+      previous?.dispose();
+      if (updateState && mounted) setState(() {});
+      return;
+    }
+
+    if (_currentInfo == null && nextInfo == null) return;
+
+    _outgoingInfo?.dispose();
+    _outgoingInfo = _currentInfo;
+    _currentInfo = nextInfo;
+    _isCrossfading = true;
+    _fadeController.forward(from: 0.0);
+    if (updateState && mounted) setState(() {});
+  }
+
+  void _detachStream() {
+    if (_imageStream != null && _streamListener != null) {
+      _imageStream!.removeListener(_streamListener!);
+    }
+    _imageStream = null;
+    _streamListener = null;
+  }
+
+  Widget _buildLayer(ImageInfo? info, ColorScheme colorScheme) {
+    final image = info?.image;
+    if (image != null) {
+      return RawImage(
+        image: image,
+        scale: info!.scale,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+      );
+    }
+    return ColoredBox(
       color: colorScheme.surfaceContainerHigh,
       child: Center(
         child: Icon(
           LucideIcons.music,
-          size: (size * 0.42).clamp(16.0, 26.0),
+          size: (widget.size * 0.42).clamp(16.0, 26.0),
           color: colorScheme.onSurfaceVariant,
         ),
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final currentLayer = _buildLayer(_currentInfo, colorScheme);
 
     final content = SizedBox(
-      width: size,
-      height: size,
+      width: widget.size,
+      height: widget.size,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(border: Border.all(color: colorScheme.outlineVariant)),
         child: ClipRect(
-          child: image != null
-              ? Image(
-                  image: image!,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => placeholder(),
+          child: _isCrossfading
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _buildLayer(_outgoingInfo, colorScheme),
+                    FadeTransition(opacity: _fadeOpacity, child: currentLayer),
+                  ],
                 )
-              : placeholder(),
+              : currentLayer,
         ),
       ),
     );
 
-    if (onTap == null) return content;
+    if (widget.onTap == null) return content;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(onTap: onTap, child: content),
+      child: GestureDetector(onTap: widget.onTap, child: content),
     );
   }
 }
 
 /// Interactive single-line track title label.
-class const TrackTitle({super.key, required final String title, final VoidCallback? onTap})
-    extends StatelessWidget {
+class const TrackTitle({
+  super.key,
+  required final String title,
+  final bool isIdle = false,
+  final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final color = isIdle
+        ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72)
+        : theme.colorScheme.onSurface;
 
     return _InteractiveLabel(
       text: title,
       style: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: theme.colorScheme.onSurface,
+        fontWeight: isIdle ? FontWeight.w500 : FontWeight.w600,
+        color: color,
         height: 1.25,
       ),
       onTap: onTap,

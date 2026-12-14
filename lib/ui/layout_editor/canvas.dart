@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' hide LayoutWidgetBuilder;
 import 'package:nordplayer/core/layout/layout.dart';
@@ -8,9 +7,9 @@ import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
-import 'package:nordplayer/ui/shell/sidebar/sidebar_widgets.dart';
+import 'package:nordplayer/ui/shell/sidebar/sidebar.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
-import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';
 
 class const EditorCanvas({
   super.key,
@@ -35,19 +34,21 @@ class const EditorCanvas({
   final ValueChanged<bool>? onWidgetDragChanged,
   final bool isDraggingCanvasWidget = false,
   final bool isPreview = false,
-}) extends ConsumerWidget {
+}) extends StatelessWidget {
   static const TitleBarWidgetBuilder _titleBarPreviewBuilder = TitleBarWidgetBuilder(
     previewOnly: true,
   );
   static const SidebarWidgetBuilder _sidebarPreviewBuilder = SidebarWidgetBuilder(
     previewOnly: true,
   );
+  static const PlayerBarWidgetBuilder _playerBarPreviewBuilder = PlayerBarWidgetBuilder(
+    previewOnly: true,
+  );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final showRemovePill = !isPreview && isDraggingCanvasWidget;
-    final playerBarWidgetBuilder = ref.watch(playerBarWidgetBuilderProvider).build;
 
     final canvasContent = switch (zone) {
       LayoutZone.shell => Column(
@@ -64,8 +65,7 @@ class const EditorCanvas({
             child: LayoutTreeView(
               key: const ValueKey(LayoutZone.shell),
               root: root,
-              widgetBuilder: (context, item, renderContext) =>
-                  _buildShellPreviewWidget(context, item, renderContext, playerBarWidgetBuilder),
+              widgetBuilder: _buildShellPreviewWidget,
               dragFeedbackBuilder: _buildDragFeedback,
               widgetLabelBuilder: zone.labelForWidget,
               editController: isPreview ? null : editController,
@@ -106,7 +106,7 @@ class const EditorCanvas({
         child: LayoutTreeView(
           key: const ValueKey(LayoutZone.playerBar),
           root: root,
-          widgetBuilder: playerBarWidgetBuilder,
+          widgetBuilder: _playerBarPreviewBuilder.build,
           dragFeedbackBuilder: _buildDragFeedback,
           widgetLabelBuilder: zone.labelForWidget,
           editController: isPreview ? null : editController,
@@ -193,7 +193,6 @@ class const EditorCanvas({
     BuildContext context,
     LayoutWidgetItem item,
     LayoutWidgetRenderContext renderContext,
-    LayoutWidgetBuilder playerBarWidgetBuilder,
   ) {
     final panelType = ShellPanelType.tryFromName(item.type);
     final preview = ShellPanelPreview(
@@ -202,7 +201,7 @@ class const EditorCanvas({
       sidebarRoot: sidebarRoot,
       sidebarWidgetBuilder: _sidebarPreviewBuilder.build,
       playerBarRoot: playerBarRoot,
-      playerBarWidgetBuilder: playerBarWidgetBuilder,
+      playerBarWidgetBuilder: _playerBarPreviewBuilder.build,
       isPreview: isPreview,
     );
 

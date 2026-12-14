@@ -75,18 +75,27 @@ class const SplitLayoutBox({
   super.key,
   required final LayoutAxis axis,
   required final double spacing,
+  final Color? dividerColor,
+  final double dividerThickness = 1.0,
   required super.children,
 }) extends MultiChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) {
-    return RenderSplitLayout(axis: axis, spacing: spacing);
+    return RenderSplitLayout(
+      axis: axis,
+      spacing: spacing,
+      dividerColor: dividerColor,
+      dividerThickness: dividerThickness,
+    );
   }
 
   @override
   void updateRenderObject(BuildContext context, RenderSplitLayout renderObject) {
     renderObject
       ..axis = axis
-      ..spacing = spacing;
+      ..spacing = spacing
+      ..dividerColor = dividerColor
+      ..dividerThickness = dividerThickness;
   }
 }
 
@@ -100,8 +109,12 @@ class const SplitLayoutBox({
 /// 3. Lay out remaining (or resized) panes with tight solved extents.
 /// 4. Position panes sequentially with [spacing].
 /// 5. Position overlaid resize handles centered on inter-pane seams.
-class RenderSplitLayout({required LayoutAxis axis, required double spacing})
-    extends RenderBox
+class RenderSplitLayout({
+  required LayoutAxis axis,
+  required double spacing,
+  Color? dividerColor,
+  double dividerThickness = 1.0,
+}) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, SplitParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, SplitParentData> {
@@ -121,7 +134,22 @@ class RenderSplitLayout({required LayoutAxis axis, required double spacing})
     markNeedsLayout();
   }
 
+  Color? _dividerColor = dividerColor;
+  set dividerColor(Color? value) {
+    if (_dividerColor == value) return;
+    _dividerColor = value;
+    markNeedsPaint();
+  }
+
+  double _dividerThickness = dividerThickness;
+  set dividerThickness(double value) {
+    if (_dividerThickness == value) return;
+    _dividerThickness = value;
+    markNeedsPaint();
+  }
+
   List<double> _lastPaneExtents = const [];
+  List<double> _seamOffsets = const [];
 
   double? extentOfPane(int index) {
     if (index < 0 || index >= _lastPaneExtents.length) return null;
@@ -153,6 +181,7 @@ class RenderSplitLayout({required LayoutAxis axis, required double spacing})
 
     if (panes.isEmpty) {
       _lastPaneExtents = const [];
+      _seamOffsets = const [];
       size = constraints.smallest;
       return;
     }
@@ -269,6 +298,9 @@ class RenderSplitLayout({required LayoutAxis axis, required double spacing})
       pd.offset = isHorizontal ? Offset(cursor, 0.0) : Offset(0.0, cursor);
       cursor += extents[i] + _spacing;
     }
+    _seamOffsets = [
+      for (var i = 0; i < panes.length - 1; i++) paneOffsets[i] + extents[i] + (_spacing / 2),
+    ];
 
     // Pass 5: Position overlaid resize handles directly on top of pane seams (zero shift!).
     for (final handle in handles) {
@@ -303,6 +335,41 @@ class RenderSplitLayout({required LayoutAxis axis, required double spacing})
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    defaultPaint(context, offset);
+    // Paint panes first.
+    var child = firstChild;
+    while (child != null) {
+      final pd = child.parentData! as SplitParentData;
+      if (!pd.isHandle) {
+        context.paintChild(child, pd.offset + offset);
+      }
+      child = pd.nextSibling;
+    }
+
+    // Paint optional split dividers snapped to crisp pixel boundaries on inter-pane seams.
+    final color = _dividerColor;
+    if (color != null && _dividerThickness > 0 && _seamOffsets.isNotEmpty) {
+      final paint = Paint()
+        ..color = color
+        ..isAntiAlias = false;
+      final isHorizontal = _axis == LayoutAxis.horizontal;
+      final half = _dividerThickness / 2;
+      for (final seam in _seamOffsets) {
+        final pos = (seam - half).roundToDouble();
+        final rect = isHorizontal
+            ? Rect.fromLTWH(offset.dx + pos, offset.dy, _dividerThickness, size.height)
+            : Rect.fromLTWH(offset.dx, offset.dy + pos, size.width, _dividerThickness);
+        context.canvas.drawRect(rect, paint);
+      }
+    }
+
+    // Paint overlaid resize handles above panes and dividers.
+    child = firstChild;
+    while (child != null) {
+      final pd = child.parentData! as SplitParentData;
+      if (pd.isHandle) {
+        context.paintChild(child, pd.offset + offset);
+      }
+      child = pd.nextSibling;
+    }
   }
 }
