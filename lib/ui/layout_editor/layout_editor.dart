@@ -31,6 +31,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   static const double _maxLeftBarWidth = 400.0;
   static const Duration _savedFeedbackDuration = Duration(milliseconds: 1400);
 
+  final FocusScopeNode _editorFocusScopeNode = FocusScopeNode(debugLabel: 'layout_editor_scope');
   final FocusNode _canvasFocusNode = FocusNode(debugLabel: 'layout_editor_canvas');
 
   LayoutZone _activeZone = LayoutZone.shell;
@@ -74,6 +75,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   @override
   void dispose() {
     _savedFeedbackTimer?.cancel();
+    _editorFocusScopeNode.dispose();
     _canvasFocusNode.dispose();
     _leftBarWidth.dispose();
     for (final controller in _controllers.values) {
@@ -89,7 +91,6 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   KeyEventResult _handleEditorKeyEvent(FocusNode _, KeyEvent event) {
     final isDown = event is KeyDownEvent;
     if (!isDown && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-    if (isEditableTextFocused()) return KeyEventResult.ignored;
 
     final keyboard = HardwareKeyboard.instance;
     final hasPrimaryModifier = keyboard.isControlPressed || keyboard.isMetaPressed;
@@ -97,6 +98,23 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
 
     final isShift = keyboard.isShiftPressed;
     final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.keyS && !isShift) {
+      if (isDown) {
+        if (isEditableTextFocused()) {
+          // Unfocus first so the active field commits its pending edit before saving.
+          FocusManager.instance.primaryFocus?.unfocus();
+          Future.microtask(() {
+            if (mounted) _saveAllLayouts(ref.read(layoutConfigProvider));
+          });
+        } else {
+          _saveAllLayouts(ref.read(layoutConfigProvider));
+        }
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (isEditableTextFocused()) return KeyEventResult.ignored;
 
     if (key == LogicalKeyboardKey.keyZ) {
       if (!_isPreview) {
@@ -112,10 +130,6 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
       if (!_isPreview && _activeController.canRedo) {
         _activeController.redo();
       }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyS && !isShift) {
-      if (isDown) _saveAllLayouts(ref.read(layoutConfigProvider));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyP && !isShift) {
@@ -219,14 +233,22 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     final windowSize = MediaQuery.sizeOf(context);
     final simulatedWindowSize = _customWindowSize ?? _windowSizePreset.resolve(windowSize);
 
-    return Focus(
-      canRequestFocus: false,
+    return FocusScope(
+      node: _editorFocusScopeNode,
+      autofocus: true,
       onKeyEvent: _handleEditorKeyEvent,
-      child: MouseRegion(
-        cursor: _cursorOverride ?? MouseCursor.defer,
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          child: ValueListenableBuilder<LayoutEditState>(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          if (!_editorFocusScopeNode.hasFocus) {
+            _editorFocusScopeNode.requestFocus();
+          }
+        },
+        child: MouseRegion(
+          cursor: _cursorOverride ?? MouseCursor.defer,
+          child: Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: ValueListenableBuilder<LayoutEditState>(
             valueListenable: activeController,
             builder: (context, editState, _) {
               final root = editState.draft ?? currentLayout;
@@ -396,6 +418,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
             },
           ),
         ),
+      ),
       ),
     );
   }

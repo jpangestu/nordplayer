@@ -424,14 +424,14 @@ class const ContainerTagBadge({
 
     if (!canDrag) {
       return Tooltip(
-        message: '$fullDescriptor — Click to select container',
+        message: '$fullDescriptor — Click to select',
         waitDuration: const Duration(milliseconds: 500),
         child: interactiveBadge,
       );
     }
 
     return Tooltip(
-      message: '$fullDescriptor — Click to select · Drag to move or swap',
+      message: '$fullDescriptor — Drag to move or swap',
       waitDuration: const Duration(milliseconds: 500),
       child: Draggable<LayoutNodeDragPayload>(
         data: LayoutNodeDragPayload(nodeId: group.id, label: fullTag),

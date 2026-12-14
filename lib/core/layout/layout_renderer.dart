@@ -1147,7 +1147,7 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
     );
 
     final draggable = Tooltip(
-      message: '$widgetLabel — Click to select · Double-click for container · Drag to move',
+      message: '$widgetLabel — Drag to move · Double-click for container',
       waitDuration: const Duration(milliseconds: 500),
       child: Draggable<LayoutWidgetDragPayload>(
         data: LayoutWidgetDragPayload(widgetType: widget.item.type, sourceWidgetId: widget.item.id),

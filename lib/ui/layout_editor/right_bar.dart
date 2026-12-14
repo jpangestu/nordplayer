@@ -127,7 +127,7 @@ class const _WidgetInspector({
               ),
               EditorIconButton(
                 icon: LucideIcons.arrowUp,
-                tooltip: 'Select parent (${group.displayName})',
+                tooltip: 'Select parent: ${group.displayName} (Esc)',
                 onPressed: () => controller.selectNode(group.id),
               ),
             ],
@@ -183,7 +183,7 @@ class const _WidgetInspector({
           title: 'Container',
           children: [
             Tooltip(
-              message: 'Select parent container',
+              message: 'Select parent: ${group.displayName} (Esc)',
               waitDuration: const Duration(milliseconds: 400),
               child: Material(
                 color: colorScheme.surfaceContainerHigh,
@@ -355,7 +355,7 @@ class const _HeaderSection({
               if (parent != null)
                 EditorIconButton(
                   icon: LucideIcons.arrowUp,
-                  tooltip: 'Select parent (${parent.displayName})',
+                  tooltip: 'Select parent: ${parent.displayName} (Esc)',
                   onPressed: () => controller.selectNode(parent.id),
                 ),
             ],
@@ -384,8 +384,8 @@ class const _ActionsSection({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final canSplitRow = enabled && controller.canSplit(node.id, LayoutAxis.horizontal);
-    final canSplitCol = enabled && controller.canSplit(node.id, LayoutAxis.vertical);
+    final canSplitRow = controller.canSplit(node.id, LayoutAxis.horizontal);
+    final canSplitCol = controller.canSplit(node.id, LayoutAxis.vertical);
     final canDelete = controller.canRemoveNode(node.id);
     final split = switch (node) {
       final SplitContainer s => s,
@@ -407,7 +407,8 @@ class const _ActionsSection({
               child: InspectorActionButton(
                 icon: LucideIcons.columns2,
                 label: 'Split Row',
-                onPressed: canSplitRow
+                tooltip: enabled && !canSplitRow ? 'Maximum nesting depth reached' : null,
+                onPressed: enabled && canSplitRow
                     ? () => controller.splitNode(node.id, axis: LayoutAxis.horizontal)
                     : null,
               ),
@@ -417,7 +418,8 @@ class const _ActionsSection({
               child: InspectorActionButton(
                 icon: LucideIcons.rows2,
                 label: 'Split Col',
-                onPressed: canSplitCol
+                tooltip: enabled && !canSplitCol ? 'Maximum nesting depth reached' : null,
+                onPressed: enabled && canSplitCol
                     ? () => controller.splitNode(node.id, axis: LayoutAxis.vertical)
                     : null,
               ),
@@ -427,7 +429,7 @@ class const _ActionsSection({
               InspectorActionButton(
                 icon: LucideIcons.trash2,
                 tooltip: canDelete
-                    ? 'Delete container'
+                    ? 'Delete container (Delete)'
                     : 'Contains a required widget — move it out before deleting',
                 destructive: true,
                 onPressed: enabled && canDelete ? () => controller.removeNode(node.id) : null,
@@ -445,7 +447,7 @@ class const _ActionsSection({
                       ? LucideIcons.alignHorizontalDistributeCenter
                       : LucideIcons.alignVerticalDistributeCenter,
                   label: 'Equalize',
-                  tooltip: 'Reset flex children to equal 1.0fr sizes',
+                  tooltip: 'Reset flex children to equal sizes',
                   onPressed: canEqualize
                       ? () => controller._update<SplitContainer>(
                           split.id,

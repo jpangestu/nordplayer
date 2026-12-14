@@ -39,9 +39,7 @@ class const EditorTopBar({
         ? 'Saved'
         : !hasAnyDirty
         ? 'No unsaved changes'
-        : orderedDirty.length == 1
-        ? 'Save ${orderedDirty.first.label} (Ctrl+S)'
-        : 'Save all changes (${orderedDirty.map((z) => z.label).join(', ')}) (Ctrl+S)';
+        : 'Save ${orderedDirty.map((z) => z.label).join(', ')} (Ctrl+S)';
 
     final leftControls = Container(
       height: 30,
@@ -56,13 +54,13 @@ class const EditorTopBar({
         children: [
           _ToolbarIconButton(
             icon: LucideIcons.undo2,
-            tooltip: 'Undo (Ctrl+Z)',
+            tooltip: isPreview ? 'Exit preview to undo' : 'Undo (Ctrl+Z)',
             onPressed: !isPreview && controller.canUndo ? controller.undo : null,
           ),
           const SizedBox(width: 2),
           _ToolbarIconButton(
             icon: LucideIcons.redo2,
-            tooltip: 'Redo (Ctrl+Y)',
+            tooltip: isPreview ? 'Exit preview to redo' : 'Redo (Ctrl+Y)',
             onPressed: !isPreview && controller.canRedo ? controller.redo : null,
           ),
           const _ToolbarDivider(),
@@ -74,7 +72,9 @@ class const EditorTopBar({
           const SizedBox(width: 2),
           _ToolbarIconButton(
             icon: LucideIcons.rotateCcw,
-            tooltip: isActiveDirty
+            tooltip: isPreview
+                ? 'Exit preview to revert'
+                : isActiveDirty
                 ? 'Revert ${activeZone.label} changes'
                 : 'No unsaved changes in ${activeZone.label}',
             onPressed: !isPreview && isActiveDirty ? onRevert : null,
