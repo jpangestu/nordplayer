@@ -8,6 +8,7 @@ import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/shell/sidebar/sidebar_widgets.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';
 
@@ -16,11 +17,15 @@ class const EditorCanvas({
   required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutNode titleBarRoot,
+  required final LayoutNode sidebarRoot,
   required final LayoutNode playerBarRoot,
   required final LayoutEditController editController,
   required final CanvasViewportController viewportController,
   required final Size windowSize,
   required final Size contentSize,
+  final double minContentHeight = minSimulatedWindowHeight,
+  final double maxContentHeight = maxSimulatedWindowHeight,
+  final Size Function(Size windowSize)? resolveOptionSize,
   required final WindowSizePreset windowSizePreset,
   required final Size? customWindowSize,
   required final ValueChanged<WindowSizePreset> onSelectWindowSizePreset,
@@ -32,6 +37,9 @@ class const EditorCanvas({
   final bool isPreview = false,
 }) extends ConsumerWidget {
   static const TitleBarWidgetBuilder _titleBarPreviewBuilder = TitleBarWidgetBuilder(
+    previewOnly: true,
+  );
+  static const SidebarWidgetBuilder _sidebarPreviewBuilder = SidebarWidgetBuilder(
     previewOnly: true,
   );
 
@@ -80,6 +88,19 @@ class const EditorCanvas({
           onWidgetDragChanged: onWidgetDragChanged,
         ),
       ),
+      LayoutZone.sidebar => Material(
+        type: MaterialType.transparency,
+        child: LayoutTreeView(
+          key: const ValueKey(LayoutZone.sidebar),
+          root: root,
+          widgetBuilder: _sidebarPreviewBuilder.build,
+          dragFeedbackBuilder: _buildDragFeedback,
+          widgetLabelBuilder: zone.labelForWidget,
+          editController: isPreview ? null : editController,
+          onCursorOverrideChanged: onCursorOverrideChanged,
+          onWidgetDragChanged: onWidgetDragChanged,
+        ),
+      ),
       LayoutZone.playerBar => Material(
         type: MaterialType.transparency,
         child: LayoutTreeView(
@@ -95,6 +116,11 @@ class const EditorCanvas({
       ),
     };
 
+    final canResizeWidth = zone != LayoutZone.sidebar;
+    final canResizeHeight =
+        zone == LayoutZone.shell ||
+        (zone == LayoutZone.sidebar && maxContentHeight > minContentHeight);
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -106,8 +132,10 @@ class const EditorCanvas({
           contentBackground: zone == LayoutZone.shell
               ? colorScheme.surface
               : colorScheme.surfaceContainer,
-          canResizeWidth: true,
-          canResizeHeight: zone == LayoutZone.shell,
+          canResizeWidth: canResizeWidth,
+          canResizeHeight: canResizeHeight,
+          minContentHeight: minContentHeight,
+          maxContentHeight: maxContentHeight,
           onContentSizeResized: onWindowSizeResized,
           child: canvasContent,
         ),
@@ -144,9 +172,16 @@ class const EditorCanvas({
             customSize: customWindowSize,
             windowSize: windowSize,
             activeSize: contentSize,
-            fixedHeight: zone == LayoutZone.shell ? null : contentSize.height,
+            fixedWidth: canResizeWidth ? null : contentSize.width,
+            fixedHeight: canResizeHeight ? null : contentSize.height,
+            minHeight: minContentHeight,
+            maxHeight: maxContentHeight,
+            resolveOptionSize: resolveOptionSize,
             onSelectPreset: onSelectWindowSizePreset,
             onCustomSizeChanged: onCustomWindowSizeChanged,
+            onCustomHeightChanged: zone == LayoutZone.sidebar
+                ? (nextH) => onWindowSizeResized(Size(contentSize.width, nextH))
+                : null,
           ),
         ),
         Positioned(right: 14, bottom: 14, child: CanvasZoomHud(controller: viewportController)),
@@ -164,15 +199,17 @@ class const EditorCanvas({
     final preview = ShellPanelPreview(
       panelType: panelType,
       fallbackLabel: zone.labelForWidget(item.type),
+      sidebarRoot: sidebarRoot,
+      sidebarWidgetBuilder: _sidebarPreviewBuilder.build,
       playerBarRoot: playerBarRoot,
       playerBarWidgetBuilder: playerBarWidgetBuilder,
       isPreview: isPreview,
     );
 
     final (fallbackWidth, fallbackHeight) = switch (panelType) {
-      ShellPanelType.sidebar => (280.0, 220.0),
+      ShellPanelType.sidebar => (defaultSidebarWidth, 220.0),
       ShellPanelType.content => (360.0, 240.0),
-      ShellPanelType.playerBar => (520.0, 84.0),
+      ShellPanelType.playerBar => (520.0, defaultPlayerBarHeight),
       null => (240.0, 160.0),
     };
 

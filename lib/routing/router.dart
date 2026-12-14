@@ -1,7 +1,11 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nordplayer/ui/albums/albums_view.dart';
+import 'package:nordplayer/ui/artists/artists_view.dart';
 import 'package:nordplayer/ui/layout_editor/layout_editor.dart';
 import 'package:nordplayer/ui/library/library_view.dart';
+import 'package:nordplayer/ui/playlists/playlists_view.dart';
+import 'package:nordplayer/ui/settings/settings_view.dart';
 import 'package:nordplayer/ui/shell/shell.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
 import 'package:nordplayer/ui/shell/window_backdrop.dart';
@@ -12,6 +16,7 @@ abstract final class Routes {
   static const playlistsView = '/playlists';
   static const albumsView = '/albums';
   static const artistsView = '/artists';
+  static const settingsView = '/settings';
   static const layoutEditorView = '/layoutEditor';
 }
 
@@ -29,21 +34,48 @@ final router = GoRouter(
             GoRoute(path: Routes.libraryView, builder: (context, state) => const LibraryView()),
           ],
         ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: Routes.artistsView, builder: (context, state) => const ArtistsView()),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: Routes.albumsView, builder: (context, state) => const AlbumsView()),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: Routes.playlistsView, builder: (context, state) => const PlaylistsView()),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: Routes.settingsView, builder: (context, state) => const SettingsView()),
+          ],
+        ),
       ],
     ),
     GoRoute(
       path: Routes.layoutEditorView,
-      builder: (context, state) => const WindowBackdrop(
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            children: [
-              TitleBar(),
-              Expanded(child: LayoutEditor()),
-            ],
+      builder: (context, state) {
+        final extra = state.extra;
+        final returnLocation =
+            extra is String && extra.isNotEmpty && extra != Routes.layoutEditorView
+            ? extra
+            : Routes.libraryView;
+        return WindowBackdrop(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                const TitleBar(),
+                Expanded(child: LayoutEditor(returnLocation: returnLocation)),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   ],
 );

@@ -18,7 +18,8 @@ import 'package:nordplayer/ui/layout_editor/top_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 
-class const LayoutEditor({super.key}) extends ConsumerStatefulWidget {
+class const LayoutEditor({super.key, final String returnLocation = Routes.libraryView})
+    extends ConsumerStatefulWidget {
   @override
   ConsumerState<LayoutEditor> createState() => _LayoutEditorState();
 }
@@ -233,12 +234,19 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                   _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
               final titleBarRoot =
                   _controllers[LayoutZone.titleBar]!.draft ?? savedLayouts[LayoutZone.titleBar]!;
+              final sidebarRoot =
+                  _controllers[LayoutZone.sidebar]!.draft ?? savedLayouts[LayoutZone.sidebar]!;
               final playerBarRoot =
                   _controllers[LayoutZone.playerBar]!.draft ?? savedLayouts[LayoutZone.playerBar]!;
+              final sidebarWidth = resolveSidebarWidth(shellRoot);
+              final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
+              final minSidebarHeight = resolveSidebarHeight(shellRoot, minSimulatedWindowHeight);
+              final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
               final playerBarHeight = resolvePlayerBarHeight(shellRoot);
               final contentSize = switch (_activeZone) {
                 LayoutZone.shell => simulatedWindowSize,
                 LayoutZone.titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
+                LayoutZone.sidebar => Size(sidebarWidth, sidebarHeight),
                 LayoutZone.playerBar => Size(simulatedWindowSize.width, playerBarHeight),
               };
               final dirtyZones = {
@@ -284,16 +292,28 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                         zone: _activeZone,
                         root: root,
                         titleBarRoot: titleBarRoot,
+                        sidebarRoot: sidebarRoot,
                         playerBarRoot: playerBarRoot,
                         editController: activeController,
                         viewportController: _activeViewport,
                         windowSize: windowSize,
                         contentSize: contentSize,
+                        minContentHeight: _activeZone == LayoutZone.sidebar
+                            ? minSidebarHeight
+                            : minSimulatedWindowHeight,
+                        maxContentHeight: _activeZone == LayoutZone.sidebar
+                            ? maxSidebarHeight
+                            : maxSimulatedWindowHeight,
+                        resolveOptionSize: _activeZone == LayoutZone.sidebar
+                            ? (base) =>
+                                  Size(sidebarWidth, resolveSidebarHeight(shellRoot, base.height))
+                            : null,
                         windowSizePreset: _windowSizePreset,
                         customWindowSize: _customWindowSize,
                         onSelectWindowSizePreset: _selectWindowSizePreset,
                         onCustomWindowSizeChanged: _setCustomWindowSize,
-                        onWindowSizeResized: (size) => _resizeWindowSize(size, simulatedWindowSize),
+                        onWindowSizeResized: (size) =>
+                            _resizeWindowSize(size, simulatedWindowSize, sidebarHeight),
                         isPreview: _isPreview,
                         isDraggingCanvasWidget: _isDraggingCanvasWidget,
                         onCursorOverrideChanged: _setCursorOverride,
@@ -423,9 +443,19 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     setState(() => _customWindowSize = size);
   }
 
-  void _resizeWindowSize(Size nextContentSize, Size currentSimulatedWindowSize) {
+  void _resizeWindowSize(
+    Size nextContentSize,
+    Size currentSimulatedWindowSize,
+    double currentSidebarHeight,
+  ) {
     final nextWindowSize = switch (_activeZone) {
       LayoutZone.shell => nextContentSize,
+      LayoutZone.sidebar => Size(
+        currentSimulatedWindowSize.width,
+        (currentSimulatedWindowSize.height + (nextContentSize.height - currentSidebarHeight))
+            .clamp(minSimulatedWindowHeight, maxSimulatedWindowHeight)
+            .toDouble(),
+      ),
       LayoutZone.titleBar ||
       LayoutZone.playerBar => Size(nextContentSize.width, currentSimulatedWindowSize.height),
     };
@@ -480,7 +510,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     if (_isConfirmingClose) return;
     final dirtyZones = _dirtyZones(layoutConfig);
     if (dirtyZones.isEmpty) {
-      context.go(Routes.libraryView);
+      context.go(widget.returnLocation);
       return;
     }
 
@@ -495,7 +525,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     if (action == _UnsavedCloseAction.saveAndClose) {
       _saveAllLayouts(layoutConfig);
     }
-    context.go(Routes.libraryView);
+    context.go(widget.returnLocation);
   }
 
   void _setCursorOverride(MouseCursor? cursor) {

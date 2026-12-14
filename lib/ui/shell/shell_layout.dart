@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 
 /// Dockable panel types available inside the main [Shell].
 enum const ShellPanelType(final String label) {
@@ -14,39 +17,101 @@ enum const ShellPanelType(final String label) {
   }
 }
 
+/// Default width of the Sidebar pane in [defaultShellLayout].
+const double defaultSidebarWidth = 240.0;
+
 /// Default height of the Player Bar pane in [defaultShellLayout].
 const double defaultPlayerBarHeight = 84.0;
+
+/// Resolves the Sidebar pane's fixed width from [shellRoot], falling back to
+/// [defaultSidebarWidth] if the panel is absent or not fixed-width.
+double resolveSidebarWidth(LayoutNode shellRoot) {
+  return _resolvePanelFixedExtent(
+    shellRoot,
+    panelType: ShellPanelType.sidebar,
+    axis: LayoutAxis.horizontal,
+    fallback: defaultSidebarWidth,
+  );
+}
+
+/// Resolves the Sidebar pane's solved height inside [shellRoot] for a window of [windowHeight]
+/// (accounting for the pinned [TitleBar] and any vertical split siblings such as the Player Bar).
+double resolveSidebarHeight(LayoutNode shellRoot, double windowHeight) {
+  final shellBodyHeight = math.max(0.0, windowHeight - defaultTitleBarHeight);
+  final group = _findPanelGroup(shellRoot, ShellPanelType.sidebar);
+  if (group == null) return shellBodyHeight;
+
+  final path = LayoutOps.pathTo(shellRoot, group.id);
+  var currentHeight = shellBodyHeight;
+  for (var i = 0; i < path.length - 1; i++) {
+    final parent = path[i];
+    final child = path[i + 1];
+    if (parent is! SplitContainer) continue;
+
+    currentHeight = math.max(0.0, currentHeight - parent.padding.vertical);
+    if (parent.axis != LayoutAxis.vertical) continue;
+
+    final childIndex = parent.children.indexWhere((c) => c.id == child.id);
+    if (childIndex < 0) break;
+
+    final totalSpacing = parent.children.length > 1
+        ? parent.spacing * (parent.children.length - 1)
+        : 0.0;
+    final available = math.max(0.0, currentHeight - totalSpacing);
+    final extents = solveSplitExtents(
+      availableExtent: available,
+      sizes: [for (final c in parent.children) c.size],
+      fitExtents: List<double?>.filled(parent.children.length, null),
+    );
+    currentHeight = extents[childIndex];
+  }
+
+  return currentHeight;
+}
 
 /// Resolves the Player Bar pane's fixed height from [shellRoot], falling back to
 /// [defaultPlayerBarHeight] if the panel is absent or not fixed-height.
 double resolvePlayerBarHeight(LayoutNode shellRoot) {
-  GroupContainer? findPlayerBarGroup(LayoutNode node) {
-    return switch (node) {
-      GroupContainer(:final items) =>
-        items.any((i) => i.type == ShellPanelType.playerBar.name) ? node : null,
-      SplitContainer(:final children) =>
-        children.map(findPlayerBarGroup).whereType<GroupContainer>().firstOrNull,
-    };
-  }
+  return _resolvePanelFixedExtent(
+    shellRoot,
+    panelType: ShellPanelType.playerBar,
+    axis: LayoutAxis.vertical,
+    fallback: defaultPlayerBarHeight,
+  );
+}
 
-  final group = findPlayerBarGroup(shellRoot);
-  if (group == null) return defaultPlayerBarHeight;
+GroupContainer? _findPanelGroup(LayoutNode node, ShellPanelType panelType) {
+  return switch (node) {
+    GroupContainer(:final items) => items.any((i) => i.type == panelType.name) ? node : null,
+    SplitContainer(:final children) =>
+      children.map((c) => _findPanelGroup(c, panelType)).whereType<GroupContainer>().firstOrNull,
+  };
+}
+
+double _resolvePanelFixedExtent(
+  LayoutNode shellRoot, {
+  required ShellPanelType panelType,
+  required LayoutAxis axis,
+  required double fallback,
+}) {
+  final group = _findPanelGroup(shellRoot, panelType);
+  if (group == null) return fallback;
 
   final path = LayoutOps.pathTo(shellRoot, group.id);
   for (var i = path.length - 1; i >= 1; i--) {
     final parent = path[i - 1];
     final child = path[i];
-    if (parent is SplitContainer && parent.axis == LayoutAxis.vertical) {
+    if (parent is SplitContainer && parent.axis == axis) {
       if (child.size case FixedSize(:final pixels, :final minExtent, :final maxExtent)) {
         return pixels.clamp(minExtent, maxExtent ?? double.infinity);
       }
       break;
     }
   }
-  return defaultPlayerBarHeight;
+  return fallback;
 }
 
-/// Default Nordplayer shell layout: Sidebar (300px) + Main Content above, Player Bar below.
+/// Default Nordplayer shell layout: Sidebar (240px) + Main Content above, Player Bar below.
 const LayoutNode defaultShellLayout = SplitContainer(
   id: 'shell_root',
   axis: LayoutAxis.vertical,
@@ -58,7 +123,7 @@ const LayoutNode defaultShellLayout = SplitContainer(
       children: [
         GroupContainer(
           id: 'shell_sidebar',
-          size: FixedSize(300.0, minExtent: 180.0, maxExtent: 480.0),
+          size: FixedSize(defaultSidebarWidth, minExtent: 140.0, maxExtent: 480.0),
           axis: LayoutAxis.vertical,
           mainAlignment: LayoutAlign.start,
           crossAlignment: LayoutCrossAlign.stretch,

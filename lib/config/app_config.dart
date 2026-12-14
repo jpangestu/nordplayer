@@ -4,6 +4,7 @@ import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
@@ -106,6 +107,13 @@ final class LayoutConfig(super.builder) extends TypedConfig {
       }
       return parsed;
     },
+    toJson: (value) => value.toJson(),
+  );
+
+  final sidebarLayout = builder.define<LayoutNode>(
+    'sidebarLayout',
+    defaultSidebarLayout,
+    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultSidebarLayout,
     toJson: (value) => value.toJson(),
   );
 

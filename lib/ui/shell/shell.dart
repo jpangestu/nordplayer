@@ -57,7 +57,7 @@ class _ShellState extends ConsumerState<Shell> {
       ShellPanelType.sidebar => _wrapFillPanel(
         Sidebar(key: _sidebarKey),
         ctx,
-        fallbackWidth: 280.0,
+        fallbackWidth: defaultSidebarWidth,
         fallbackHeight: 220.0,
       ),
       ShellPanelType.content => _wrapFillPanel(
@@ -70,7 +70,7 @@ class _ShellState extends ConsumerState<Shell> {
         PlayerBar(key: _playerBarKey),
         ctx,
         fallbackWidth: 520.0,
-        fallbackHeight: 84.0,
+        fallbackHeight: defaultPlayerBarHeight,
       ),
     };
   }

@@ -41,6 +41,8 @@ class const ShellPinnedTitleBarPreview({
 
 /// Renders a preview of a [ShellPanelType] inside the Layout Editor's Shell canvas.
 ///
+/// - [ShellPanelType.sidebar] renders the live Sidebar widget tree using [sidebarRoot]
+///   (reflecting unsaved Sidebar edits in real time).
 /// - [ShellPanelType.playerBar] renders the live Player Bar widget tree using [playerBarRoot]
 ///   (reflecting unsaved Player Bar edits in real time).
 /// - Other panels render a labeled placeholder card.
@@ -48,6 +50,8 @@ class const ShellPanelPreview({
   super.key,
   required final ShellPanelType? panelType,
   required final String fallbackLabel,
+  required final LayoutNode sidebarRoot,
+  required final LayoutWidgetBuilder sidebarWidgetBuilder,
   required final LayoutNode playerBarRoot,
   required final LayoutWidgetBuilder playerBarWidgetBuilder,
   required final bool isPreview,
@@ -55,19 +59,22 @@ class const ShellPanelPreview({
   @override
   Widget build(BuildContext context) {
     return switch (panelType) {
-      ShellPanelType.playerBar => _ShellPlayerBarPreview(
+      ShellPanelType.sidebar => _ShellEmbeddedLayoutPreview(
+        root: sidebarRoot,
+        widgetBuilder: sidebarWidgetBuilder,
+        interactive: isPreview,
+      ),
+      ShellPanelType.playerBar => _ShellEmbeddedLayoutPreview(
         root: playerBarRoot,
         widgetBuilder: playerBarWidgetBuilder,
         interactive: isPreview,
       ),
-      ShellPanelType.sidebar ||
-      ShellPanelType.content ||
-      null => _ShellPlaceholderCard(label: fallbackLabel),
+      ShellPanelType.content || null => _ShellPlaceholderCard(label: fallbackLabel),
     };
   }
 }
 
-class const _ShellPlayerBarPreview({
+class const _ShellEmbeddedLayoutPreview({
   required final LayoutNode root,
   required final LayoutWidgetBuilder widgetBuilder,
   required final bool interactive,

@@ -344,6 +344,8 @@ class const CanvasViewport({
   final Color? contentBackground,
   final bool canResizeWidth = false,
   final bool canResizeHeight = false,
+  final double minContentHeight = minSimulatedWindowHeight,
+  final double maxContentHeight = maxSimulatedWindowHeight,
   final ValueChanged<Size>? onContentSizeResized,
   required final Widget child,
 }) extends StatefulWidget {
@@ -499,8 +501,8 @@ class _CanvasViewportState extends State<CanvasViewport> {
       start: _resizeStartSize.height,
       deltaScreen: dragDelta.dy,
       sign: edge.dySign,
-      min: minSimulatedWindowHeight,
-      max: maxSimulatedWindowHeight,
+      min: widget.minContentHeight,
+      max: widget.maxContentHeight,
     );
 
     final nextSize = Size(nextW, nextH);
@@ -1062,13 +1064,19 @@ class const CanvasWindowSizeHud({
   required final Size? customSize,
   required final Size windowSize,
   required final Size activeSize,
-  required final double? fixedHeight,
+  final double? fixedWidth,
+  final double? fixedHeight,
+  final double minHeight = minSimulatedWindowHeight,
+  final double maxHeight = maxSimulatedWindowHeight,
+  final Size Function(Size windowSize)? resolveOptionSize,
   required final ValueChanged<WindowSizePreset> onSelectPreset,
   required final ValueChanged<Size> onCustomSizeChanged,
+  final ValueChanged<double>? onCustomHeightChanged,
 }) extends StatelessWidget {
   Size _resolvedOptionSize(WindowSizePreset option) {
     final base = option.resolve(windowSize);
-    return fixedHeight != null ? Size(base.width, fixedHeight!) : base;
+    if (resolveOptionSize != null) return resolveOptionSize!(base);
+    return Size(fixedWidth ?? base.width, fixedHeight ?? base.height);
   }
 
   @override
@@ -1201,11 +1209,11 @@ class const CanvasWindowSizeHud({
                         fieldKey: 'window_size_w',
                         label: 'W',
                         unit: null,
-                        value: baseSize.width,
+                        value: fixedWidth ?? baseSize.width,
                         min: minSimulatedWindowWidth,
                         max: maxSimulatedWindowWidth,
                         step: 10,
-                        enabled: true,
+                        enabled: fixedWidth == null,
                         onCommit: (nextW, _) {
                           if (nextW == null) return;
                           onCustomSizeChanged(Size(nextW, baseSize.height));
@@ -1218,14 +1226,18 @@ class const CanvasWindowSizeHud({
                         fieldKey: 'window_size_h',
                         label: 'H',
                         unit: null,
-                        value: fixedHeight ?? baseSize.height,
-                        min: minSimulatedWindowHeight,
-                        max: maxSimulatedWindowHeight,
+                        value: fixedHeight ?? activeSize.height,
+                        min: minHeight,
+                        max: maxHeight,
                         step: 10,
                         enabled: fixedHeight == null,
                         onCommit: (nextH, _) {
                           if (nextH == null) return;
-                          onCustomSizeChanged(Size(baseSize.width, nextH));
+                          if (onCustomHeightChanged != null) {
+                            onCustomHeightChanged!(nextH);
+                          } else {
+                            onCustomSizeChanged(Size(baseSize.width, nextH));
+                          }
                         },
                       ),
                     ),

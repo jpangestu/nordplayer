@@ -4,6 +4,7 @@ import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
+import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
@@ -29,6 +30,12 @@ enum const LayoutZone({
     icon: LucideIcons.panelTop,
     maxNestingDepth: 3,
   ),
+  sidebar(
+    label: 'Sidebar',
+    description: 'Navigation items and sidebar sections',
+    icon: LucideIcons.panelLeft,
+    maxNestingDepth: 3,
+  ),
   playerBar(
     label: 'Player Bar',
     description: 'Track info, playback controls, and volume',
@@ -39,12 +46,14 @@ enum const LayoutZone({
   ConfigEntry<LayoutNode> configEntry(LayoutConfig config) => switch (this) {
     LayoutZone.shell => config.shellLayout,
     LayoutZone.titleBar => config.titleBarLayout,
+    LayoutZone.sidebar => config.sidebarLayout,
     LayoutZone.playerBar => config.playerBarLayout,
   };
 
   Set<String> get requiredWidgetTypes => switch (this) {
     LayoutZone.shell => const {},
     LayoutZone.titleBar => requiredTitleBarWidgetTypes,
+    LayoutZone.sidebar => const {},
     LayoutZone.playerBar => const {},
   };
 
@@ -57,6 +66,10 @@ enum const LayoutZone({
       for (final type in TitleBarWidgetType.values)
         LayoutWidgetDescriptor(type: type.name, label: type.label),
     ],
+    LayoutZone.sidebar => [
+      for (final type in SidebarWidgetType.values)
+        LayoutWidgetDescriptor(type: type.name, label: type.label),
+    ],
     LayoutZone.playerBar => [
       for (final type in PlayerBarWidgetType.values)
         LayoutWidgetDescriptor(type: type.name, label: type.label),
@@ -66,6 +79,7 @@ enum const LayoutZone({
   String labelForWidget(String widgetType) => switch (this) {
     LayoutZone.shell => ShellPanelType.tryFromName(widgetType)?.label ?? widgetType,
     LayoutZone.titleBar => TitleBarWidgetType.tryFromName(widgetType)?.label ?? widgetType,
+    LayoutZone.sidebar => SidebarWidgetType.tryFromName(widgetType)?.label ?? widgetType,
     LayoutZone.playerBar => PlayerBarWidgetType.tryFromName(widgetType)?.label ?? widgetType,
   };
 }
