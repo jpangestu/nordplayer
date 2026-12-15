@@ -17,6 +17,9 @@ class const AlbumArt({
 
 class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin {
   static const Duration _transitionDuration = Duration(milliseconds: 220);
+  // Fixed decode bucket keeps 56–68px thumbnails sharp up to ~3x DPI (~144 KB RGBA) without
+  // re-decoding when PlayerBar height is resized or allocating full-resolution embedded covers.
+  static const int _decodeMaxExtent = 192;
 
   ImageInfo? _currentInfo;
   ImageInfo? _outgoingInfo;
@@ -80,7 +83,13 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
       return;
     }
 
-    final newStream = provider.resolve(createLocalImageConfiguration(context));
+    final resized = ResizeImage(
+      provider,
+      width: _decodeMaxExtent,
+      height: _decodeMaxExtent,
+      policy: ResizeImagePolicy.fit,
+    );
+    final newStream = resized.resolve(createLocalImageConfiguration(context));
     if (newStream.key == _imageStream?.key) return;
 
     _detachStream();

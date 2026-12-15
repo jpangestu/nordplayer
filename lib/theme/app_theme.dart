@@ -149,6 +149,15 @@ extension ColorPaletteExtension on ColorPalette {
         overlayShape: RoundSliderOverlayShape(overlayRadius: 14.0),
       ),
 
+      // Disable full-window GPU snapshotting during Material route transitions on desktop, which
+      // leaks Windows Shared GPU memory on every push/pop.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.windows: ZoomPageTransitionsBuilder(allowSnapshotting: false),
+          TargetPlatform.linux: ZoomPageTransitionsBuilder(allowSnapshotting: false),
+        },
+      ),
+
       extensions: [AppSemanticColors(success: success, warning: warning, info: info, error: error)],
     );
   }

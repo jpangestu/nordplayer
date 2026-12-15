@@ -12,7 +12,10 @@ import 'package:nordplayer/core/audio/audio_models.dart';
 /// media-session integration (Windows SMTC / Linux MPRIS).
 final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
     implements AudioBackend {
-  static const int _maxCoverArtCacheEntries = 64;
+  static const int _maxCoverArtCacheEntries = 6;
+  static const int _maxCoverArtCacheBytes = 8 * 1024 * 1024;
+  static const int _demuxerMaxBytes = 8 * 1024 * 1024;
+  static const int _demuxerMaxBackBytes = 2 * 1024 * 1024;
 
   static const Set<MediaAction> _mediaSessionActions = {
     MediaAction.play,
@@ -52,9 +55,11 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
   bool _isMutatingPlaylist = false;
   bool _hasLoadedTrack = false;
   bool _loopSingle = false;
+  int _loadEpoch = 0;
 
   AudioTrack? _preloadedNextTrack;
   final List<({Uint8List bytes, ImageProvider image})> _coverArtCache = [];
+  int _coverArtCacheBytes = 0;
   ImageProvider? _currentCoverImage;
   bool _metadataEmitScheduled = false;
   TrackMetadataSnapshot _lastMetadata = TrackMetadataSnapshot.empty;
@@ -75,6 +80,9 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
       _player.setAudioClientName('Nordplayer'),
       _player.setAudioMediaRole(true),
       _player.setPrefetchPlaylist(true),
+      _player.setDemuxer(
+        const DemuxerSettings(maxBytes: _demuxerMaxBytes, maxBackBytes: _demuxerMaxBackBytes),
+      ),
       _player.setMediaSession(
         const MediaSession(
           appName: 'Nordplayer',
@@ -114,6 +122,7 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
     }
     _subscriptions.clear();
     _coverArtCache.clear();
+    _coverArtCacheBytes = 0;
     _currentCoverImage = null;
     await _player.dispose();
     await _autoAdvancedController.close();
@@ -125,44 +134,56 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
   // ====== Track Loading & Gapless Lookahead ======================================================
 
   @override
-  Future<void> load(AudioTrack track, {bool play = true}) => _enqueuePlaylistOp(() async {
-    _preloadedNextTrack = null;
-    await _player.open(_toMedia(track), play: play);
-    _hasLoadedTrack = true;
-  }, checkAutoAdvanceAfter: false);
+  Future<void> load(AudioTrack track, {bool play = true}) {
+    final epoch = ++_loadEpoch;
+    return _enqueuePlaylistOp(() async {
+      if (epoch != _loadEpoch) return;
+      _preloadedNextTrack = null;
+      await _player.open(_toMedia(track), play: play);
+      if (_disposed || epoch != _loadEpoch) return;
+      _hasLoadedTrack = true;
+    }, checkAutoAdvanceAfter: false);
+  }
 
   @override
-  Future<void> preloadNext(AudioTrack? track) => _enqueuePlaylistOp(() async {
-    if (!_hasLoadedTrack) {
-      _preloadedNextTrack = null;
-      return;
-    }
-
-    // If mpv already advanced to the preloaded slot before this op started, let the post-mutation
-    // auto-advance handler promote it and trigger a fresh preload for the new active track.
-    if (_preloadedNextTrack != null && _player.state.playback.playlist.index == 1) {
-      return;
-    }
-
-    if (track == null) {
-      if (_preloadedNextTrack != null) {
+  Future<void> preloadNext(AudioTrack? track) {
+    final epoch = _loadEpoch;
+    return _enqueuePlaylistOp(() async {
+      if (epoch != _loadEpoch) return;
+      if (!_hasLoadedTrack) {
         _preloadedNextTrack = null;
-        await _player.clearPlaylist(keepCurrent: true);
+        return;
       }
-      return;
-    }
 
-    if (_preloadedNextTrack?.uri == track.uri) {
-      return;
-    }
+      // If mpv already advanced to the preloaded slot before this op started, let the post-mutation
+      // auto-advance handler promote it and trigger a fresh preload for the new active track.
+      if (_preloadedNextTrack != null && _player.state.playback.playlist.index == 1) {
+        return;
+      }
 
-    if (_preloadedNextTrack != null) {
-      await _player.clearPlaylist(keepCurrent: true);
-      _preloadedNextTrack = null;
-    }
-    await _player.add(_toMedia(track));
-    _preloadedNextTrack = track;
-  });
+      if (track == null) {
+        if (_preloadedNextTrack != null) {
+          _preloadedNextTrack = null;
+          await _player.clearPlaylist(keepCurrent: true);
+        }
+        return;
+      }
+
+      if (_preloadedNextTrack?.uri == track.uri) {
+        return;
+      }
+
+      if (_preloadedNextTrack != null) {
+        await _player.clearPlaylist(keepCurrent: true);
+        _preloadedNextTrack = null;
+      }
+      if (epoch != _loadEpoch) return;
+      await _player.add(_toMedia(track));
+      if (epoch == _loadEpoch) {
+        _preloadedNextTrack = track;
+      }
+    });
+  }
 
   // ====== Transport ==============================================================================
 
@@ -173,11 +194,14 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
   Future<void> pause() => _guarded(_player.pause);
 
   @override
-  Future<void> stop() => _enqueuePlaylistOp(() async {
-    _hasLoadedTrack = false;
-    _preloadedNextTrack = null;
-    await _player.stop(keepPlaylist: false);
-  }, checkAutoAdvanceAfter: false);
+  Future<void> stop() {
+    ++_loadEpoch;
+    return _enqueuePlaylistOp(() async {
+      _hasLoadedTrack = false;
+      _preloadedNextTrack = null;
+      await _player.stop(keepPlaylist: false);
+    }, checkAutoAdvanceAfter: false);
+  }
 
   @override
   Future<void> seek(Duration position) =>
@@ -346,9 +370,14 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
       }
     }
     final image = art.image;
-    _coverArtCache.add((bytes: bytes, image: image));
-    if (_coverArtCache.length > _maxCoverArtCacheEntries) {
-      _coverArtCache.removeAt(0);
+    if (bytes.length <= _maxCoverArtCacheBytes) {
+      _coverArtCache.add((bytes: bytes, image: image));
+      _coverArtCacheBytes += bytes.length;
+      while (_coverArtCache.length > _maxCoverArtCacheEntries ||
+          _coverArtCacheBytes > _maxCoverArtCacheBytes) {
+        final evicted = _coverArtCache.removeAt(0);
+        _coverArtCacheBytes -= evicted.bytes.length;
+      }
     }
     return image;
   }

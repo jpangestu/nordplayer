@@ -249,176 +249,177 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
           child: Material(
             color: Theme.of(context).colorScheme.surface,
             child: ValueListenableBuilder<LayoutEditState>(
-            valueListenable: activeController,
-            builder: (context, editState, _) {
-              final root = editState.draft ?? currentLayout;
-              final shellRoot =
-                  _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
-              final titleBarRoot =
-                  _controllers[LayoutZone.titleBar]!.draft ?? savedLayouts[LayoutZone.titleBar]!;
-              final sidebarRoot =
-                  _controllers[LayoutZone.sidebar]!.draft ?? savedLayouts[LayoutZone.sidebar]!;
-              final playerBarRoot =
-                  _controllers[LayoutZone.playerBar]!.draft ?? savedLayouts[LayoutZone.playerBar]!;
-              final sidebarWidth = resolveSidebarWidth(shellRoot);
-              final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
-              final minSidebarHeight = resolveSidebarHeight(shellRoot, minSimulatedWindowHeight);
-              final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
-              final playerBarHeight = resolvePlayerBarHeight(shellRoot);
-              final contentSize = switch (_activeZone) {
-                LayoutZone.shell => simulatedWindowSize,
-                LayoutZone.titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
-                LayoutZone.sidebar => Size(sidebarWidth, sidebarHeight),
-                LayoutZone.playerBar => Size(simulatedWindowSize.width, playerBarHeight),
-              };
-              final dirtyZones = {
-                for (final zone in LayoutZone.values)
-                  if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!)
-                    zone,
-              };
-              final nonDefaultZones = {
-                for (final zone in LayoutZone.values)
-                  if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) !=
-                      zone.configEntry(layoutConfig).defaultValue)
-                    zone,
-              };
+              valueListenable: activeController,
+              builder: (context, editState, _) {
+                final root = editState.draft ?? currentLayout;
+                final shellRoot =
+                    _controllers[LayoutZone.shell]!.draft ?? savedLayouts[LayoutZone.shell]!;
+                final titleBarRoot =
+                    _controllers[LayoutZone.titleBar]!.draft ?? savedLayouts[LayoutZone.titleBar]!;
+                final sidebarRoot =
+                    _controllers[LayoutZone.sidebar]!.draft ?? savedLayouts[LayoutZone.sidebar]!;
+                final playerBarRoot =
+                    _controllers[LayoutZone.playerBar]!.draft ??
+                    savedLayouts[LayoutZone.playerBar]!;
+                final sidebarWidth = resolveSidebarWidth(shellRoot);
+                final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
+                final minSidebarHeight = resolveSidebarHeight(shellRoot, minSimulatedWindowHeight);
+                final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
+                final playerBarHeight = resolvePlayerBarHeight(shellRoot);
+                final contentSize = switch (_activeZone) {
+                  LayoutZone.shell => simulatedWindowSize,
+                  LayoutZone.titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
+                  LayoutZone.sidebar => Size(sidebarWidth, sidebarHeight),
+                  LayoutZone.playerBar => Size(simulatedWindowSize.width, playerBarHeight),
+                };
+                final dirtyZones = {
+                  for (final zone in LayoutZone.values)
+                    if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) != savedLayouts[zone]!)
+                      zone,
+                };
+                final nonDefaultZones = {
+                  for (final zone in LayoutZone.values)
+                    if ((_controllers[zone]!.draft ?? savedLayouts[zone]!) !=
+                        zone.configEntry(layoutConfig).defaultValue)
+                      zone,
+                };
 
-              final leftBar = _showLeftBar
-                  ? RepaintBoundary(
-                      child: EditorLeftBar(
-                        zone: _activeZone,
-                        root: root,
-                        controller: activeController,
-                        selectedNodeId: editState.selectedNode?.id,
-                        selectedWidgetId: editState.selectedWidget?.item.id,
-                        onCursorOverrideChanged: _setCursorOverride,
-                        isDraggingCanvasWidget: _isDraggingCanvasWidget,
-                        isPreview: _isPreview,
-                      ),
-                    )
-                  : null;
-              final canvas = Expanded(
-                child: RepaintBoundary(
-                  child: Focus(
-                    focusNode: _canvasFocusNode,
-                    autofocus: true,
-                    onKeyEvent: _handleCanvasKeyEvent,
-                    child: Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerDown: (_) {
-                        if (!_canvasFocusNode.hasFocus) {
-                          _canvasFocusNode.requestFocus();
-                        }
-                      },
-                      child: EditorCanvas(
-                        zone: _activeZone,
-                        root: root,
-                        titleBarRoot: titleBarRoot,
-                        sidebarRoot: sidebarRoot,
-                        playerBarRoot: playerBarRoot,
-                        editController: activeController,
-                        viewportController: _activeViewport,
-                        windowSize: windowSize,
-                        contentSize: contentSize,
-                        minContentHeight: _activeZone == LayoutZone.sidebar
-                            ? minSidebarHeight
-                            : minSimulatedWindowHeight,
-                        maxContentHeight: _activeZone == LayoutZone.sidebar
-                            ? maxSidebarHeight
-                            : maxSimulatedWindowHeight,
-                        resolveOptionSize: _activeZone == LayoutZone.sidebar
-                            ? (base) =>
-                                  Size(sidebarWidth, resolveSidebarHeight(shellRoot, base.height))
-                            : null,
-                        windowSizePreset: _windowSizePreset,
-                        customWindowSize: _customWindowSize,
-                        onSelectWindowSizePreset: _selectWindowSizePreset,
-                        onCustomWindowSizeChanged: _setCustomWindowSize,
-                        onWindowSizeResized: (size) =>
-                            _resizeWindowSize(size, simulatedWindowSize, sidebarHeight),
-                        isPreview: _isPreview,
-                        isDraggingCanvasWidget: _isDraggingCanvasWidget,
-                        onCursorOverrideChanged: _setCursorOverride,
-                        onWidgetDragChanged: _setDraggingCanvasWidget,
+                final leftBar = _showLeftBar
+                    ? RepaintBoundary(
+                        child: EditorLeftBar(
+                          zone: _activeZone,
+                          root: root,
+                          controller: activeController,
+                          selectedNodeId: editState.selectedNode?.id,
+                          selectedWidgetId: editState.selectedWidget?.item.id,
+                          onCursorOverrideChanged: _setCursorOverride,
+                          isDraggingCanvasWidget: _isDraggingCanvasWidget,
+                          isPreview: _isPreview,
+                        ),
+                      )
+                    : null;
+                final canvas = Expanded(
+                  child: RepaintBoundary(
+                    child: Focus(
+                      focusNode: _canvasFocusNode,
+                      autofocus: true,
+                      onKeyEvent: _handleCanvasKeyEvent,
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (_) {
+                          if (!_canvasFocusNode.hasFocus) {
+                            _canvasFocusNode.requestFocus();
+                          }
+                        },
+                        child: EditorCanvas(
+                          zone: _activeZone,
+                          root: root,
+                          titleBarRoot: titleBarRoot,
+                          sidebarRoot: sidebarRoot,
+                          playerBarRoot: playerBarRoot,
+                          editController: activeController,
+                          viewportController: _activeViewport,
+                          windowSize: windowSize,
+                          contentSize: contentSize,
+                          minContentHeight: _activeZone == LayoutZone.sidebar
+                              ? minSidebarHeight
+                              : minSimulatedWindowHeight,
+                          maxContentHeight: _activeZone == LayoutZone.sidebar
+                              ? maxSidebarHeight
+                              : maxSimulatedWindowHeight,
+                          resolveOptionSize: _activeZone == LayoutZone.sidebar
+                              ? (base) =>
+                                    Size(sidebarWidth, resolveSidebarHeight(shellRoot, base.height))
+                              : null,
+                          windowSizePreset: _windowSizePreset,
+                          customWindowSize: _customWindowSize,
+                          onSelectWindowSizePreset: _selectWindowSizePreset,
+                          onCustomWindowSizeChanged: _setCustomWindowSize,
+                          onWindowSizeResized: (size) =>
+                              _resizeWindowSize(size, simulatedWindowSize, sidebarHeight),
+                          isPreview: _isPreview,
+                          isDraggingCanvasWidget: _isDraggingCanvasWidget,
+                          onCursorOverrideChanged: _setCursorOverride,
+                          onWidgetDragChanged: _setDraggingCanvasWidget,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-              final rightBar = _showRightBar
-                  ? RepaintBoundary(
-                      child: EditorRightBar(
-                        zone: _activeZone,
-                        root: root,
-                        selectedNode: editState.selectedNode,
-                        selectedWidget: editState.selectedWidget,
+                );
+                final rightBar = _showRightBar
+                    ? RepaintBoundary(
+                        child: EditorRightBar(
+                          zone: _activeZone,
+                          root: root,
+                          selectedNode: editState.selectedNode,
+                          selectedWidget: editState.selectedWidget,
+                          controller: activeController,
+                          isPreview: _isPreview,
+                        ),
+                      )
+                    : null;
+                final resizeHandle = _showLeftBar
+                    ? _VerticalResizeHandle(
+                        onDragDelta: _resizeLeft,
+                        onDragEnd: () => _commitLeftBarWidth(editorConfig),
+                        onDoubleTap: () => _resetLeftBarWidth(editorConfig),
+                        onDragActiveChanged: (active) =>
+                            _setCursorOverride(active ? SystemMouseCursors.resizeColumn : null),
+                      )
+                    : null;
+
+                return Column(
+                  children: [
+                    RepaintBoundary(
+                      child: EditorTopBar(
+                        activeZone: _activeZone,
+                        dirtyZones: dirtyZones,
+                        nonDefaultZones: nonDefaultZones,
+                        justSaved: _justSaved,
+                        onSelectZone: _selectZone,
                         controller: activeController,
                         isPreview: _isPreview,
+                        showLeftBar: _showLeftBar,
+                        showRightBar: _showRightBar,
+                        onSave: () => _saveAllLayouts(layoutConfig),
+                        onRevert: () => activeController.push(currentLayout),
+                        onResetZoneToDefault: (zone) => _resetZoneToDefault(layoutConfig, zone),
+                        onTogglePreview: () => setState(() => _isPreview = !_isPreview),
+                        onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
+                        onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
+                        onClose: () => _handleClose(layoutConfig),
                       ),
-                    )
-                  : null;
-              final resizeHandle = _showLeftBar
-                  ? _VerticalResizeHandle(
-                      onDragDelta: _resizeLeft,
-                      onDragEnd: () => _commitLeftBarWidth(editorConfig),
-                      onDoubleTap: () => _resetLeftBarWidth(editorConfig),
-                      onDragActiveChanged: (active) =>
-                          _setCursorOverride(active ? SystemMouseCursors.resizeColumn : null),
-                    )
-                  : null;
-
-              return Column(
-                children: [
-                  RepaintBoundary(
-                    child: EditorTopBar(
-                      activeZone: _activeZone,
-                      dirtyZones: dirtyZones,
-                      nonDefaultZones: nonDefaultZones,
-                      justSaved: _justSaved,
-                      onSelectZone: _selectZone,
-                      controller: activeController,
-                      isPreview: _isPreview,
-                      showLeftBar: _showLeftBar,
-                      showRightBar: _showRightBar,
-                      onSave: () => _saveAllLayouts(layoutConfig),
-                      onRevert: () => activeController.push(currentLayout),
-                      onResetZoneToDefault: (zone) => _resetZoneToDefault(layoutConfig, zone),
-                      onTogglePreview: () => setState(() => _isPreview = !_isPreview),
-                      onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
-                      onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
-                      onClose: () => _handleClose(layoutConfig),
                     ),
-                  ),
-                  Expanded(
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _leftBarWidth,
-                      builder: (_, width, _) => Stack(
-                        children: [
-                          Row(
-                            children: [
-                              if (leftBar != null) SizedBox(width: width, child: leftBar),
-                              canvas,
-                              ?rightBar,
-                            ],
-                          ),
-                          if (resizeHandle != null)
-                            Positioned(
-                              top: 0,
-                              bottom: 0,
-                              left: width - _halfHit,
-                              width: _handleHitWidth,
-                              child: resizeHandle,
+                    Expanded(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _leftBarWidth,
+                        builder: (_, width, _) => Stack(
+                          children: [
+                            Row(
+                              children: [
+                                if (leftBar != null) SizedBox(width: width, child: leftBar),
+                                canvas,
+                                ?rightBar,
+                              ],
                             ),
-                        ],
+                            if (resizeHandle != null)
+                              Positioned(
+                                top: 0,
+                                bottom: 0,
+                                left: width - _halfHit,
+                                width: _handleHitWidth,
+                                child: resizeHandle,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
-      ),
       ),
     );
   }

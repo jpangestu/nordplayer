@@ -8,7 +8,6 @@ import 'package:nordplayer/ui/playlists/playlists_view.dart';
 import 'package:nordplayer/ui/settings/settings_view.dart';
 import 'package:nordplayer/ui/shell/shell.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
-import 'package:nordplayer/ui/shell/window_backdrop.dart';
 
 abstract final class Routes {
   static const libraryView = '/library';
@@ -27,7 +26,10 @@ final router = GoRouter(
   initialLocation: Routes.libraryView,
   routes: [
     StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) => Shell(child: navigationShell),
+      pageBuilder: (context, state, navigationShell) => NoTransitionPage(
+        key: state.pageKey,
+        child: Shell(child: navigationShell),
+      ),
       branches: [
         StatefulShellBranch(
           routes: [
@@ -58,13 +60,14 @@ final router = GoRouter(
     ),
     GoRoute(
       path: Routes.layoutEditorView,
-      builder: (context, state) {
+      pageBuilder: (context, state) {
         final extra = state.extra;
         final returnLocation =
             extra is String && extra.isNotEmpty && extra != Routes.layoutEditorView
             ? extra
             : Routes.libraryView;
-        return WindowBackdrop(
+        return NoTransitionPage(
+          key: state.pageKey,
           child: Material(
             type: MaterialType.transparency,
             child: Column(

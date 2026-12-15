@@ -8,6 +8,7 @@ import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/theme/app_theme.dart';
+import 'package:nordplayer/ui/shell/window_backdrop.dart';
 import 'package:path/path.dart' as p;
 import 'package:typed_config/typed_config.dart';
 
@@ -16,6 +17,10 @@ import 'routing/router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cap decoded image cache tightly (each cached texture multiplies ~4-6x in Windows GPU/WDDM RAM).
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 12
+    ..maximumSizeBytes = 8 * 1024 * 1024;
   MpvAudioKit.ensureInitialized();
 
   final appSupportDir = await getConfigDirectory();
@@ -138,6 +143,9 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
       darkTheme: appTheme.darkTheme,
       themeMode: appTheme.resolveThemeMode(themeMode),
       title: 'Nordplayer',
+      // Mount WindowBackdrop once above the router so route switches never remount it or
+      // redundantly reconfigure DWM / re-decode blurred album art.
+      builder: (context, child) => WindowBackdrop(child: child ?? const SizedBox.shrink()),
     );
   }
 }

@@ -14,6 +14,8 @@ class Win32Window extends NativeWindow {
   HWND? _hwnd;
   late final bool _supportsSystemBackdrop = OsVersion.current.build >= _win11Build22H2;
   bool _hasSystemBackdrop = false;
+  bool _platformStyleApplied = false;
+  PlatformStyle? _lastAppliedPlatformStyle;
   int? _lastCaptionColorRef;
 
   /// Resolves and caches the top-level window handle for the current process.
@@ -205,8 +207,12 @@ class Win32Window extends NativeWindow {
   @override
   void setWindowPlatformStyle(PlatformStyle? platformStyle) {
     if (platformStyle is! WindowsWindowStyle && platformStyle != null) return;
+    if (_platformStyleApplied && _lastAppliedPlatformStyle == platformStyle) return;
     final h = hwnd;
     if (h.address == 0) return;
+
+    _platformStyleApplied = true;
+    _lastAppliedPlatformStyle = platformStyle;
 
     if (!_supportsSystemBackdrop) {
       _hasSystemBackdrop = false;

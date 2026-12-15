@@ -6,7 +6,6 @@ import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:nordplayer/ui/shell/sidebar/sidebar.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
-import 'package:nordplayer/ui/shell/window_backdrop.dart';
 
 class const Shell({super.key, required final Widget child}) extends ConsumerStatefulWidget {
   @override
@@ -81,23 +80,21 @@ class _ShellState extends ConsumerState<Shell> {
     final layoutRoot = ref.watch(layoutConfig.shellLayout.provider);
     final dividerColor = Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
 
-    return WindowBackdrop(
-      child: Material(
-        type: .transparency,
-        child: Column(
-          children: [
-            const TitleBar(),
-            Divider(height: 1, thickness: 1, color: dividerColor),
-            Expanded(
-              child: LayoutTreeView(
-                root: layoutRoot,
-                widgetBuilder: _buildShellWidget,
-                dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-                splitDividerColor: dividerColor,
-              ),
+    return Material(
+      type: .transparency,
+      child: Column(
+        children: [
+          const TitleBar(),
+          Divider(height: 1, thickness: 1, color: dividerColor),
+          Expanded(
+            child: LayoutTreeView(
+              root: layoutRoot,
+              widgetBuilder: _buildShellWidget,
+              dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
+              splitDividerColor: dividerColor,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

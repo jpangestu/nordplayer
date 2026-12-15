@@ -46,7 +46,7 @@ packages:
     description:
       path: "."
       ref: HEAD
-      resolved-ref: "0f7b3ccf8f3febaee7b3285c6702bb27eb5f21ef"
+      resolved-ref: "1235bdf3b1da7998d5f5567e13aeb964664d1363"
       url: "https://github.com/jpangestu/app_resource_monitor"
     source: git
     version: "0.1.0"

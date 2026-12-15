@@ -13,7 +13,9 @@ final class PlaybackController({required final AudioBackend backend, required Au
   static const Duration _previousRestartThreshold = Duration(seconds: 3);
   static const Duration _uncachedMetadataHoldTimeout = Duration(milliseconds: 140);
   static const Duration _partialMetadataSettleDelay = Duration(milliseconds: 45);
+  static const Duration _preloadNextDelay = Duration(milliseconds: 500);
   static const int _maxMetadataCacheEntries = 64;
+  static const int _maxCachedArtworkEntries = 6;
 
   static double _initialLastNonZeroVolume(double initial) {
     final clamped = initial.clamp(0.0, 100.0);
@@ -36,6 +38,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
   Future<void>? _initFuture;
   Future<void>? _disposeFuture;
   Timer? _pendingTrackCommitTimer;
+  Timer? _preloadNextTimer;
   bool _hasPendingTrackCommit = false;
   bool _disposed = false;
   bool _isTrackLoaded = false;
@@ -183,7 +186,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
       await _loadActiveTrack(tracks.first, play: true);
     } else {
       queue.value = _queue.snapshot;
-      await backend.preloadNext(_queue.peekNext());
+      await _preloadNextNow(_queue.peekNext());
     }
   });
 
@@ -193,7 +196,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
       await _loadActiveTrack(track, play: true);
     } else {
       queue.value = _queue.snapshot;
-      await backend.preloadNext(_queue.peekNext());
+      await _preloadNextNow(_queue.peekNext());
     }
   });
 
@@ -215,13 +218,13 @@ final class PlaybackController({required final AudioBackend backend, required Au
       return;
     }
     queue.value = _queue.snapshot;
-    await backend.preloadNext(_queue.peekNext());
+    await _preloadNextNow(_queue.peekNext());
   });
 
   Future<void> moveQueueItem(int from, int to) => _whenReady(() async {
     _queue.move(from, to);
     queue.value = _queue.snapshot;
-    await backend.preloadNext(_queue.peekNext());
+    await _preloadNextNow(_queue.peekNext());
   });
 
   Future<void> clearQueue({bool keepCurrent = false}) => _whenReady(() async {
@@ -231,7 +234,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
       return;
     }
     queue.value = _queue.snapshot;
-    await backend.preloadNext(null);
+    await _preloadNextNow(null);
   });
 
   // ====== Transport Actions ======================================================================
@@ -270,6 +273,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
       return;
     }
     ++_loadGeneration;
+    _cancelScheduledPreload();
     _isTrackLoaded = false;
     await backend.stop();
     if (_disposed) return;
@@ -317,7 +321,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
     isShuffle.value = enabled;
     _syncConfig(_config.isShuffle, enabled);
     queue.value = _queue.snapshot;
-    await backend.preloadNext(_queue.peekNext());
+    await _preloadNextNow(_queue.peekNext());
   });
 
   Future<void> cycleRepeatMode() {
@@ -335,7 +339,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
     _syncConfig(_config.repeatMode, mode);
     await backend.setLoopSingle(mode == PlaybackRepeatMode.one);
     if (_disposed) return;
-    await backend.preloadNext(_queue.peekNext());
+    await _preloadNextNow(_queue.peekNext());
   });
 
   Future<void> setVolume(double value) => _whenReady(() async {
@@ -418,6 +422,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
 
   Future<void> _performDispose() async {
     _cancelPendingTrackCommit();
+    _cancelScheduledPreload();
     _metadataCache.clear();
     for (final sub in _subscriptions) {
       await sub.cancel();
@@ -459,6 +464,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
   Future<void> _loadActiveTrack(AudioTrack track, {required bool play}) async {
     final generation = ++_loadGeneration;
     _cancelPendingTrackCommit();
+    _cancelScheduledPreload();
 
     final cached = _metadataCache[_normalizeUri(track.uri)];
     _latestMetadata = cached ?? TrackMetadataSnapshot.empty;
@@ -470,7 +476,8 @@ final class PlaybackController({required final AudioBackend backend, required Au
     final favorite = _favoriteTrackIds.contains(track.id);
     isCurrentTrackFavorite.value = favorite;
 
-    final hasImmediateMetadata = cached != null || (track.title != null && track.artwork != null);
+    final hasImmediateMetadata =
+        cached?.artwork != null || (track.title != null && track.artwork != null);
     if (hasImmediateMetadata) {
       _resolveCurrentTrack();
     } else {
@@ -480,15 +487,15 @@ final class PlaybackController({required final AudioBackend backend, required Au
     await backend.load(track, play: play);
     if (_disposed || generation != _loadGeneration) return;
     _isTrackLoaded = true;
-    await Future.wait([
-      backend.setMediaSessionFavorite(favorite),
-      backend.preloadNext(_queue.peekNext()),
-    ]);
+    await backend.setMediaSessionFavorite(favorite);
+    if (_disposed || generation != _loadGeneration) return;
+    _schedulePreloadNext(generation);
   }
 
   Future<void> _resetToEmpty() async {
     final generation = ++_loadGeneration;
     _cancelPendingTrackCommit();
+    _cancelScheduledPreload();
     _isTrackLoaded = false;
     _latestMetadata = TrackMetadataSnapshot.empty;
     queue.value = PlaybackQueueSnapshot.empty;
@@ -506,6 +513,7 @@ final class PlaybackController({required final AudioBackend backend, required Au
     if (_disposed) return;
     final generation = ++_loadGeneration;
     _cancelPendingTrackCommit();
+    _cancelScheduledPreload();
     final promoted = _queue.commitAutoAdvance();
     queue.value = _queue.snapshot;
 
@@ -526,7 +534,9 @@ final class PlaybackController({required final AudioBackend backend, required Au
     }
 
     final hasImmediateMetadata =
-        matchesLive || cached != null || (promoted.title != null && promoted.artwork != null);
+        matchesLive ||
+        cached?.artwork != null ||
+        (promoted.title != null && promoted.artwork != null);
     if (hasImmediateMetadata) {
       _resolveCurrentTrack();
     } else {
@@ -587,6 +597,31 @@ final class PlaybackController({required final AudioBackend backend, required Au
     if (_metadataCache.length > _maxMetadataCacheEntries) {
       _metadataCache.remove(_metadataCache.keys.first);
     }
+    if (snapshot.artwork != null) {
+      _evictExcessCachedArtwork();
+    }
+  }
+
+  /// Retains text tags for up to [_maxMetadataCacheEntries] tracks while stripping artwork
+  /// references beyond the [_maxCachedArtworkEntries] most recent entries so older cover buffers
+  /// can be garbage-collected promptly.
+  void _evictExcessCachedArtwork() {
+    final artworkKeys = [
+      for (final entry in _metadataCache.entries)
+        if (entry.value.artwork != null) entry.key,
+    ];
+    final excess = artworkKeys.length - _maxCachedArtworkEntries;
+    for (var i = 0; i < excess; i++) {
+      final evictKey = artworkKeys[i];
+      final old = _metadataCache[evictKey]!;
+      _metadataCache[evictKey] = TrackMetadataSnapshot(
+        sourceUri: old.sourceUri,
+        title: old.title,
+        artist: old.artist,
+        album: old.album,
+        fallbackTitle: old.fallbackTitle,
+      );
+    }
   }
 
   void _schedulePendingTrackCommit(Duration delay, int generation) {
@@ -604,6 +639,25 @@ final class PlaybackController({required final AudioBackend backend, required Au
     _pendingTrackCommitTimer?.cancel();
     _pendingTrackCommitTimer = null;
     _hasPendingTrackCommit = false;
+  }
+
+  Future<void> _preloadNextNow(AudioTrack? track) {
+    _cancelScheduledPreload();
+    return backend.preloadNext(track);
+  }
+
+  void _schedulePreloadNext(int generation) {
+    _preloadNextTimer?.cancel();
+    _preloadNextTimer = Timer(_preloadNextDelay, () {
+      _preloadNextTimer = null;
+      if (_disposed || generation != _loadGeneration) return;
+      unawaited(backend.preloadNext(_queue.peekNext()));
+    });
+  }
+
+  void _cancelScheduledPreload() {
+    _preloadNextTimer?.cancel();
+    _preloadNextTimer = null;
   }
 
   void _handleBackendVolumeChanged(double next) {
