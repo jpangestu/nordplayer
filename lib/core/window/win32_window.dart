@@ -285,21 +285,17 @@ class Win32Window extends NativeWindow {
     );
   }
 
-  /// Updates live DWM dark-mode styling and saves the current theme surface color and
-  /// dark-mode flag to Windows Registry under HKCU\Software\Nordplayer so the native
-  /// Win32 window and DWM caption bar match the active theme from the very first frame.
+  /// Updates live DWM dark-mode styling and caption color without touching the startup Registry.
   @override
-  void saveThemeColorForStartup({required Color color, required bool isDark}) {
+  void updateWindowThemeColor({required Color color, required bool isDark}) {
     if (!Platform.isWindows) return;
 
     final r = (color.r * 255).round() & 0xFF;
     final g = (color.g * 255).round() & 0xFF;
     final b = (color.b * 255).round() & 0xFF;
-    final colorValue = (r << 16) | (g << 8) | b; // 0x00RRGGBB for Registry
     final colorRef = (b << 16) | (g << 8) | r; // 0x00BBGGRR (Win32 COLORREF)
     _lastCaptionColorRef = colorRef;
 
-    // Immediately update live DWM dark-mode attribute (and solid caption color when applicable).
     final h = hwnd;
     if (h.address != 0) {
       final darkModeData = calloc<DWORD>()..value = isDark ? 1 : 0;
@@ -318,6 +314,19 @@ class Win32Window extends NativeWindow {
         }
       }
     }
+  }
+
+  /// Saves the current theme surface color and dark-mode flag to Windows Registry under
+  /// HKCU\Software\Nordplayer so the native Win32 window and DWM caption bar match the active
+  /// static theme from the very first frame on startup.
+  @override
+  void saveThemeColorForStartup({required Color color, required bool isDark}) {
+    if (!Platform.isWindows) return;
+
+    final r = (color.r * 255).round() & 0xFF;
+    final g = (color.g * 255).round() & 0xFF;
+    final b = (color.b * 255).round() & 0xFF;
+    final colorValue = (r << 16) | (g << 8) | b; // 0x00RRGGBB for Registry
 
     final subKey = r'Software\Nordplayer'.toPcwstr();
     final themeColorName = 'ThemeColor'.toPcwstr();

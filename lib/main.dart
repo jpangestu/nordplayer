@@ -89,8 +89,9 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final appConfig = ref.read(appConfigProvider);
-      _saveThemeColorForStartup(ref.read(appThemeProvider), appConfig.themeMode.value);
+      final preferredMode = ref.read(appConfigProvider).themeMode.value;
+      _applyLiveWindowTheme(ref.read(appThemeProvider), preferredMode);
+      _saveStartupWindowTheme(ref.read(staticThemeProvider), preferredMode);
     });
   }
 
@@ -99,7 +100,8 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
     if (!mounted) return;
     final appConfig = ref.read(appConfigProvider);
     if (appConfig.themeMode.value == ThemeMode.system) {
-      _saveThemeColorForStartup(ref.read(appThemeProvider), ThemeMode.system);
+      _applyLiveWindowTheme(ref.read(appThemeProvider), ThemeMode.system);
+      _saveStartupWindowTheme(ref.read(staticThemeProvider), ThemeMode.system);
     }
   }
 
@@ -110,31 +112,22 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
     super.dispose();
   }
 
-  void _saveThemeColorForStartup(AppTheme appTheme, ThemeMode preferredMode) {
-    final effectiveMode = appTheme.resolveThemeMode(preferredMode);
-    final isDark =
-        effectiveMode == ThemeMode.dark ||
-        (effectiveMode == ThemeMode.system &&
-            WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark);
-
-    final palette = isDark ? (appTheme.dark ?? appTheme.light) : (appTheme.light ?? appTheme.dark);
-    if (palette != null) {
-      NativeWindow.instance.saveThemeColorForStartup(color: palette.surface, isDark: isDark);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final appConfig = ref.watch(appConfigProvider);
     final themeMode = ref.watch(appConfig.themeMode.provider);
     final appTheme = ref.watch(appThemeProvider);
 
-    // Save theme color whenever theme or theme mode changes
+    // Update live DWM theme from active theme; persist only the static fallback theme for startup.
     ref.listen(appThemeProvider, (_, nextTheme) {
-      _saveThemeColorForStartup(nextTheme, ref.read(appConfig.themeMode.provider));
+      _applyLiveWindowTheme(nextTheme, ref.read(appConfig.themeMode.provider));
+    });
+    ref.listen(staticThemeProvider, (_, nextStaticTheme) {
+      _saveStartupWindowTheme(nextStaticTheme, ref.read(appConfig.themeMode.provider));
     });
     ref.listen(appConfig.themeMode.provider, (_, nextMode) {
-      _saveThemeColorForStartup(ref.read(appThemeProvider), nextMode);
+      _applyLiveWindowTheme(ref.read(appThemeProvider), nextMode);
+      _saveStartupWindowTheme(ref.read(staticThemeProvider), nextMode);
     });
 
     return MaterialApp.router(
@@ -142,10 +135,47 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
       theme: appTheme.lightTheme,
       darkTheme: appTheme.darkTheme,
       themeMode: appTheme.resolveThemeMode(themeMode),
+      themeAnimationDuration: const Duration(milliseconds: 500),
+      themeAnimationCurve: Curves.easeInOutCubic,
       title: 'Nordplayer',
       // Mount WindowBackdrop once above the router so route switches never remount it or
       // redundantly reconfigure DWM / re-decode blurred album art.
       builder: (context, child) => WindowBackdrop(child: child ?? const SizedBox.shrink()),
     );
+  }
+
+  ({Color surface, bool isDark})? _resolveSurfaceAndBrightness(
+    AppTheme appTheme,
+    ThemeMode preferredMode,
+  ) {
+    final effectiveMode = appTheme.resolveThemeMode(preferredMode);
+    final isDark =
+        effectiveMode == ThemeMode.dark ||
+        (effectiveMode == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark);
+
+    final palette = isDark ? (appTheme.dark ?? appTheme.light) : (appTheme.light ?? appTheme.dark);
+    if (palette == null) return null;
+    return (surface: palette.surface, isDark: isDark);
+  }
+
+  void _applyLiveWindowTheme(AppTheme appTheme, ThemeMode preferredMode) {
+    final resolved = _resolveSurfaceAndBrightness(appTheme, preferredMode);
+    if (resolved != null) {
+      NativeWindow.instance.updateWindowThemeColor(
+        color: resolved.surface,
+        isDark: resolved.isDark,
+      );
+    }
+  }
+
+  void _saveStartupWindowTheme(AppTheme staticTheme, ThemeMode preferredMode) {
+    final resolved = _resolveSurfaceAndBrightness(staticTheme, preferredMode);
+    if (resolved != null) {
+      NativeWindow.instance.saveThemeColorForStartup(
+        color: resolved.surface,
+        isDark: resolved.isDark,
+      );
+    }
   }
 }

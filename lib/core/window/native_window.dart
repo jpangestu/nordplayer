@@ -76,8 +76,12 @@ abstract class NativeWindow with WidgetsBindingObserver {
 
   void setWindowPlatformStyle(PlatformStyle? platformStyle) {}
 
-  /// Updates live native dark-mode decoration and saves the current theme surface
-  /// color and dark-mode flag so native window creation matches the theme on startup.
+  /// Updates live native dark-mode decoration and caption color without persisting to startup
+  /// settings.
+  void updateWindowThemeColor({required Color color, required bool isDark}) {}
+
+  /// Saves the current theme surface color and dark-mode flag so native window creation matches
+  /// the theme on startup.
   void saveThemeColorForStartup({required Color color, required bool isDark}) {}
 
   // ==============================================================================================

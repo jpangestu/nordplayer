@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show BoxFit, ThemeMode;
+import 'package:material_ui/material_ui.dart' show BoxFit, DynamicSchemeVariant, ThemeMode;
 import 'package:nordplayer/core/audio/audio_models.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
@@ -17,12 +17,38 @@ const currentSchemaVersion = 1;
 final class AppConfig(super.builder) extends TypedConfig {
   final themeMode = builder.defineEnum('themeMode', ThemeMode.system, values: ThemeMode.values);
   final ConfigEntry<String> colorTheme = builder.define('colorTheme', 'nord');
-
+  final DynamicThemeConfig dynamicTheme = builder.group('dynamicTheme', DynamicThemeConfig.new);
   final windowBackdrop = builder.group('windowBackground', WindowBackdropConfig.new);
   final surface = builder.group('surface', SurfaceConfig.new);
   final performance = builder.group('performance', PerformanceMetricsConfig.new);
   final layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
   final AudioConfig audio = builder.group('audio', AudioConfig.new);
+}
+
+enum DynamicThemeContrast {
+  standard(0.0),
+  mediumLow(0.25),
+  medium(0.5),
+  mediumHigh(0.75),
+  high(1.0);
+
+  const DynamicThemeContrast(this.level);
+
+  final double level;
+}
+
+final class DynamicThemeConfig(super.builder) extends ConfigGroup {
+  final ConfigEntry<bool> enabled = builder.define('enabled', false);
+  final ConfigEntry<DynamicSchemeVariant> variant = builder.defineEnum(
+    'variant',
+    DynamicSchemeVariant.neutral,
+    values: DynamicSchemeVariant.values,
+  );
+  final ConfigEntry<DynamicThemeContrast> contrast = builder.defineEnum(
+    'contrast',
+    DynamicThemeContrast.mediumLow,
+    values: DynamicThemeContrast.values,
+  );
 }
 
 enum WindowBackdropType { solid, platformStyle, albumArt, customImage }
@@ -59,9 +85,9 @@ final class CustomImageConfig(super.builder) extends ConfigGroup {
 
 final class SurfaceConfig(super.builder) extends ConfigGroup {
   final blurRadius = builder.define('blurRadius', 20.0);
-  final opacityLow = builder.define('opacityLow', 0.5);
-  final opacityMid = builder.define('opacityMid', 0.7);
-  final opacityHigh = builder.define('opacityHigh', 0.9);
+  final opacityLow = builder.define('opacityLow', 0.2);
+  final opacityMid = builder.define('opacityMid', 0.4);
+  final opacityHigh = builder.define('opacityHigh', 0.6);
 }
 
 final class PerformanceMetricsConfig(super.builder) extends ConfigGroup {
