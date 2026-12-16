@@ -47,7 +47,7 @@ class DynamicAlbumSeedNotifier extends Notifier<DynamicSeedResult?> {
     });
 
     final appConfig = ref.watch(appConfigProvider);
-    final isEnabled = ref.watch(appConfig.dynamicTheme.enabled.provider);
+    final isEnabled = ref.watch(appConfig.dynamicColorTheme.enabled.provider);
     if (!isEnabled) return null;
 
     ref.listen<ImageProvider?>(currentAlbumArtProvider, (prev, next) {
@@ -133,7 +133,7 @@ final Provider<AppTheme> appThemeProvider = Provider<AppTheme>((ref) {
   final seed = ref.watch(dynamicAlbumSeedProvider);
   if (seed == null) return ref.watch(staticThemeProvider);
 
-  final dynamicConfig = ref.watch(appConfigProvider).dynamicTheme;
+  final dynamicConfig = ref.watch(appConfigProvider).dynamicColorTheme;
   return buildMaterialYouTheme(
     seedColor: Color(seed.seedArgb),
     variant: ref.watch(dynamicConfig.variant.provider),

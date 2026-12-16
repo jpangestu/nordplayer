@@ -15,13 +15,26 @@ const currentSchemaVersion = 1;
 // ====== App Config ===========================================================================
 
 final class AppConfig(super.builder) extends TypedConfig {
-  final themeMode = builder.defineEnum('themeMode', ThemeMode.system, values: ThemeMode.values);
+  final ConfigEntry<ThemeMode> themeMode = builder.defineEnum(
+    'themeMode',
+    ThemeMode.system,
+    values: ThemeMode.values,
+  );
   final ConfigEntry<String> colorTheme = builder.define('colorTheme', 'nord');
-  final DynamicThemeConfig dynamicTheme = builder.group('dynamicTheme', DynamicThemeConfig.new);
-  final windowBackdrop = builder.group('windowBackground', WindowBackdropConfig.new);
-  final surface = builder.group('surface', SurfaceConfig.new);
-  final performance = builder.group('performance', PerformanceMetricsConfig.new);
-  final layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
+  final DynamicColorThemeConfig dynamicColorTheme = builder.group(
+    'dynamicColorTheme',
+    DynamicColorThemeConfig.new,
+  );
+  final WindowBackdropConfig windowBackdrop = builder.group(
+    'windowBackground',
+    WindowBackdropConfig.new,
+  );
+  final SurfaceConfig surface = builder.group('surface', SurfaceConfig.new);
+  final PerformanceMetricsConfig performance = builder.group(
+    'performance',
+    PerformanceMetricsConfig.new,
+  );
+  final LayoutEditorConfig layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
   final AudioConfig audio = builder.group('audio', AudioConfig.new);
 }
 
@@ -37,11 +50,11 @@ enum DynamicThemeContrast {
   final double level;
 }
 
-final class DynamicThemeConfig(super.builder) extends ConfigGroup {
+final class DynamicColorThemeConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<bool> enabled = builder.define('enabled', false);
   final ConfigEntry<DynamicSchemeVariant> variant = builder.defineEnum(
     'variant',
-    DynamicSchemeVariant.neutral,
+    DynamicSchemeVariant.content,
     values: DynamicSchemeVariant.values,
   );
   final ConfigEntry<DynamicThemeContrast> contrast = builder.defineEnum(
@@ -54,19 +67,19 @@ final class DynamicThemeConfig(super.builder) extends ConfigGroup {
 enum WindowBackdropType { solid, platformStyle, albumArt, customImage }
 
 final class WindowBackdropConfig(super.builder) extends ConfigGroup {
-  final type = builder.defineEnum(
+  final ConfigEntry<WindowBackdropType> type = builder.defineEnum(
     'type',
     WindowBackdropType.solid,
     values: WindowBackdropType.values,
   );
-  final themeOverlayOpacity = builder.define('themeOverlayOpacity', 0.4);
-  final platformStyle = builder.group('platformStyle', PlatformStyleConfig.new);
-  final albumArt = builder.group('albumArt', AlbumArtConfig.new);
-  final customImage = builder.group('customImage', CustomImageConfig.new);
+  final ConfigEntry<double> themeOverlayOpacity = builder.define('themeOverlayOpacity', 0.4);
+  final PlatformStyleConfig platformStyle = builder.group('platformStyle', PlatformStyleConfig.new);
+  final AlbumArtConfig albumArt = builder.group('albumArt', AlbumArtConfig.new);
+  final CustomImageConfig customImage = builder.group('customImage', CustomImageConfig.new);
 }
 
 final class PlatformStyleConfig(super.builder) extends ConfigGroup {
-  final windows = builder.defineEnum(
+  final ConfigEntry<WindowsWindowStyle> windows = builder.defineEnum(
     'windows',
     WindowsWindowStyle.acrylic,
     values: WindowsWindowStyle.values,
@@ -74,45 +87,48 @@ final class PlatformStyleConfig(super.builder) extends ConfigGroup {
 }
 
 final class AlbumArtConfig(super.builder) extends ConfigGroup {
-  final fit = builder.defineEnum('fit', BoxFit.cover, values: BoxFit.values);
-  final blurRadius = builder.define('blurRadius', 20.0);
+  final ConfigEntry<BoxFit> fit = builder.defineEnum('fit', BoxFit.cover, values: BoxFit.values);
+  final ConfigEntry<double> blurRadius = builder.define('blurRadius', 100.0);
 }
 
 final class CustomImageConfig(super.builder) extends ConfigGroup {
-  final fit = builder.defineEnum('fit', BoxFit.cover, values: BoxFit.values);
-  final blurRadius = builder.define('blurRadius', 20.0);
+  final ConfigEntry<BoxFit> fit = builder.defineEnum('fit', BoxFit.cover, values: BoxFit.values);
+  final ConfigEntry<double> blurRadius = builder.define('blurRadius', 20.0);
 }
 
 final class SurfaceConfig(super.builder) extends ConfigGroup {
-  final blurRadius = builder.define('blurRadius', 20.0);
-  final opacityLow = builder.define('opacityLow', 0.2);
-  final opacityMid = builder.define('opacityMid', 0.4);
-  final opacityHigh = builder.define('opacityHigh', 0.6);
+  final ConfigEntry<double> blurRadius = builder.define('blurRadius', 20.0);
+  final ConfigEntry<double> opacityLow = builder.define('opacityLow', 0.2);
+  final ConfigEntry<double> opacityMid = builder.define('opacityMid', 0.4);
+  final ConfigEntry<double> opacityHigh = builder.define('opacityHigh', 0.6);
 }
 
 final class PerformanceMetricsConfig(super.builder) extends ConfigGroup {
-  final metricsVisibility = builder.defineMap('metricsVisibility', const <String, bool>{
-    'frameRate': false,
-    'frameTime': false,
-    'uiTime': false,
-    'rasterTime': false,
-    'fps': false,
-    'averageFrameTime': false,
-    'minFrameTime': false,
-    'maxFrameTime': false,
-    'cpuUsage': false,
-    'gpuUsage': false,
-    'gpuVram': false,
-    'gpuShared': false,
-    'ramPrivate': false,
-    'ramRss': false,
-    'ramCommitted': false,
-    'ramTotal': false,
-  });
+  final ConfigEntry<Map<String, bool>> metricsVisibility = builder.defineMap(
+    'metricsVisibility',
+    const <String, bool>{
+      'frameRate': true,
+      'frameTime': true,
+      'uiTime': false,
+      'rasterTime': false,
+      'fps': false,
+      'averageFrameTime': false,
+      'minFrameTime': false,
+      'maxFrameTime': false,
+      'cpuUsage': true,
+      'gpuUsage': true,
+      'gpuVram': false,
+      'gpuShared': false,
+      'ramPrivate': false,
+      'ramRss': true,
+      'ramCommitted': false,
+      'ramTotal': false,
+    },
+  );
 }
 
 final class LayoutEditorConfig(super.builder) extends ConfigGroup {
-  final leftBarWidth = builder.define('leftBarWidth', 260.0);
+  final ConfigEntry<double> leftBarWidth = builder.define('leftBarWidth', 260.0);
 }
 
 final class AudioConfig(super.builder) extends ConfigGroup {
