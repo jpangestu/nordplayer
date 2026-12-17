@@ -22,8 +22,8 @@ class _PerformancePanelState extends ConsumerState<PerformancePanel> {
     final perfMetrics = ref.watch(performanceMetricsProvider);
 
     return Container(
-      padding: const .symmetric(horizontal: 6, vertical: 0),
-      width: _isInEditMode ? 270 : 260,
+      padding: const .only(left: 16, right: 16, top: 4, bottom: 12),
+      width: _isInEditMode ? 277 : 260,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -149,7 +149,6 @@ class _PerformancePanelState extends ConsumerState<PerformancePanel> {
             metric: .ramTotal,
             value: perfMetrics.formattedRamTotal,
           ),
-          const SizedBox(height: 2),
         ],
       ),
     );
@@ -193,8 +192,8 @@ class const _MetricRow({
               },
               child: Icon(isShown ? LucideIcons.eye : LucideIcons.eyeClosed, size: 11),
             ),
+            const SizedBox(width: 6),
           ],
-          const SizedBox(width: 4),
           Text(
             metric.label,
             style: TextStyle(

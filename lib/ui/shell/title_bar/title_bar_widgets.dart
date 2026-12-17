@@ -66,25 +66,10 @@ class const TitleBarPerformanceIndicator({super.key, final bool showPlaceholderW
       final isVisible = metricsVisibility[metric.key] ?? metric.defaultVisible;
       return isVisible && metric.isAvailable(perfMetrics);
     });
-    if (hasVisibleMetrics) {
-      return const RepaintBoundary(child: PerformanceIndicator());
-    }
 
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Text(
-        '60 FPS',
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontFamily: 'jetbrains_mono',
-          fontSize: 11,
-          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
-        ),
-      ),
-    );
+    return hasVisibleMetrics
+        ? const RepaintBoundary(child: PerformanceIndicator())
+        : const SizedBox.shrink();
   }
 }
 

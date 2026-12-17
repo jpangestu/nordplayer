@@ -134,15 +134,18 @@ class const AdaptiveSurface({
 
     final alphaKey = isDark ? 0.28 : 0.14;
     final alphaAmbient = isDark ? 0.12 : 0.06;
-    // Use outer blur on translucent glass surfaces so the shadow doesn't darken the interior.
+    // Use outer blur with Offset.zero on translucent glass surfaces so the cutout matches the
+    // surface bounds exactly (a vertical offset leaves a transparent gap beneath the bottom edge
+    // and bleeds shadow into the top).
     final blurStyle = isTranslucent ? BlurStyle.outer : BlurStyle.normal;
+    Offset shadowOffset(double dy) => isTranslucent ? Offset.zero : Offset(0, dy);
 
     return switch (elevation) {
       .low => [
         BoxShadow(
           color: Colors.black.withValues(alpha: alphaAmbient),
           blurRadius: 8,
-          offset: const Offset(0, 2),
+          offset: shadowOffset(2),
           blurStyle: blurStyle,
         ),
       ],
@@ -150,7 +153,7 @@ class const AdaptiveSurface({
         BoxShadow(
           color: Colors.black.withValues(alpha: alphaKey),
           blurRadius: 12,
-          offset: const Offset(0, 4),
+          offset: shadowOffset(4),
           blurStyle: blurStyle,
         ),
       ],
@@ -158,13 +161,13 @@ class const AdaptiveSurface({
         BoxShadow(
           color: Colors.black.withValues(alpha: alphaKey),
           blurRadius: 20,
-          offset: const Offset(0, 8),
+          offset: shadowOffset(8),
           blurStyle: blurStyle,
         ),
         BoxShadow(
           color: Colors.black.withValues(alpha: alphaAmbient),
           blurRadius: 6,
-          offset: const Offset(0, 2),
+          offset: shadowOffset(2),
           blurStyle: blurStyle,
         ),
       ],

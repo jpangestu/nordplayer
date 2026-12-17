@@ -135,7 +135,7 @@ class const Popover({
   final double cornerRadius = 8.0,
 
   /// Padding applied inside the popover's [AdaptiveSurface].
-  final EdgeInsetsGeometry padding = const EdgeInsets.all(8.0),
+  final EdgeInsetsGeometry padding = const EdgeInsets.all(0.0),
 
   /// Whether to disable the entrance and exit animations.
   /// Defaults to `false` (animations enabled).
@@ -262,8 +262,9 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
 
         final popover = AdaptiveSurface(
           elevation: SurfaceElevation.high,
-          showShadow: true,
           cornerRadius: widget.cornerRadius,
+          showShadow: true,
+          alwaysBlur: true,
           child: Material(
             type: MaterialType.transparency,
             child: Padding(
