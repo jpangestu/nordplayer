@@ -13,7 +13,8 @@ final class const CommandAction({
 
 /// Pushes a nested list of [PaletteCommand] items into the command palette.
 final class const CommandSubmenu({
-  required final String placeholder,
+  final bool searchable = false,
+  final String placeholder = 'Filter…',
   required final List<PaletteCommand> Function() itemsBuilder,
   final VoidCallback Function()? beginPreview,
 }) extends CommandExecution;

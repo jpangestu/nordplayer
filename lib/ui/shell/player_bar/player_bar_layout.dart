@@ -25,7 +25,7 @@ enum const PlayerBarWidgetType(final String label) {
 }
 
 /// Default Nordplayer player bar layout:
-/// - Left (2fr): Album Art + Track Info (Title, Artist) + Favorite button
+/// - Left (2fr): Album Art + Track Info (Title, Artist)
 /// - Center (4fr): Playback control buttons above Progress Bar
 /// - Right (2fr): Volume slider aligned right
 const LayoutNode defaultPlayerBarLayout = SplitContainer(
@@ -38,7 +38,7 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
     SplitContainer(
       id: 'pb_left',
       name: 'Track Section',
-      size: FlexSize(2.0, minExtent: 140.0),
+      size: FlexSize(1.85, minExtent: 140.0),
       axis: LayoutAxis.horizontal,
       spacing: 12.0,
       children: [
@@ -65,12 +65,6 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
                 LayoutWidgetItem(id: 'pb_w_track_title', type: 'trackTitle'),
                 LayoutWidgetItem(id: 'pb_w_track_artist', type: 'trackArtist'),
               ],
-            ),
-            GroupContainer(
-              id: 'pb_favorite',
-              name: 'Favorite',
-              size: FitContentSize(minExtent: 28.0),
-              items: [LayoutWidgetItem(id: 'pb_w_favorite', type: 'favorite')],
             ),
           ],
         ),

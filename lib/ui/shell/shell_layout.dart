@@ -18,10 +18,10 @@ enum const ShellPanelType(final String label) {
 }
 
 /// Default width of the Sidebar pane in [defaultShellLayout].
-const double defaultSidebarWidth = 240.0;
+const double defaultSidebarWidth = 160.0;
 
 /// Default height of the Player Bar pane in [defaultShellLayout].
-const double defaultPlayerBarHeight = 84.0;
+const double defaultPlayerBarHeight = 70.0;
 
 /// Resolves the Sidebar pane's fixed width from [shellRoot], falling back to
 /// [defaultSidebarWidth] if the panel is absent or not fixed-width.
