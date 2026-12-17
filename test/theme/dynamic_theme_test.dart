@@ -173,7 +173,7 @@ void main() {
     test('extracts seed, caches it across variant/contrast changes, and hits LRU', () async {
       var calls = 0;
       final seeds = <int, int>{1: 0xFFE53935, 2: 0xFF1E88E5};
-      appConfig.dynamicTheme.enabled.value = true;
+      appConfig.dynamicColorTheme.enabled.value = true;
 
       final container = createContainer(
         extractor: (provider) async {
@@ -204,8 +204,8 @@ void main() {
       expect(calls, 1);
 
       // Changing variant and contrast updates theme synchronously without re-extracting.
-      appConfig.dynamicTheme.variant.value = DynamicSchemeVariant.vibrant;
-      appConfig.dynamicTheme.contrast.value = DynamicThemeContrast.high;
+      appConfig.dynamicColorTheme.variant.value = DynamicSchemeVariant.vibrant;
+      appConfig.dynamicColorTheme.contrast.value = DynamicThemeContrast.high;
       await _pumpMicrotasks();
 
       final updatedDynamic = container.read(appThemeProvider);
@@ -226,7 +226,7 @@ void main() {
 
     test('debounces rapid track skips and reverts smoothly when artwork becomes null', () async {
       final extractedIds = <int>[];
-      appConfig.dynamicTheme.enabled.value = true;
+      appConfig.dynamicColorTheme.enabled.value = true;
 
       final container = createContainer(
         extractor: (provider) async {

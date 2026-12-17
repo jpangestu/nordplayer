@@ -8,6 +8,7 @@ import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/theme/app_theme.dart';
+import 'package:nordplayer/ui/command_palette/command_palette_host.dart';
 import 'package:nordplayer/ui/shell/window_backdrop.dart';
 import 'package:path/path.dart' as p;
 import 'package:typed_config/typed_config.dart';
@@ -140,7 +141,8 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
       title: 'Nordplayer',
       // Mount WindowBackdrop once above the router so route switches never remount it or
       // redundantly reconfigure DWM / re-decode blurred album art.
-      builder: (context, child) => WindowBackdrop(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) =>
+          WindowBackdrop(child: CommandPaletteHost(child: child ?? const SizedBox.shrink())),
     );
   }
 

@@ -809,7 +809,7 @@ class const _ContextMenuPanel({
         key: level.panelKey,
         elevation: .high,
         showShadow: true,
-        blurOnSharpBackdrop: true,
+        alwaysBlur: true,
         cornerRadius: _kCornerRadius,
         child: DecoratedBox(
           position: .foreground,

@@ -45,15 +45,13 @@ class const AdaptiveSurface({
   /// Whether to project a soft drop shadow behind the surface.
   final bool showShadow = false,
 
-  /// Whether to add a local Gaussian blur when an underlying image backdrop is sharp
-  /// (backdrop blur radius < 10px).
-  final bool blurOnSharpBackdrop = false,
+  /// Whether to apply a local Gaussian blur (`surface.blurRadius`) behind the surface whenever
+  /// the window backdrop is non-solid and blur radius is > 0.
+  final bool alwaysBlur = false,
 
   /// The widget content rendered inside this surface.
   required final Widget child,
 }) extends ConsumerWidget {
-  static const double _sharpBackdropBlurThreshold = 10.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -62,6 +60,9 @@ class const AdaptiveSurface({
 
     final appConfig = ref.watch(appConfigProvider);
     final backdropType = ref.watch(appConfig.windowBackdrop.type.provider);
+    final surfaceBlurRadius = alwaysBlur && backdropType != .solid
+        ? ref.watch(appConfig.surface.blurRadius.provider)
+        : 0.0;
 
     final baseColor = switch (elevation) {
       .low => colorScheme.surfaceContainerLow,
@@ -82,62 +83,49 @@ class const AdaptiveSurface({
       effectiveColor = baseColor.withValues(alpha: opacity);
     }
 
-    double surfaceBlurRadius = 0.0;
-    var shouldBlur = false;
-    if (blurOnSharpBackdrop && (backdropType == .albumArt || backdropType == .customImage)) {
-      final backdropBlurProvider = backdropType == .albumArt
-          ? appConfig.windowBackdrop.albumArt.blurRadius.provider
-          : appConfig.windowBackdrop.customImage.blurRadius.provider;
-      final backdropBlurRadius = ref.watch(backdropBlurProvider);
-      if (backdropBlurRadius < _sharpBackdropBlurThreshold) {
-        surfaceBlurRadius = ref.watch(appConfig.surface.blurRadius.provider);
-        shouldBlur = surfaceBlurRadius > 0.0;
-      }
-    }
-
     final isTranslucent = effectiveColor.a < 1.0;
     final effectiveShadows = _resolveShadows(isDark: isDark, isTranslucent: isTranslucent);
     final hasRounding = cornerRadius > 0.0;
     final borderRadius = hasRounding ? BorderRadius.circular(cornerRadius) : null;
     final content = padding != null ? Padding(padding: padding!, child: child) : child;
 
-    if (!shouldBlur) {
+    if (surfaceBlurRadius > 0.0) {
+      final blurredStack = Stack(
+        fit: .passthrough,
+        children: [
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(
+                sigmaX: surfaceBlurRadius,
+                sigmaY: surfaceBlurRadius,
+                tileMode: .clamp,
+              ),
+              child: ColoredBox(color: effectiveColor),
+            ),
+          ),
+          content,
+        ],
+      );
+
       return Container(
         width: width,
         height: height,
-        decoration: BoxDecoration(
-          color: effectiveColor,
-          borderRadius: borderRadius,
-          boxShadow: effectiveShadows,
-        ),
-        child: hasRounding ? ClipRRect(borderRadius: borderRadius!, child: content) : content,
+        decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: effectiveShadows),
+        child: hasRounding
+            ? ClipRRect(borderRadius: borderRadius!, child: blurredStack)
+            : ClipRect(child: blurredStack),
       );
     }
-
-    final blurredStack = Stack(
-      fit: .passthrough,
-      children: [
-        Positioned.fill(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: surfaceBlurRadius,
-              sigmaY: surfaceBlurRadius,
-              tileMode: .clamp,
-            ),
-            child: ColoredBox(color: effectiveColor),
-          ),
-        ),
-        content,
-      ],
-    );
 
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: effectiveShadows),
-      child: hasRounding
-          ? ClipRRect(borderRadius: borderRadius!, child: blurredStack)
-          : ClipRect(child: blurredStack),
+      decoration: BoxDecoration(
+        color: effectiveColor,
+        borderRadius: borderRadius,
+        boxShadow: effectiveShadows,
+      ),
+      child: hasRounding ? ClipRRect(borderRadius: borderRadius!, child: content) : content,
     );
   }
 
