@@ -5,8 +5,8 @@
 /// - **Model** ([LayoutNode]): Immutable tree of [SplitContainer]s (dividing space
 ///   into resizable panes via [FlexSize], [FixedSize], or [FitContentSize]) and leaf
 ///   [GroupContainer]s holding ordered [LayoutWidgetItem]s.
-/// - **Invariants** ([LayoutOps]): Tree mutations automatically flatten nested
-///   same-axis splits and unwrap single-child splits.
+/// - **Invariants** ([LayoutOps]): Preserves nested same-axis splits and auto-unwraps
+///   empty or single-child splits.
 /// - **Solver** ([solveSplitExtents], [solveDividerResize]): Pure pixel allocation
 ///   and divider resize math with zero Flutter widget dependencies.
 /// - **Editing** ([LayoutEditController], [LayoutEditState]): Draft/commit state,

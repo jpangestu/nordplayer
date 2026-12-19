@@ -31,8 +31,8 @@ class const EditorCanvas({
   required final ValueChanged<Size> onCustomWindowSizeChanged,
   required final ValueChanged<Size> onWindowSizeResized,
   required final void Function(MouseCursor? value) onCursorOverrideChanged,
-  final ValueChanged<bool>? onWidgetDragChanged,
-  final bool isDraggingCanvasWidget = false,
+  final ValueChanged<bool>? onRemovableDragChanged,
+  final bool isDraggingRemovable = false,
   final bool isPreview = false,
 }) extends StatelessWidget {
   static const TitleBarWidgetBuilder _titleBarPreviewBuilder = TitleBarWidgetBuilder(
@@ -48,7 +48,7 @@ class const EditorCanvas({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final showRemovePill = !isPreview && isDraggingCanvasWidget;
+    final showRemovePill = !isPreview && isDraggingRemovable;
 
     final canvasContent = switch (zone) {
       LayoutZone.shell => Column(
@@ -70,7 +70,7 @@ class const EditorCanvas({
               widgetLabelBuilder: zone.labelForWidget,
               editController: isPreview ? null : editController,
               onCursorOverrideChanged: onCursorOverrideChanged,
-              onWidgetDragChanged: onWidgetDragChanged,
+              onRemovableDragChanged: onRemovableDragChanged,
             ),
           ),
         ],
@@ -85,7 +85,7 @@ class const EditorCanvas({
           widgetLabelBuilder: zone.labelForWidget,
           editController: isPreview ? null : editController,
           onCursorOverrideChanged: onCursorOverrideChanged,
-          onWidgetDragChanged: onWidgetDragChanged,
+          onRemovableDragChanged: onRemovableDragChanged,
         ),
       ),
       LayoutZone.sidebar => Material(
@@ -98,7 +98,7 @@ class const EditorCanvas({
           widgetLabelBuilder: zone.labelForWidget,
           editController: isPreview ? null : editController,
           onCursorOverrideChanged: onCursorOverrideChanged,
-          onWidgetDragChanged: onWidgetDragChanged,
+          onRemovableDragChanged: onRemovableDragChanged,
         ),
       ),
       LayoutZone.playerBar => Material(
@@ -111,7 +111,7 @@ class const EditorCanvas({
           widgetLabelBuilder: zone.labelForWidget,
           editController: isPreview ? null : editController,
           onCursorOverrideChanged: onCursorOverrideChanged,
-          onWidgetDragChanged: onWidgetDragChanged,
+          onRemovableDragChanged: onRemovableDragChanged,
         ),
       ),
     };
@@ -154,11 +154,7 @@ class const EditorCanvas({
                 curve: Curves.easeOutCubic,
                 offset: showRemovePill ? Offset.zero : const Offset(0, 0.35),
                 child: Center(
-                  child: _DropToRemovePill(
-                    enabled: showRemovePill,
-                    canRemoveWidget: editController.canRemoveWidget,
-                    onRemoveWidget: editController.removeWidget,
-                  ),
+                  child: _DropToRemovePill(enabled: showRemovePill, editController: editController),
                 ),
               ),
             ),
@@ -237,21 +233,28 @@ class const EditorCanvas({
 
 class const _DropToRemovePill({
   required final bool enabled,
-  required final bool Function(String widgetId) canRemoveWidget,
-  required final ValueChanged<String> onRemoveWidget,
+  required final LayoutEditController editController,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return DragTarget<LayoutWidgetDragPayload>(
+    return DragTarget<Object>(
       onWillAcceptWithDetails: (details) =>
           enabled &&
-          details.data.sourceWidgetId != null &&
-          canRemoveWidget(details.data.sourceWidgetId!),
+          switch (details.data) {
+            LayoutWidgetDragPayload(:final sourceWidgetId?) => editController.canRemoveWidget(
+              sourceWidgetId,
+            ),
+            LayoutNodeDragPayload(:final nodeId) => editController.canRemoveNode(nodeId),
+            _ => false,
+          },
       onAcceptWithDetails: (details) {
-        if (details.data.sourceWidgetId case final itemId?) {
-          onRemoveWidget(itemId);
+        switch (details.data) {
+          case LayoutWidgetDragPayload(:final sourceWidgetId?):
+            editController.removeWidget(sourceWidgetId);
+          case LayoutNodeDragPayload(:final nodeId):
+            editController.removeNode(nodeId);
         }
       },
       builder: (context, candidateData, _) {

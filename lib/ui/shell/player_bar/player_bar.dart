@@ -90,12 +90,18 @@ class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
       PlayerBarWidgetType.playPause => _PlayerBarPlayPauseButton(previewOnly: previewOnly),
       PlayerBarWidgetType.next => _PlayerBarNextButton(previewOnly: previewOnly),
       PlayerBarWidgetType.repeat => _PlayerBarRepeatButton(previewOnly: previewOnly),
-      PlayerBarWidgetType.progressBar => _wrapExpandingHorizontal(
-        _PlayerBarProgressBar(previewOnly: previewOnly),
+      PlayerBarWidgetType.progressBar =>
+        ctx.isHorizontalGroup && item.size != null
+            ? _PlayerBarProgressBar(previewOnly: previewOnly)
+            : _wrapExpandingHorizontal(
+                _PlayerBarProgressBar(previewOnly: previewOnly),
+                ctx,
+                fallbackWidth: 240.0,
+              ),
+      PlayerBarWidgetType.volumeSlider => _buildVolumeSlider(
         ctx,
-        fallbackWidth: 240.0,
+        expandToParentWidth: ctx.isHorizontalGroup && item.size != null,
       ),
-      PlayerBarWidgetType.volumeSlider => _buildVolumeSlider(ctx),
     };
   }
 
@@ -116,7 +122,10 @@ class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
     return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : fallbackWidth, child: child);
   }
 
-  Widget _buildVolumeSlider(LayoutWidgetRenderContext ctx) {
+  Widget _buildVolumeSlider(LayoutWidgetRenderContext ctx, {bool expandToParentWidth = false}) {
+    if (expandToParentWidth) {
+      return _PlayerBarVolumeSlider(previewOnly: previewOnly, expandTrack: true);
+    }
     final slider = _PlayerBarVolumeSlider(previewOnly: previewOnly);
     final constrained = ctx.hasBoundedWidth
         ? ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160.0), child: slider)
@@ -346,7 +355,8 @@ class const _PlayerBarProgressBar({final bool previewOnly = false}) extends Cons
   }
 }
 
-class const _PlayerBarVolumeSlider({final bool previewOnly = false}) extends ConsumerWidget {
+class const _PlayerBarVolumeSlider({final bool previewOnly = false, final bool expandTrack = false})
+    extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playback = ref.watch(playbackControllerProvider);
@@ -356,6 +366,7 @@ class const _PlayerBarVolumeSlider({final bool previewOnly = false}) extends Con
       builder: (_, _) => VolumeSlider(
         volume: playback.volume.value,
         isMuted: playback.isMuted.value,
+        expandSlider: expandTrack,
         onChanged: previewOnly ? (_) {} : (value) => unawaited(playback.setVolume(value)),
         onMute: previewOnly ? () {} : () => unawaited(playback.toggleMute()),
       ),

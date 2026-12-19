@@ -38,7 +38,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   WindowSizePreset _windowSizePreset = WindowSizePreset.currentWindow;
   Size? _customWindowSize;
   MouseCursor? _cursorOverride;
-  bool _isDraggingCanvasWidget = false;
+  bool _isDraggingRemovable = false;
   bool _isPreview = false;
   bool _showLeftBar = true;
   bool _showRightBar = true;
@@ -293,7 +293,6 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                           selectedNodeId: editState.selectedNode?.id,
                           selectedWidgetId: editState.selectedWidget?.item.id,
                           onCursorOverrideChanged: _setCursorOverride,
-                          isDraggingCanvasWidget: _isDraggingCanvasWidget,
                           isPreview: _isPreview,
                         ),
                       )
@@ -338,9 +337,9 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                           onWindowSizeResized: (size) =>
                               _resizeWindowSize(size, simulatedWindowSize, sidebarHeight),
                           isPreview: _isPreview,
-                          isDraggingCanvasWidget: _isDraggingCanvasWidget,
+                          isDraggingRemovable: _isDraggingRemovable,
                           onCursorOverrideChanged: _setCursorOverride,
-                          onWidgetDragChanged: _setDraggingCanvasWidget,
+                          onRemovableDragChanged: _setDraggingRemovable,
                         ),
                       ),
                     ),
@@ -443,7 +442,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     if (_activeZone == zone) return;
     setState(() {
       _activeZone = zone;
-      _isDraggingCanvasWidget = false;
+      _isDraggingRemovable = false;
       _cursorOverride = null;
     });
   }
@@ -558,9 +557,9 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     }
   }
 
-  void _setDraggingCanvasWidget(bool dragging) {
-    if (_isDraggingCanvasWidget != dragging && mounted) {
-      setState(() => _isDraggingCanvasWidget = dragging);
+  void _setDraggingRemovable(bool dragging) {
+    if (_isDraggingRemovable != dragging && mounted) {
+      setState(() => _isDraggingRemovable = dragging);
     }
   }
 

@@ -156,10 +156,72 @@ final class const FitContentSize({super.minExtent = 0.0, super.maxExtent}) exten
   int get hashCode => Object.hash('fit', minExtent, maxExtent);
 }
 
+/// Optional main-axis sizing override for a [LayoutWidgetItem] inside a [GroupContainer].
+@immutable
+sealed class const LayoutWidgetSize() {
+  String get shortLabel;
+
+  Map<String, dynamic> toJson();
+
+  static LayoutWidgetSize? tryFromJson(dynamic json) {
+    if (json is! Map) return null;
+    return switch (json['type']) {
+      'fill' => WidgetFillSize(
+        (json['weight'] is num) ? (json['weight'] as num).toDouble().clamp(0.01, 100.0) : 1.0,
+      ),
+      'fixed' => WidgetFixedSize(
+        (json['pixels'] is num) ? (json['pixels'] as num).toDouble().clamp(16.0, 4000.0) : 120.0,
+      ),
+      _ => null,
+    };
+  }
+}
+
+/// Expands to fill available main-axis space inside a [GroupContainer] proportionally to [weight].
+final class const WidgetFillSize(final double weight) extends LayoutWidgetSize {
+  @override
+  String get shortLabel => '${weight.toStringAsFixed(1)}fr';
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'fill', if (weight != 1.0) 'weight': weight};
+
+  @override
+  bool operator ==(Object other) => other is WidgetFillSize && other.weight == weight;
+
+  @override
+  int get hashCode => Object.hash('fill', weight);
+}
+
+/// Forces a fixed pixel extent along the owning [GroupContainer]'s main axis.
+final class const WidgetFixedSize(final double pixels) extends LayoutWidgetSize {
+  @override
+  String get shortLabel => '${pixels.round()}px';
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'fixed', 'pixels': pixels};
+
+  @override
+  bool operator ==(Object other) => other is WidgetFixedSize && other.pixels == pixels;
+
+  @override
+  int get hashCode => Object.hash('fixed', pixels);
+}
+
 /// A generic widget entry inside a [GroupContainer].
 @immutable
-class const LayoutWidgetItem({required final String id, required final String type}) {
-  Map<String, dynamic> toJson() => {'id': id, 'type': type};
+class const LayoutWidgetItem({
+  required final String id,
+  required final String type,
+  final LayoutWidgetSize? size,
+}) {
+  LayoutWidgetItem withSize(LayoutWidgetSize? nextSize) =>
+      LayoutWidgetItem(id: id, type: type, size: nextSize);
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'type': type,
+    if (size != null) 'size': size!.toJson(),
+  };
 
   static LayoutWidgetItem? tryFromJson(dynamic json) {
     if (json is! Map) return null;
@@ -169,15 +231,15 @@ class const LayoutWidgetItem({required final String id, required final String ty
         ? json['id'] as String
         : nextLayoutId('w');
     _bumpLayoutIdCounter(id);
-    return LayoutWidgetItem(id: id, type: type);
+    return LayoutWidgetItem(id: id, type: type, size: LayoutWidgetSize.tryFromJson(json['size']));
   }
 
   @override
   bool operator ==(Object other) =>
-      other is LayoutWidgetItem && other.id == id && other.type == type;
+      other is LayoutWidgetItem && other.id == id && other.type == type && other.size == size;
 
   @override
-  int get hashCode => Object.hash(id, type);
+  int get hashCode => Object.hash(id, type, size);
 }
 
 int _layoutIdCounter = 0;

@@ -16,7 +16,6 @@ class const EditorLeftBar({
   required final String? selectedNodeId,
   final String? selectedWidgetId,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
-  final bool isDraggingCanvasWidget = false,
   final bool isPreview = false,
 }) extends StatelessWidget {
   @override
@@ -40,7 +39,6 @@ class const EditorLeftBar({
       selectedNodeId: selectedNodeId,
       selectedWidgetId: selectedWidgetId,
       onCursorOverrideChanged: onCursorOverrideChanged,
-      isDraggingCanvasWidget: isDraggingCanvasWidget,
       isPreview: isPreview,
     );
 
@@ -399,7 +397,8 @@ class const _TreeEntry({
 
   String get label => node != null ? node!.displayName : (widgetLabel ?? widgetItem!.type);
 
-  String? get sizeTag => node == null ? null : (isRoot ? 'root' : node!.size.shortLabel);
+  String? get sizeTag =>
+      node != null ? (isRoot ? 'root' : node!.size.shortLabel) : widgetItem?.size?.shortLabel;
 
   IconData get icon => node?.editorIcon ?? editorWidgetIcon;
 }
@@ -676,7 +675,6 @@ class const _WidgetsSection({
   required final String? selectedNodeId,
   required final String? selectedWidgetId,
   required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
-  required final bool isDraggingCanvasWidget,
   required final bool isPreview,
 }) extends StatelessWidget {
   Map<String, ({String groupId, String itemId})> _collectPlacements() {
@@ -720,112 +718,67 @@ class const _WidgetsSection({
           controller.removeWidget(itemId);
         }
       },
-      builder: (context, candidateData, _) {
-        final isDropHover = candidateData.isNotEmpty;
-        final showDropHint = !isPreview && isDraggingCanvasWidget;
-        final highlightDrop = isDropHover || showDropHint;
-        final dropColor = isDropHover
-            ? colorScheme.error
-            : colorScheme.error.withValues(alpha: 0.75);
-
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          color: isDropHover
-              ? colorScheme.errorContainer.withValues(alpha: 0.30)
-              : showDropHint
-              ? colorScheme.errorContainer.withValues(alpha: 0.12)
-              : Colors.transparent,
-          foregroundDecoration: highlightDrop
-              ? BoxDecoration(
-                  border: Border.all(
-                    color: colorScheme.error.withValues(alpha: isDropHover ? 0.75 : 0.35),
-                    width: isDropHover ? 1.5 : 1.0,
-                  ),
-                )
-              : null,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              EditorPanelHeader(
-                title: 'WIDGETS',
-                trailing: highlightDrop
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.trash2, size: 11, color: dropColor),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Drop to remove',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'inter',
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: dropColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        '$placedCount/${widgets.length}',
-                        style: TextStyle(
-                          fontFamily: 'jetbrains_mono',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
-                        ),
-                      ),
-              ),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                  itemCount: widgets.length,
-                  itemBuilder: (context, index) {
-                    final descriptor = widgets[index];
-                    final placement = placements[descriptor.type];
-                    final canRemove =
-                        placement != null && controller.canRemoveWidget(placement.itemId);
-                    final isRequired = controller.isWidgetTypeRequired(descriptor.type);
-
-                    return _WidgetRow(
-                      descriptor: descriptor,
-                      isPlaced: placement != null,
-                      isRequired: isRequired,
-                      requiredTooltip: 'Required in ${zone.label}',
-                      isSelectedWidget: placement != null && placement.itemId == selectedWidgetId,
-                      isSelectedGroup:
-                          selectedWidgetId == null &&
-                          placement != null &&
-                          placement.groupId == selectedNodeId,
-                      canDrag: !isPreview,
-                      selectedGroupLabel: selectedGroup?.displayName,
-                      onTap: placement != null
-                          ? () => controller.selectWidget(placement.itemId)
-                          : null,
-                      onAdd: !isPreview && placement == null && selectedGroup != null
-                          ? () => controller.placeWidget(
-                              payload: LayoutWidgetDragPayload(widgetType: descriptor.type),
-                              targetGroupId: selectedGroup.id,
-                              targetIndex: selectedGroup.items.length,
-                            )
-                          : null,
-                      onRemove: !isPreview && canRemove
-                          ? () => controller.removeWidget(placement.itemId)
-                          : null,
-                      onDragActiveChanged: (active) => onCursorOverrideChanged?.call(
-                        active ? SystemMouseCursors.grabbing : null,
-                      ),
-                    );
-                  },
+      builder: (context, _, _) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            EditorPanelHeader(
+              title: 'WIDGETS',
+              trailing: Text(
+                '$placedCount/${widgets.length}',
+                style: TextStyle(
+                  fontFamily: 'jetbrains_mono',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
                 ),
               ),
-            ],
-          ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                itemCount: widgets.length,
+                itemBuilder: (context, index) {
+                  final descriptor = widgets[index];
+                  final placement = placements[descriptor.type];
+                  final canRemove =
+                      placement != null && controller.canRemoveWidget(placement.itemId);
+                  final isRequired = controller.isWidgetTypeRequired(descriptor.type);
+
+                  return _WidgetRow(
+                    descriptor: descriptor,
+                    isPlaced: placement != null,
+                    isRequired: isRequired,
+                    requiredTooltip: 'Required in ${zone.label}',
+                    isSelectedWidget: placement != null && placement.itemId == selectedWidgetId,
+                    isSelectedGroup:
+                        selectedWidgetId == null &&
+                        placement != null &&
+                        placement.groupId == selectedNodeId,
+                    canDrag: !isPreview,
+                    selectedGroupLabel: selectedGroup?.displayName,
+                    onTap: placement != null
+                        ? () => controller.selectWidget(placement.itemId)
+                        : null,
+                    onAdd: !isPreview && placement == null && selectedGroup != null
+                        ? () => controller.placeWidget(
+                            payload: LayoutWidgetDragPayload(widgetType: descriptor.type),
+                            targetGroupId: selectedGroup.id,
+                            targetIndex: selectedGroup.items.length,
+                          )
+                        : null,
+                    onRemove: !isPreview && canRemove
+                        ? () => controller.removeWidget(placement.itemId)
+                        : null,
+                    onDragActiveChanged: (active) =>
+                        onCursorOverrideChanged?.call(active ? SystemMouseCursors.grabbing : null),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );

@@ -7,8 +7,8 @@ enum LayoutDropZone { left, right, top, bottom, swap }
 typedef LayoutWidgetLocation = ({GroupContainer group, LayoutWidgetItem item, int index});
 
 /// Pure, immutable tree queries and operations with automatic invariant cleanup:
-/// - Flattens nested same-axis [SplitContainer]s.
-/// - Auto-unwraps single-child [SplitContainer]s.
+/// - Preserves nested same-axis [SplitContainer]s so sections can be sized independently.
+/// - Auto-unwraps empty or single-child [SplitContainer]s.
 abstract final class LayoutOps {
   /// Returns the container node with [nodeId] anywhere in [root], or `null` if absent.
   static LayoutNode? findNode(LayoutNode root, String nodeId) {
@@ -109,22 +109,15 @@ abstract final class LayoutOps {
       widgetTypes.every((type) => containsWidgetType(root, type));
 
   /// Normalizes the tree to preserve invariants:
-  /// 1. Flattens any child [SplitContainer] that shares the same [LayoutAxis] as its parent.
-  /// 2. Unwraps any [SplitContainer] with a single child (promoting that child while keeping the split's size).
+  /// - Replaces empty [SplitContainer]s with an empty [GroupContainer].
+  /// - Unwraps any [SplitContainer] with a single child (promoting that child while keeping the split's size).
+  /// - Preserves nested same-axis [SplitContainer]s so multi-pane sections can carry their own size,
+  ///   spacing, and padding.
   static LayoutNode normalize(LayoutNode node) {
     if (node is GroupContainer) return node;
 
     final split = node as SplitContainer;
-    final normalizedChildren = <LayoutNode>[];
-
-    for (final child in split.children) {
-      final normChild = normalize(child);
-      if (normChild is SplitContainer && normChild.axis == split.axis) {
-        normalizedChildren.addAll(normChild.children);
-      } else {
-        normalizedChildren.add(normChild);
-      }
-    }
+    final normalizedChildren = [for (final child in split.children) normalize(child)];
 
     if (normalizedChildren.isEmpty) {
       return GroupContainer(id: split.id, name: split.name, size: split.size, axis: split.axis);
@@ -164,13 +157,17 @@ abstract final class LayoutOps {
   /// Splits [targetId] along [axis], inserting a new empty [GroupContainer] before or after it
   /// according to [insertBefore].
   ///
-  /// If [targetId]'s parent is already a [SplitContainer] with the same [axis], the new pane is
-  /// inserted directly as a sibling (flat invariant) rather than nesting same-axis splits.
+  /// When [nest] is `false`:
+  /// - If [targetId] is a [SplitContainer] with matching [axis], appends/prepends directly inside it.
+  /// - Else if [targetId]'s parent shares [axis], inserts directly as a sibling.
+  /// Otherwise (including [nest] == `true`), wraps [targetId] in a new [SplitContainer] that
+  /// preserves [targetId]'s size.
   static ({LayoutNode root, String createdId}) splitNode(
     LayoutNode root,
     String targetId, {
     required LayoutAxis axis,
     bool insertBefore = false,
+    bool nest = false,
   }) {
     final newGroup = GroupContainer(
       id: nextLayoutId('g'),
@@ -179,17 +176,30 @@ abstract final class LayoutOps {
       mainAlignment: LayoutAlign.center,
     );
 
-    final parent = parentOf(root, targetId);
-    if (parent != null && parent.axis == axis) {
-      final nextRoot = updateNode(root, parent.id, (n) {
-        final s = n as SplitContainer;
-        final idx = s.children.indexWhere((c) => c.id == targetId);
-        if (idx == -1) return s;
-        final list = List<LayoutNode>.of(s.children);
-        list.insert(insertBefore ? idx : idx + 1, newGroup);
-        return s.copyWith(children: list);
-      });
-      return (root: nextRoot, createdId: newGroup.id);
+    if (!nest) {
+      final target = findNode(root, targetId);
+      if (target is SplitContainer && target.axis == axis) {
+        final nextRoot = updateNode(root, target.id, (n) {
+          final s = n as SplitContainer;
+          final list = List<LayoutNode>.of(s.children);
+          list.insert(insertBefore ? 0 : list.length, newGroup);
+          return s.copyWith(children: list);
+        });
+        return (root: nextRoot, createdId: newGroup.id);
+      }
+
+      final parent = parentOf(root, targetId);
+      if (parent != null && parent.axis == axis) {
+        final nextRoot = updateNode(root, parent.id, (n) {
+          final s = n as SplitContainer;
+          final idx = s.children.indexWhere((c) => c.id == targetId);
+          if (idx == -1) return s;
+          final list = List<LayoutNode>.of(s.children);
+          list.insert(insertBefore ? idx : idx + 1, newGroup);
+          return s.copyWith(children: list);
+        });
+        return (root: nextRoot, createdId: newGroup.id);
+      }
     }
 
     final nextRoot = updateNode(root, targetId, (target) {
@@ -202,6 +212,29 @@ abstract final class LayoutOps {
       );
     });
     return (root: nextRoot, createdId: newGroup.id);
+  }
+
+  /// Moves the children of a nested same-axis [SplitContainer] ([splitId]) directly into its
+  /// parent split, removing the wrapper container.
+  static LayoutNode unwrapNode(LayoutNode root, String splitId) {
+    final target = findNode(root, splitId);
+    final parent = parentOf(root, splitId);
+    if (target is! SplitContainer || parent == null || parent.axis != target.axis) {
+      return root;
+    }
+
+    return updateNode(root, parent.id, (node) {
+      final s = node as SplitContainer;
+      final idx = s.children.indexWhere((c) => c.id == splitId);
+      if (idx == -1) return s;
+      return s.copyWith(
+        children: [
+          ...s.children.sublist(0, idx),
+          ...target.children,
+          ...s.children.sublist(idx + 1),
+        ],
+      );
+    });
   }
 
   /// Removes a container node by [nodeId]. Cannot remove the root node itself.
@@ -315,6 +348,9 @@ abstract final class LayoutOps {
     String? newWidgetId,
     bool allowMultiple = false,
   }) {
+    final preservedSize = sourceWidgetId != null
+        ? findWidget(root, sourceWidgetId)?.item.size
+        : null;
     var nextRoot = root;
     var adjustedIndex = targetIndex;
 
@@ -341,6 +377,7 @@ abstract final class LayoutOps {
     final item = LayoutWidgetItem(
       id: sourceWidgetId ?? newWidgetId ?? nextLayoutId('w'),
       type: widgetType,
+      size: preservedSize,
     );
     return updateNode(nextRoot, targetGroupId, (node) {
       if (node is! GroupContainer) return node;
@@ -348,6 +385,40 @@ abstract final class LayoutOps {
       list.insert(adjustedIndex.clamp(0, list.length), item);
       return node.copyWith(items: list);
     });
+  }
+
+  /// Transforms the [LayoutWidgetItem] matching [widgetId] wherever it appears in [root].
+  static LayoutNode updateWidget(
+    LayoutNode root,
+    String widgetId,
+    LayoutWidgetItem Function(LayoutWidgetItem item) transform,
+  ) {
+    LayoutNode visit(LayoutNode current) {
+      return switch (current) {
+        GroupContainer(:final items) => () {
+          var changed = false;
+          final next = <LayoutWidgetItem>[];
+          for (final item in items) {
+            final updated = item.id == widgetId ? transform(item) : item;
+            if (!identical(updated, item)) changed = true;
+            next.add(updated);
+          }
+          return changed ? current.copyWith(items: next) : current;
+        }(),
+        SplitContainer(:final children) => () {
+          var changed = false;
+          final next = <LayoutNode>[];
+          for (final c in children) {
+            final updated = visit(c);
+            if (!identical(updated, c)) changed = true;
+            next.add(updated);
+          }
+          return changed ? current.copyWith(children: next) : current;
+        }(),
+      };
+    }
+
+    return visit(root);
   }
 
   /// Reorders [widgetId] to [targetIndex] within its owning [GroupContainer].

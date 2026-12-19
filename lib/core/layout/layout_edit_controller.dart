@@ -273,23 +273,58 @@ class LayoutEditController({
   }
 
   /// Whether splitting [nodeId] along [axis] is allowed without exceeding [maxNestingDepth].
-  bool canSplit(String nodeId, LayoutAxis axis) {
+  ///
+  /// When [nest] is `true`, always wraps [nodeId] in a new [SplitContainer] along [axis],
+  /// accounting for the depth of [nodeId]'s subtree.
+  bool canSplit(String nodeId, LayoutAxis axis, {bool nest = false}) {
     final root = value.draft;
     if (root == null) return false;
+    final target = LayoutOps.findNode(root, nodeId);
+    if (target == null) return false;
+    if (!nest && target is SplitContainer && target.axis == axis) return true;
     final parent = LayoutOps.parentOf(root, nodeId);
-    final willNest = parent == null || parent.axis != axis;
-    return !willNest || LayoutOps.depthOf(root, nodeId) < maxNestingDepth;
+    final willNest = nest || parent == null || parent.axis != axis;
+    if (!willNest) return true;
+    return LayoutOps.depthOf(root, nodeId) + 1 + LayoutOps.maxDepth(target) <= maxNestingDepth;
   }
 
   /// Splits [nodeId] along [axis] and selects the newly created empty [GroupContainer].
   ///
-  /// No-op if nesting a cross-axis split would exceed [maxNestingDepth].
-  void splitNode(String nodeId, {required LayoutAxis axis, bool insertBefore = false}) {
+  /// No-op if nesting a new split would exceed [maxNestingDepth].
+  void splitNode(
+    String nodeId, {
+    required LayoutAxis axis,
+    bool insertBefore = false,
+    bool nest = false,
+  }) {
     final root = value.draft;
-    if (root == null || !canSplit(nodeId, axis)) return;
+    if (root == null || !canSplit(nodeId, axis, nest: nest)) return;
 
-    final result = LayoutOps.splitNode(root, nodeId, axis: axis, insertBefore: insertBefore);
+    final result = LayoutOps.splitNode(
+      root,
+      nodeId,
+      axis: axis,
+      insertBefore: insertBefore,
+      nest: nest,
+    );
     push(result.root, selectNodeId: result.createdId);
+  }
+
+  /// Whether [nodeId] is a nested same-axis [SplitContainer] that can be unwrapped into its parent.
+  bool canUnwrapNode(String nodeId) {
+    final root = value.draft;
+    if (root == null) return false;
+    final target = LayoutOps.findNode(root, nodeId);
+    final parent = LayoutOps.parentOf(root, nodeId);
+    return target is SplitContainer && parent != null && parent.axis == target.axis;
+  }
+
+  /// Moves [nodeId]'s child panes directly into its same-axis parent split and selects the parent.
+  void unwrapNode(String nodeId) {
+    final root = value.draft;
+    if (root == null || !canUnwrapNode(nodeId)) return;
+    final parent = LayoutOps.parentOf(root, nodeId)!;
+    push(LayoutOps.unwrapNode(root, nodeId), selectNodeId: parent.id);
   }
 
   /// Removes [nodeId] (unless it is the root or contains the last instance of a required widget)
@@ -350,6 +385,21 @@ class LayoutEditController({
     if (root == null || !canRemoveWidget(widgetId)) return;
     final ownerGroupId = LayoutOps.findWidget(root, widgetId)?.group.id;
     push(LayoutOps.removeWidget(root, widgetId), selectNodeId: ownerGroupId);
+  }
+
+  /// Transforms [widgetId] via [transform] and pushes an undoable draft preserving selection.
+  void updateWidget(
+    String widgetId,
+    LayoutWidgetItem Function(LayoutWidgetItem) transform, {
+    Object? coalesceKey,
+  }) {
+    final root = value.draft;
+    if (root == null) return;
+    push(
+      LayoutOps.updateWidget(root, widgetId, transform),
+      selectWidgetId: widgetId,
+      coalesceKey: coalesceKey,
+    );
   }
 
   /// Reorders [widgetId] to [targetIndex] within its owning [GroupContainer].

@@ -39,7 +39,18 @@ typedef LayoutWidgetDragFeedbackBuilder = Widget Function(BuildContext context, 
 /// Maps a [LayoutWidgetItem.type] identifier to a human-readable label for editor tooltips.
 typedef LayoutWidgetLabelBuilder = String Function(String widgetType);
 
-enum _DragKind { container, widget, lockedWidget }
+enum _DragKind {
+  container(isRemovable: true, isContainer: true),
+  lockedContainer(isRemovable: false, isContainer: true),
+  widget(isRemovable: true, isWidget: true),
+  lockedWidget(isRemovable: false, isWidget: true);
+
+  const _DragKind({required this.isRemovable, this.isContainer = false, this.isWidget = false});
+
+  final bool isRemovable;
+  final bool isContainer;
+  final bool isWidget;
+}
 
 /// Generic renderer for any [LayoutNode] tree ([SplitContainer] + [GroupContainer]).
 ///
@@ -47,8 +58,9 @@ enum _DragKind { container, widget, lockedWidget }
 ///   no editor overlays or hit interceptors.
 /// - When editing, overlays zero-shift resize handles, container hover/selection frames,
 ///   container docking previews, and 1D widget insertion carets.
-/// - [onCursorOverrideChanged] and [onWidgetDragChanged] notify enclosing editor shells about
-///   active resize/drag cursors and canvas widget drags (e.g., to show a "Drop to remove" pill).
+/// - [onCursorOverrideChanged] and [onRemovableDragChanged] notify enclosing editor shells about
+///   active resize/drag cursors and removable widget or container drags (e.g., to show a
+///   "Drop to remove" pill).
 class const LayoutTreeView({
   super.key,
   required final LayoutNode root,
@@ -57,7 +69,7 @@ class const LayoutTreeView({
   final LayoutWidgetLabelBuilder? widgetLabelBuilder,
   final LayoutEditController? editController,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
-  final ValueChanged<bool>? onWidgetDragChanged,
+  final ValueChanged<bool>? onRemovableDragChanged,
   final Color? splitDividerColor,
   final double splitDividerThickness = 1.0,
 }) extends StatefulWidget {
@@ -87,23 +99,23 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
   void _setActiveDrag(_DragKind? kind) {
     _setActiveCursor(kind != null ? SystemMouseCursors.grabbing : null);
     if (_activeDrag != kind) {
-      final wasWidget = _activeDrag == _DragKind.widget;
-      final isWidget = kind == _DragKind.widget;
+      final wasRemovable = _activeDrag?.isRemovable ?? false;
+      final isRemovable = kind?.isRemovable ?? false;
       if (mounted) {
         setState(() => _activeDrag = kind);
       } else {
         _activeDrag = kind;
       }
-      if (wasWidget != isWidget) {
-        widget.onWidgetDragChanged?.call(isWidget);
+      if (wasRemovable != isRemovable) {
+        widget.onRemovableDragChanged?.call(isRemovable);
       }
     }
   }
 
   @override
   void dispose() {
-    if (_activeDrag == _DragKind.widget) {
-      widget.onWidgetDragChanged?.call(false);
+    if (_activeDrag?.isRemovable ?? false) {
+      widget.onRemovableDragChanged?.call(false);
     }
     if (_activeCursor != null) {
       widget.onCursorOverrideChanged?.call(null);
@@ -167,7 +179,7 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
                 clipBehavior: Clip.none,
                 children: [
                   rootNodeView,
-                  if (_activeDrag == _DragKind.container) ...[
+                  if (_activeDrag?.isContainer ?? false) ...[
                     _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.top),
                     _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.bottom),
                     _RootEdgeDropStrip(rootId: widget.root.id, zone: LayoutDropZone.left),
@@ -211,9 +223,8 @@ class const _LayoutTreeScope({
   required final double splitDividerThickness,
   required super.child,
 }) extends InheritedWidget {
-  bool get isDraggingWidget =>
-      activeDrag == _DragKind.widget || activeDrag == _DragKind.lockedWidget;
-  bool get isDraggingContainer => activeDrag == _DragKind.container;
+  bool get isDraggingWidget => activeDrag?.isWidget ?? false;
+  bool get isDraggingContainer => activeDrag?.isContainer ?? false;
 
   static _LayoutTreeScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_LayoutTreeScope>()!;
@@ -612,12 +623,29 @@ class const _GroupFlexContent({
 
       final item = group.items[i];
       final built = scope.widgetBuilder(context, item, renderContext);
+      final itemSize = item.size;
+      final unwrappedBuilt = built is Flexible ? built.child : built;
+      final sizedBuilt = switch (itemSize) {
+        WidgetFixedSize(:final pixels) => SizedBox(
+          width: isHorizontal ? pixels : null,
+          height: isHorizontal ? null : pixels,
+          child: unwrappedBuilt,
+        ),
+        _ => unwrappedBuilt,
+      };
+      final ({int flex, FlexFit fit})? flexSpec = switch (itemSize) {
+        WidgetFillSize(:final weight) =>
+          hasBoundedMain
+              ? (flex: (weight * 100).round().clamp(1, 10000), fit: FlexFit.tight)
+              : null,
+        WidgetFixedSize() => null,
+        null => built is Flexible ? (flex: built.flex, fit: built.fit) : null,
+      };
 
+      final Widget contentChild;
       if (!isEditing) {
-        children.add(built);
+        contentChild = sizedBuilt;
       } else {
-        // If the host builder wrapped an expanding widget in Expanded/Flexible, lift that
-        // Flex ParentDataWidget outside _EditableGroupWidget so it stays a direct Flex child.
         final isFirst = i == 0;
         final isLast = i == group.items.length - 1;
         final bool? externalInsertBefore = !showEmptySpaceCaret
@@ -627,7 +655,7 @@ class const _GroupFlexContent({
             : (!emptySpaceInsertBefore && isLast)
             ? false
             : null;
-        final editable = _EditableGroupWidget(
+        contentChild = _EditableGroupWidget(
           item: item,
           index: i,
           isFirst: isFirst,
@@ -638,14 +666,15 @@ class const _GroupFlexContent({
           externalInsertBefore: externalInsertBefore,
           onHoverChanged: (hovered) => onWidgetHoverChanged?.call(item.id, hovered),
           onDropTargetChanged: (active) => onWidgetDropTargetChanged?.call(item.id, active),
-          child: built is Flexible ? built.child : built,
+          child: sizedBuilt,
         );
-        if (built is Flexible) {
-          children.add(Flexible(flex: built.flex, fit: built.fit, child: editable));
-        } else {
-          children.add(editable);
-        }
       }
+
+      children.add(
+        flexSpec != null
+            ? Flexible(flex: flexSpec.flex, fit: flexSpec.fit, child: contentChild)
+            : contentChild,
+      );
     }
 
     return Padding(
@@ -931,7 +960,11 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
                       onHoverChanged: (hovered) => setState(() => _badgeHovered = hovered),
                       onDragStarted: () {
                         if (_badgeHovered) setState(() => _badgeHovered = false);
-                        scope.onDragKindChanged?.call(_DragKind.container);
+                        scope.onDragKindChanged?.call(
+                          (scope.editController?.canRemoveNode(group.id) ?? false)
+                              ? _DragKind.container
+                              : _DragKind.lockedContainer,
+                        );
                       },
                       onDragEnded: () => scope.onDragKindChanged?.call(null),
                     ),

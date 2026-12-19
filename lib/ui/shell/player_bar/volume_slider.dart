@@ -9,6 +9,7 @@ class const VolumeSlider({
   required final ValueChanged<double> onChanged,
   required final VoidCallback onMute,
   final double scrollStep = 5.0,
+  final bool expandSlider = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -35,6 +36,26 @@ class const VolumeSlider({
       _ => LucideIcons.volume2,
     };
 
+    final slider = SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        padding: const .symmetric(horizontal: 6),
+        trackHeight: 3,
+        showValueIndicator: .onDrag,
+        tickMarkShape: SliderTickMarkShape.noTickMark,
+        valueIndicatorShape: const _VolumeTooltipShape(),
+        valueIndicatorColor: colorScheme.inverseSurface,
+        valueIndicatorTextStyle: tooltipTextStyle,
+      ),
+      child: Slider(
+        value: effectiveVolume,
+        min: 0,
+        max: 100,
+        divisions: 100,
+        label: '${effectiveVolume.round()}',
+        onChanged: onChanged,
+      ),
+    );
+
     return Listener(
       onPointerSignal: (event) {
         if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
@@ -49,7 +70,7 @@ class const VolumeSlider({
         }
       },
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expandSlider ? MainAxisSize.max : MainAxisSize.min,
         children: [
           IconButton(
             icon: Icon(icon, size: 20),
@@ -59,30 +80,15 @@ class const VolumeSlider({
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             style: const ButtonStyle(tapTargetSize: .shrinkWrap),
           ),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 120),
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  padding: const .symmetric(horizontal: 6),
-                  trackHeight: 3,
-                  showValueIndicator: .onDrag,
-                  tickMarkShape: SliderTickMarkShape.noTickMark,
-                  valueIndicatorShape: const _VolumeTooltipShape(),
-                  valueIndicatorColor: colorScheme.inverseSurface,
-                  valueIndicatorTextStyle: tooltipTextStyle,
-                ),
-                child: Slider(
-                  value: effectiveVolume,
-                  min: 0,
-                  max: 100,
-                  divisions: 100,
-                  label: '${effectiveVolume.round()}',
-                  onChanged: onChanged,
-                ),
+          if (expandSlider)
+            Expanded(child: slider)
+          else
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: slider,
               ),
             ),
-          ),
         ],
       ),
     );

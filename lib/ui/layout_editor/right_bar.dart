@@ -68,6 +68,7 @@ class const EditorRightBar({
                         enabled: enabled,
                       ),
                       _ActionsSection(
+                        root: root,
                         node: node,
                         isRoot: isRoot,
                         controller: controller,
@@ -84,6 +85,8 @@ class const EditorRightBar({
     );
   }
 }
+
+enum _WidgetSizeMode { auto, fill, fixed }
 
 class const _WidgetInspector({
   required final LayoutZone zone,
@@ -239,6 +242,74 @@ class const _WidgetInspector({
           ],
         ),
         InspectorSection(
+          title: 'Sizing',
+          children: [
+            InspectorSegmentedControl<_WidgetSizeMode>(
+              value: switch (item.size) {
+                null => _WidgetSizeMode.auto,
+                WidgetFillSize() => _WidgetSizeMode.fill,
+                WidgetFixedSize() => _WidgetSizeMode.fixed,
+              },
+              enabled: enabled,
+              options: const [
+                InspectorSegmentOption(value: _WidgetSizeMode.auto, label: 'Auto'),
+                InspectorSegmentOption(value: _WidgetSizeMode.fill, label: 'Fill'),
+                InspectorSegmentOption(value: _WidgetSizeMode.fixed, label: 'Fixed'),
+              ],
+              onChanged: (nextMode) {
+                final currentMode = switch (item.size) {
+                  null => _WidgetSizeMode.auto,
+                  WidgetFillSize() => _WidgetSizeMode.fill,
+                  WidgetFixedSize() => _WidgetSizeMode.fixed,
+                };
+                if (nextMode == currentMode) return;
+                controller.updateWidget(
+                  item.id,
+                  (w) => w.withSize(switch (nextMode) {
+                    _WidgetSizeMode.auto => null,
+                    _WidgetSizeMode.fill => const WidgetFillSize(1.0),
+                    _WidgetSizeMode.fixed => const WidgetFixedSize(160.0),
+                  }),
+                );
+              },
+            ),
+            if (item.size case final WidgetFillSize fill) ...[
+              const SizedBox(height: 8),
+              InspectorNumberInput(
+                fieldKey: '${item.id}_fill',
+                label: 'Weight',
+                unit: 'fr',
+                value: fill.weight,
+                min: 0.01,
+                max: 100.0,
+                step: 0.1,
+                decimal: true,
+                enabled: enabled,
+                onCommit: (v, key) => controller.updateWidget(
+                  item.id,
+                  (w) => w.withSize(WidgetFillSize(v!)),
+                  coalesceKey: key,
+                ),
+              ),
+            ] else if (item.size case final WidgetFixedSize fixed) ...[
+              const SizedBox(height: 8),
+              InspectorNumberInput(
+                fieldKey: '${item.id}_fixed',
+                label: isHorizontal ? 'Width' : 'Height',
+                value: fixed.pixels,
+                min: 16.0,
+                max: 4000.0,
+                enabled: enabled,
+                onCommit: (v, key) => controller.updateWidget(
+                  item.id,
+                  (w) => w.withSize(WidgetFixedSize(v!)),
+                  coalesceKey: key,
+                ),
+              ),
+            ],
+          ],
+        ),
+        InspectorSection(
           title: 'Position',
           children: [
             Row(
@@ -377,6 +448,7 @@ class const _HeaderSection({
 // ====== Actions ==================================================================================
 
 class const _ActionsSection({
+  required final LayoutNode root,
   required final LayoutNode node,
   required final bool isRoot,
   required final LayoutEditController controller,
@@ -384,9 +456,12 @@ class const _ActionsSection({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final parent = isRoot ? null : LayoutOps.parentOf(root, node.id);
     final canSplitRow = controller.canSplit(node.id, LayoutAxis.horizontal);
     final canSplitCol = controller.canSplit(node.id, LayoutAxis.vertical);
     final canDelete = controller.canRemoveNode(node.id);
+    final canNest = parent != null && controller.canSplit(node.id, parent.axis, nest: true);
+    final canUnwrap = parent != null && controller.canUnwrapNode(node.id);
     final split = switch (node) {
       final SplitContainer s => s,
       _ => null,
@@ -437,6 +512,38 @@ class const _ActionsSection({
             ],
           ],
         ),
+        if (parent != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: InspectorActionButton(
+                  icon: parent.axis == LayoutAxis.horizontal
+                      ? LucideIcons.columns2
+                      : LucideIcons.rows2,
+                  label: parent.axis == LayoutAxis.horizontal ? 'Nest Row' : 'Nest Col',
+                  tooltip: enabled && !canNest
+                      ? 'Maximum nesting depth reached'
+                      : 'Wrap in a nested ${parent.axis == LayoutAxis.horizontal ? 'Row' : 'Col'} Split while keeping this container\'s size',
+                  onPressed: enabled && canNest
+                      ? () => controller.splitNode(node.id, axis: parent.axis, nest: true)
+                      : null,
+                ),
+              ),
+              if (canUnwrap) ...[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: InspectorActionButton(
+                    icon: LucideIcons.ungroup,
+                    label: 'Unwrap',
+                    tooltip: 'Move child panes directly into ${parent.displayName}',
+                    onPressed: enabled ? () => controller.unwrapNode(node.id) : null,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
         if (split != null) ...[
           const SizedBox(height: 6),
           Row(
