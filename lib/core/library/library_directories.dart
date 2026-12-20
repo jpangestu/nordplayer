@@ -241,6 +241,16 @@ String normalizeDirectoryPath(String raw, {p.Context? pathContext}) {
   return (pathContext ?? p.context).normalize(trimmed);
 }
 
+/// Returns a canonical lookup key for [raw] (case-insensitive on Windows, exact on POSIX).
+///
+/// Returns an empty string when [raw] is empty or whitespace-only.
+String canonicalPathKey(String raw, {p.Context? pathContext}) {
+  final ctx = pathContext ?? p.context;
+  final normalized = normalizeDirectoryPath(raw, pathContext: ctx);
+  if (normalized.isEmpty) return '';
+  return ctx.canonicalize(normalized);
+}
+
 // ====== Mutation Results =========================================================================
 
 sealed class const AddDirectoryResult();

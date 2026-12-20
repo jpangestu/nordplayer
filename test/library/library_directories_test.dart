@@ -26,7 +26,10 @@ void main() {
       expect(normalizeDirectoryPath('', pathContext: p.posix), '');
       expect(normalizeDirectoryPath(r'  C:\Music\  ', pathContext: p.windows), r'C:\Music');
       expect(normalizeDirectoryPath(r'C:\', pathContext: p.windows), r'C:\');
-      expect(normalizeDirectoryPath('  /home/user/music/  ', pathContext: p.posix), '/home/user/music');
+      expect(
+        normalizeDirectoryPath('  /home/user/music/  ', pathContext: p.posix),
+        '/home/user/music',
+      );
       expect(normalizeDirectoryPath('/', pathContext: p.posix), '/');
     });
   });
@@ -181,10 +184,7 @@ void main() {
         controller.addDirectory('/home/user/Music/podcasts'),
         isA<AddDirectoryAlreadyCovered>(),
       );
-      expect(
-        controller.addDirectory('/home/user/Music/Podcasts'),
-        isA<AddDirectoryUnignored>(),
-      );
+      expect(controller.addDirectory('/home/user/Music/Podcasts'), isA<AddDirectoryUnignored>());
       expect(appConfig.library.ignoredDirectories.value, isEmpty);
     });
   });
