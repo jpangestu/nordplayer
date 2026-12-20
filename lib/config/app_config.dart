@@ -12,9 +12,10 @@ import 'package:typed_config/typed_config.dart';
 
 const currentSchemaVersion = 1;
 
-// ====== App Config ===========================================================================
+// ====== App Config ===============================================================================
 
 final class AppConfig(super.builder) extends TypedConfig {
+  // ------ Theme/Appearance Stuff -----------------------------------------------------------------
   final ConfigEntry<ThemeMode> themeMode = builder.defineEnum(
     'themeMode',
     ThemeMode.system,
@@ -30,13 +31,18 @@ final class AppConfig(super.builder) extends TypedConfig {
     WindowBackdropConfig.new,
   );
   final SurfaceConfig surface = builder.group('surface', SurfaceConfig.new);
-  final PerformanceMetricsConfig performance = builder.group(
-    'performance',
+
+  // ------ Others ---------------------------------------------------------------------------------
+  final PerformanceMetricsConfig performanceMetrics = builder.group(
+    'performanceMetrics',
     PerformanceMetricsConfig.new,
   );
   final LayoutEditorConfig layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
+  final LibraryConfig library = builder.group('library', LibraryConfig.new);
   final AudioConfig audio = builder.group('audio', AudioConfig.new);
 }
+
+// ====== Theme/Appearance Stuff =================================================================
 
 enum DynamicThemeContrast {
   standard(0.0),
@@ -131,6 +137,23 @@ final class LayoutEditorConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<double> leftBarWidth = builder.define('leftBarWidth', 260.0);
 }
 
+final class LibraryConfig(super.builder) extends ConfigGroup {
+  final ConfigEntry<List<String>> directories = builder.defineList('directories', const []);
+  final ConfigEntry<List<String>> ignoredDirectories = builder.defineList(
+    'ignoredDirectories',
+    const [],
+  );
+  final ConfigEntry<bool> watchDirectories = builder.define('watchDirectories', true);
+  final ConfigEntry<List<String>> artistDelimiters = builder.defineList(
+    'artistDelimiters',
+    const [],
+  );
+  final ConfigEntry<List<String>> artistDelimiterExclusions = builder.defineList(
+    'artistDelimiterExclusions',
+    const [],
+  );
+}
+
 final class AudioConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<double> volume = builder.define('volume', 75.0);
   final ConfigEntry<bool> isMuted = builder.define('isMuted', false);
@@ -158,7 +181,7 @@ final class AudioConfig(super.builder) extends ConfigGroup {
   );
 }
 
-// ====== Layout Config ===========================================================================
+// ====== Layout Config ============================================================================
 
 final class LayoutConfig(super.builder) extends TypedConfig {
   final shellLayout = builder.define<LayoutNode>(
@@ -197,7 +220,7 @@ final class LayoutConfig(super.builder) extends TypedConfig {
   );
 }
 
-// ====== Riverpod Stuff ==========================================================================
+// ====== Riverpod Stuff ===========================================================================
 
 final _entryProviderCache = Expando<Object>();
 

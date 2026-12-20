@@ -174,7 +174,7 @@ class const _MetricRow({
         : colorScheme.onSurface;
 
     final appConfig = ref.watch(appConfigProvider);
-    final metricsVisibilityMap = ref.watch(appConfig.performance.metricsVisibility.provider);
+    final metricsVisibilityMap = ref.watch(appConfig.performanceMetrics.metricsVisibility.provider);
     bool isShown = metricsVisibilityMap[metric.key] ?? false;
 
     return Padding(
@@ -185,8 +185,8 @@ class const _MetricRow({
             GestureDetector(
               onTap: () {
                 // Creates a new map and override
-                appConfig.performance.metricsVisibility.value = {
-                  ...appConfig.performance.metricsVisibility.value,
+                appConfig.performanceMetrics.metricsVisibility.value = {
+                  ...appConfig.performanceMetrics.metricsVisibility.value,
                   metric.key: !isShown,
                 };
               },

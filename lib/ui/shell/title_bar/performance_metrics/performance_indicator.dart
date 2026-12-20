@@ -8,7 +8,7 @@ class const PerformanceIndicator({super.key}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
-    final metricsVisibility = ref.watch(appConfig.performance.metricsVisibility.provider);
+    final metricsVisibility = ref.watch(appConfig.performanceMetrics.metricsVisibility.provider);
     final perfMetrics = ref.watch(performanceMetricsProvider);
 
     final visibleMetrics = PerformanceMetric.values.where((metric) {

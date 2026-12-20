@@ -60,7 +60,7 @@ class const TitleBarPerformanceIndicator({super.key, final bool showPlaceholderW
     }
 
     final appConfig = ref.watch(appConfigProvider);
-    final metricsVisibility = ref.watch(appConfig.performance.metricsVisibility.provider);
+    final metricsVisibility = ref.watch(appConfig.performanceMetrics.metricsVisibility.provider);
     final perfMetrics = ref.watch(performanceMetricsProvider);
     final hasVisibleMetrics = PerformanceMetric.values.any((metric) {
       final isVisible = metricsVisibility[metric.key] ?? metric.defaultVisible;

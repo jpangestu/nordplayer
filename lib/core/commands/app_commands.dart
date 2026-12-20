@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/commands/command_models.dart';
+import 'package:nordplayer/core/library/library.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/theme/app_theme.dart';
@@ -36,6 +38,8 @@ class CommandHistoryNotifier extends Notifier<List<String>> {
 List<PaletteCommand> buildAppCommands(WidgetRef ref) {
   final appConfig = ref.watch(appConfigProvider);
   final staticTheme = ref.read(staticThemeProvider);
+  final trackedDirs = ref.watch(appConfig.library.directories.provider);
+  final ignoredDirs = ref.watch(appConfig.library.ignoredDirectories.provider);
 
   return [
     // ====== Backdrop =============================================================================
@@ -97,6 +101,104 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       livePreview: true,
     ),
 
+    // ====== Library ==============================================================================
+    PaletteCommand(
+      id: 'library.directories.add',
+      category: 'Library',
+      title: 'Add Directories',
+      keywords: const ['directory', 'folder', 'folders', 'music', 'path', 'tracks', 'scan'],
+      execution: CommandAction(
+        onRun: () async {
+          final libraryDirectories = ref.read(libraryDirectoriesProvider);
+          final paths = await getDirectoryPaths(confirmButtonText: 'Add Folders');
+          final validPaths = [
+            for (final path in paths)
+              if (path != null && path.isNotEmpty) path,
+          ];
+          if (validPaths.isEmpty) return;
+          libraryDirectories.addDirectories(validPaths);
+        },
+      ),
+    ),
+    if (trackedDirs.isNotEmpty)
+      PaletteCommand(
+        id: 'library.directories.remove',
+        category: 'Library',
+        title: 'Remove Directory',
+        keywords: const ['folder', 'music', 'path', 'delete'],
+        execution: CommandSubmenu(
+          searchable: true,
+          itemsBuilder: () {
+            final dirs = ref.read(appConfig.library.directories.provider);
+            return [
+              for (final dir in dirs)
+                PaletteCommand(
+                  id: 'library.directories.remove.$dir',
+                  category: '',
+                  title: dir,
+                  execution: CommandAction(
+                    onRun: () => ref.read(libraryDirectoriesProvider).removeDirectory(dir),
+                  ),
+                ),
+            ];
+          },
+        ),
+      ),
+    if (trackedDirs.isNotEmpty)
+      PaletteCommand(
+        id: 'library.ignoredDirectories.add',
+        category: 'Library',
+        title: 'Ignore Directories',
+        keywords: const ['directory', 'exclude', 'folder', 'folders', 'skip', 'hide'],
+        execution: CommandAction(
+          onRun: () async {
+            final libraryDirectories = ref.read(libraryDirectoriesProvider);
+            final paths = await getDirectoryPaths(confirmButtonText: 'Ignore Folders');
+            final validPaths = [
+              for (final path in paths)
+                if (path != null && path.isNotEmpty) path,
+            ];
+            if (validPaths.isEmpty) return;
+            libraryDirectories.addIgnoredDirectories(validPaths);
+          },
+        ),
+      ),
+    if (ignoredDirs.isNotEmpty)
+      PaletteCommand(
+        id: 'library.ignoredDirectories.remove',
+        category: 'Library',
+        title: 'Remove Ignored Directory',
+        keywords: const ['unignore', 'exclude', 'folder', 'restore'],
+        execution: CommandSubmenu(
+          searchable: true,
+          itemsBuilder: () {
+            final dirs = ref.read(appConfig.library.ignoredDirectories.provider);
+            return [
+              for (final dir in dirs)
+                PaletteCommand(
+                  id: 'library.ignoredDirectories.remove.$dir',
+                  category: '',
+                  title: dir,
+                  execution: CommandAction(
+                    onRun: () => ref.read(libraryDirectoriesProvider).removeIgnoredDirectory(dir),
+                  ),
+                ),
+            ];
+          },
+        ),
+      ),
+    PaletteCommand(
+      id: 'library.watchDirectories.toggle',
+      category: 'Library',
+      title: 'Toggle Watch Directories',
+      currentValue: ref.watch(appConfig.library.watchDirectories.provider) ? 'On' : 'Off',
+      keywords: const ['auto', 'scan', 'monitor', 'filesystem', 'folders'],
+      execution: CommandAction(
+        onRun: () =>
+            appConfig.library.watchDirectories.value = !appConfig.library.watchDirectories.value,
+      ),
+    ),
+
     // ====== Navigation ===========================================================================
     _navigationCommand(
       id: 'nav.library',
@@ -154,7 +256,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       ],
       execution: CommandSubmenu(
         itemsBuilder: () {
-          final visibility = ref.read(appConfig.performance.metricsVisibility.provider);
+          final visibility = ref.read(appConfig.performanceMetrics.metricsVisibility.provider);
           return [
             for (final metric in PerformanceMetric.values)
               PaletteCommand(
@@ -165,9 +267,11 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
                 execution: CommandAction(
                   closeOnRun: false,
                   onRun: () {
-                    final current = ref.read(appConfig.performance.metricsVisibility.provider);
+                    final current = ref.read(
+                      appConfig.performanceMetrics.metricsVisibility.provider,
+                    );
                     final isShown = current[metric.key] ?? metric.defaultVisible;
-                    appConfig.performance.metricsVisibility.value = {
+                    appConfig.performanceMetrics.metricsVisibility.value = {
                       ...current,
                       metric.key: !isShown,
                     };
