@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/library/library.dart';
+import 'package:nordplayer/core/tasks/background_tasks.dart';
 import 'package:nordplayer/database/database.dart';
 import 'package:path/path.dart' as p;
 import 'package:typed_config/typed_config.dart';
@@ -68,7 +70,6 @@ void main() {
   });
 
   tearDown(() async {
-    indexer.dispose();
     await db.close();
     appConfig.dispose();
     if (tempDir.existsSync()) {
@@ -120,7 +121,6 @@ void main() {
     expect(secondSummary.added, 0);
     expect(secondSummary.modified, 0);
     expect(tagReader.readPaths, isEmpty);
-    expect(indexer.progress.value.isBusy, isFalse);
   });
 
   test('handles move without tag read, modify in place, and missing', () async {
@@ -191,5 +191,39 @@ void main() {
     final reindexedCount = await indexer.reindexAll();
     expect(reindexedCount, 1);
     expect((await db.watchArtists().first).map((a) => a.name), ['Alpha / Beta']);
+  });
+
+  test('reports scan summaries and failures to BackgroundTasksNotifier', () async {
+    final container = ProviderContainer();
+    final tasks = container.read(backgroundTasksProvider.notifier);
+    final trackedIndexer = LibraryIndexer(
+      db: db,
+      config: appConfig.library,
+      tagReader: tagReader,
+      getArtworkCacheDir: () async => artCacheDir,
+      tasks: tasks,
+    );
+    addTearDown(container.dispose);
+
+    final addedSummary = await trackedIndexer.scanLibrary();
+    expect(addedSummary.added, 0);
+    final idleTask = container.read(backgroundTasksProvider).single;
+    expect(idleTask.status, BackgroundTaskStatus.completed);
+    expect(idleTask.message, 'Up to date');
+
+    _writeFile(p.join(musicDir.path, 'new.mp3'), [7, 8, 9]);
+    await trackedIndexer.scanLibrary();
+    final addedTask = container.read(backgroundTasksProvider).single;
+    expect(addedTask.status, BackgroundTaskStatus.completed);
+    expect(addedTask.message, '1 added');
+
+    await db.close();
+    await expectLater(trackedIndexer.scanLibrary(), throwsA(anything));
+    final failedTask = container.read(backgroundTasksProvider).single;
+    expect(failedTask.status, BackgroundTaskStatus.failed);
+    expect(failedTask.message, isNotEmpty);
+
+    // Reopen so tearDown's db.close() runs on a valid handle.
+    db = await AppDatabase.open(path: p.join(tempDir.path, 'app.db'));
   });
 }

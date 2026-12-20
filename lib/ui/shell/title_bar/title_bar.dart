@@ -104,6 +104,9 @@ class const TitleBarWidgetBuilder({final bool previewOnly = false}) {
         ),
         ctx,
       ),
+      TitleBarWidgetType.backgroundTasksButton => TitleBarBackgroundTasksButton(
+        showWhenEmpty: previewOnly || ctx.isEditing,
+      ),
       TitleBarWidgetType.performanceButton => const TitleBarPerformanceButton(),
       TitleBarWidgetType.windowControls => TitleBarWindowControls(interactive: !previewOnly),
     };

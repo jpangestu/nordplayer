@@ -84,10 +84,9 @@ final class LibraryWatcher({
       if (_subscriptions.containsKey(entry.key)) continue;
       if (!_directoryExists(entry.value)) continue;
       try {
-        _subscriptions[entry.key] = _watchDirectory(entry.value).listen(
-          (event) => _handleEvent(event, entry.value),
-          onError: (Object _, StackTrace _) {},
-        );
+        _subscriptions[entry.key] = _watchDirectory(
+          entry.value,
+        ).listen((event) => _handleEvent(event, entry.value), onError: (Object _, StackTrace _) {});
       } on Object {
         continue;
       }
@@ -155,7 +154,7 @@ final class LibraryWatcher({
     try {
       await _onScanRequested();
     } on Object {
-      // LibraryIndexer records lastError on its progress notifier.
+      // LibraryIndexer reports failures via BackgroundTasksNotifier.
     } finally {
       _scanInFlight = false;
       if (_rescanPending && !_isDisposed && _config.watchDirectories.value) {

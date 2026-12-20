@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/painting.dart' show FileImage;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nordplayer/core/audio/audio.dart';
-import 'package:nordplayer/core/library/library_indexer.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/database/database.dart';
 import 'package:path/path.dart' as p;
@@ -26,18 +25,6 @@ final StreamProvider<List<Artist>> artistsProvider = StreamProvider<List<Artist>
 /// Cached path to the platform album artwork directory.
 final FutureProvider<Directory> albumArtCacheDirProvider = FutureProvider<Directory>((ref) {
   return getAlbumArtCacheDirectory();
-});
-
-/// Reactive progress snapshot from [LibraryIndexer].
-final Provider<LibraryIndexProgress> libraryIndexProgressProvider = Provider<LibraryIndexProgress>((
-  ref,
-) {
-  final indexer = ref.watch(libraryIndexerProvider);
-  final listenable = indexer.progress;
-  void listener() => ref.invalidateSelf();
-  listenable.addListener(listener);
-  ref.onDispose(() => listenable.removeListener(listener));
-  return listenable.value;
 });
 
 /// Converts a database [Track] into a playback [AudioTrack], attaching cached cover art if present.

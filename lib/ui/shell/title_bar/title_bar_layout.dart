@@ -9,6 +9,7 @@ enum const TitleBarWidgetType(final String label) {
   appLogo('App Logo'),
   appTitle('App Title'),
   performanceIndicator('Performance Readout'),
+  backgroundTasksButton('Background Tasks'),
   performanceButton('Performance Panel'),
   windowControls('Window Controls');
 
@@ -26,7 +27,7 @@ const Set<String> requiredTitleBarWidgetTypes = {'windowControls'};
 /// Default Nordplayer title bar layout:
 /// - Left (fit-content): App Logo + App Title
 /// - Center (1fr): flexible drag space with right-aligned Performance Readout
-/// - Actions (fit-content): Performance Panel popover toggle
+/// - Actions (fit-content): Background Tasks and Performance Panel popover toggles
 /// - Window Controls (fit-content): platform minimize / maximize / close buttons
 const LayoutNode defaultTitleBarLayout = SplitContainer(
   id: 'tb_root',
@@ -59,7 +60,10 @@ const LayoutNode defaultTitleBarLayout = SplitContainer(
       size: FitContentSize(),
       padding: EdgeInsets.only(right: 4.0),
       spacing: 4.0,
-      items: [LayoutWidgetItem(id: 'tb_w_perf_button', type: 'performanceButton')],
+      items: [
+        LayoutWidgetItem(id: 'tb_w_bg_tasks_button', type: 'backgroundTasksButton'),
+        LayoutWidgetItem(id: 'tb_w_perf_button', type: 'performanceButton'),
+      ],
     ),
     GroupContainer(
       id: 'tb_window_controls',
