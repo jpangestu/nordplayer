@@ -28,6 +28,7 @@ dependencies:
 
   # Third parties
   flutter_riverpod: ^3.4.3
+  haudiotagger: ^3.2.0
   lucide_icons_flutter: ^4.0.3
   mpv_audio_kit: ^0.8.1
   sqlite3: ^3.9.0
