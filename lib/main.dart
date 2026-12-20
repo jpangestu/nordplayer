@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:nordplayer/core/audio/audio.dart';
+import 'package:nordplayer/core/library/library.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/database/database.dart';
@@ -88,6 +89,7 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
         // Tear down native audio resources and flush debounced config changes before exit.
+        ref.read(libraryWatcherProvider).dispose();
         await Future.wait([
           ref.read(playbackControllerProvider).dispose(),
           ref.read(appDatabaseProvider).close(),
@@ -103,6 +105,17 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
       final preferredMode = ref.read(appConfigProvider).themeMode.value;
       _applyLiveWindowTheme(ref.read(appThemeProvider), preferredMode);
       _saveStartupWindowTheme(ref.read(staticThemeProvider), preferredMode);
+
+      // Start filesystem watchers and run an incremental startup scan when folders are configured.
+      ref.read(libraryWatcherProvider).start();
+      if (ref.read(appConfigProvider).library.directories.value.isNotEmpty) {
+        unawaited(
+          ref
+              .read(libraryIndexerProvider)
+              .scanLibrary()
+              .catchError((Object _) => const LibraryScanSummary()),
+        );
+      }
     });
   }
 
