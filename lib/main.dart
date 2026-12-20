@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
@@ -7,6 +8,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/database/database.dart';
 import 'package:nordplayer/theme/app_theme.dart';
 import 'package:nordplayer/ui/command_palette/command_palette_host.dart';
 import 'package:nordplayer/ui/shell/window_backdrop.dart';
@@ -44,6 +46,9 @@ void main() async {
     schemaVersion: currentSchemaVersion,
   );
 
+  final databaseDir = await getDatabaseDirectory();
+  final appDatabase = await AppDatabase.open(path: p.join(databaseDir.path, 'nordplayer.db'));
+
   runApp(
     ProviderScope(
       overrides: [
@@ -54,6 +59,10 @@ void main() async {
         layoutConfigProvider.overrideWith((ref) {
           ref.onDispose(layoutConfig.dispose);
           return layoutConfig;
+        }),
+        appDatabaseProvider.overrideWith((ref) {
+          ref.onDispose(() => unawaited(appDatabase.close()));
+          return appDatabase;
         }),
       ],
       child: const NordplayerApp(),
@@ -81,6 +90,7 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
         // Tear down native audio resources and flush debounced config changes before exit.
         await Future.wait([
           ref.read(playbackControllerProvider).dispose(),
+          ref.read(appDatabaseProvider).close(),
           ref.read(appConfigProvider).flush(),
           ref.read(layoutConfigProvider).flush(),
         ]);
