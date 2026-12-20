@@ -117,11 +117,17 @@ void main() {
         updatedAlbums.firstWhere((a) => a.title == 'Random Access Memories').artworkHash,
         'art_ram_v2',
       );
-      expect((await db.watchArtists().first).map((a) => a.name), [
+      final artists = await db.watchArtists().first;
+      expect(artists.map((a) => a.name), [
         'Daft Punk',
         'Kavinsky',
         'Pharrell Williams',
       ]);
+      expect((await db.loadTracksByAlbum(ramAlbum.id)).map((t) => t.title), ['Get Lucky']);
+      expect(
+        (await db.loadTracksByArtist(artists.first.id)).map((t) => t.title),
+        ['Nightcall', 'Get Lucky'],
+      );
     },
   );
 

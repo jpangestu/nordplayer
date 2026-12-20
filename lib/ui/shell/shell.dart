@@ -60,7 +60,10 @@ class _ShellState extends ConsumerState<Shell> {
         fallbackHeight: 220.0,
       ),
       ShellPanelType.content => _wrapFillPanel(
-        ClipRect(key: _mainContentKey, child: widget.child),
+        RepaintBoundary(
+          key: _mainContentKey,
+          child: ClipRect(child: widget.child),
+        ),
         ctx,
         fallbackWidth: 360.0,
         fallbackHeight: 240.0,

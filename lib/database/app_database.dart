@@ -232,6 +232,28 @@ final class AppDatabase {
         .map((rows) => [for (final row in rows) Artist.fromRow(row)]);
   }
 
+  /// Loads non-missing tracks for [albumId] ordered by disc, track number, and title.
+  Future<List<Track>> loadTracksByAlbum(int albumId) async {
+    final rows = await _db.getAll(
+      '$_selectTracksSql WHERE t.is_missing = 0 AND t.album_id = ? '
+      'ORDER BY t.disc_number, t.track_number, t.title COLLATE NOCASE, t.id',
+      [albumId],
+    );
+    return [for (final row in rows) Track.fromRow(row)];
+  }
+
+  /// Loads non-missing tracks credited to [artistId] ordered by album, disc, track number, and title.
+  Future<List<Track>> loadTracksByArtist(int artistId) async {
+    final rows = await _db.getAll(
+      '$_selectTracksSql '
+      'JOIN track_artists ta ON ta.track_id = t.id '
+      'WHERE t.is_missing = 0 AND ta.artist_id = ? '
+      'ORDER BY al.title COLLATE NOCASE, t.disc_number, t.track_number, t.title COLLATE NOCASE, t.id',
+      [artistId],
+    );
+    return [for (final row in rows) Track.fromRow(row)];
+  }
+
   /// Performs an FTS5 prefix search across non-missing track titles, artists, and albums.
   Future<List<Track>> searchTracks(String query, {int limit = 50}) async {
     final matchQuery = _buildFtsPrefixQuery(query);
