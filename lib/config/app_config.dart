@@ -137,6 +137,41 @@ final class LayoutEditorConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<double> leftBarWidth = builder.define('leftBarWidth', 260.0);
 }
 
+const List<String> defaultArtistDelimiters = [
+  ',',
+  ';',
+  '/',
+  '+',
+  '&',
+  'feat.',
+  'feat',
+  'ft.',
+  'ft',
+  'featuring',
+];
+
+const List<String> defaultArtistDelimiterExclusions = [
+  'Above & Beyond',
+  'AC/DC',
+  'Bondan Prakoso & Fade2Black',
+  'Brooks & Dunn',
+  'Bruce Springsteen & The E Street Band',
+  'Crosby, Stills, Nash & Young',
+  'Earth, Wind & Fire',
+  'Fitz & The Tantrums',
+  'Florence + The Machine',
+  'Hall & Oates',
+  'Katrina & The Waves',
+  'Kool & The Gang',
+  'Marina & The Diamonds',
+  'Mumford & Sons',
+  'Prince & The Revolution',
+  'Simon & Garfunkel',
+  'Sly & The Family Stone',
+  'Tom Petty & The Heartbreakers',
+  'Tyler, The Creator',
+];
+
 final class LibraryConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<List<String>> directories = builder.defineList('directories', const []);
   final ConfigEntry<List<String>> ignoredDirectories = builder.defineList(
@@ -146,11 +181,11 @@ final class LibraryConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<bool> watchDirectories = builder.define('watchDirectories', true);
   final ConfigEntry<List<String>> artistDelimiters = builder.defineList(
     'artistDelimiters',
-    const [],
+    defaultArtistDelimiters,
   );
   final ConfigEntry<List<String>> artistDelimiterExclusions = builder.defineList(
     'artistDelimiterExclusions',
-    const [],
+    defaultArtistDelimiterExclusions,
   );
 }
 

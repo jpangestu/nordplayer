@@ -41,6 +41,9 @@ int hashBytes64(List<int> bytes, [int seed = _fnvOffsetBasis64]) {
   return hash;
 }
 
+/// Computes a 16-character lowercase hex 64-bit FNV-1a hash over [bytes].
+String hashBytesHex64(List<int> bytes) => _formatHex64(hashBytes64(bytes));
+
 /// Formats a 64-bit integer as a zero-padded 16-character lowercase hex string.
 String _formatHex64(int hash) {
   final high = (hash >>> 32).toRadixString(16).padLeft(8, '0');

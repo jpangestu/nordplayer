@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -110,13 +111,17 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       execution: CommandAction(
         onRun: () async {
           final libraryDirectories = ref.read(libraryDirectoriesProvider);
+          final indexer = ref.read(libraryIndexerProvider);
           final paths = await getDirectoryPaths(confirmButtonText: 'Add Folders');
           final validPaths = [
             for (final path in paths)
               if (path != null && path.isNotEmpty) path,
           ];
           if (validPaths.isEmpty) return;
-          libraryDirectories.addDirectories(validPaths);
+          final results = libraryDirectories.addDirectories(validPaths);
+          if (results.any((r) => r is AddDirectoryAdded || r is AddDirectoryUnignored)) {
+            await indexer.scanLibrary();
+          }
         },
       ),
     ),
@@ -137,7 +142,12 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
                   category: '',
                   title: dir,
                   execution: CommandAction(
-                    onRun: () => ref.read(libraryDirectoriesProvider).removeDirectory(dir),
+                    onRun: () {
+                      final indexer = ref.read(libraryIndexerProvider);
+                      if (ref.read(libraryDirectoriesProvider).removeDirectory(dir)) {
+                        unawaited(indexer.scanLibrary());
+                      }
+                    },
                   ),
                 ),
             ];
@@ -153,13 +163,17 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
         execution: CommandAction(
           onRun: () async {
             final libraryDirectories = ref.read(libraryDirectoriesProvider);
+            final indexer = ref.read(libraryIndexerProvider);
             final paths = await getDirectoryPaths(confirmButtonText: 'Ignore Folders');
             final validPaths = [
               for (final path in paths)
                 if (path != null && path.isNotEmpty) path,
             ];
             if (validPaths.isEmpty) return;
-            libraryDirectories.addIgnoredDirectories(validPaths);
+            final results = libraryDirectories.addIgnoredDirectories(validPaths);
+            if (results.any((r) => r is AddIgnoredDirectoryAdded)) {
+              await indexer.scanLibrary();
+            }
           },
         ),
       ),
@@ -180,13 +194,34 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
                   category: '',
                   title: dir,
                   execution: CommandAction(
-                    onRun: () => ref.read(libraryDirectoriesProvider).removeIgnoredDirectory(dir),
+                    onRun: () {
+                      final indexer = ref.read(libraryIndexerProvider);
+                      if (ref.read(libraryDirectoriesProvider).removeIgnoredDirectory(dir)) {
+                        unawaited(indexer.scanLibrary());
+                      }
+                    },
                   ),
                 ),
             ];
           },
         ),
       ),
+    if (trackedDirs.isNotEmpty) ...[
+      PaletteCommand(
+        id: 'library.scan',
+        category: 'Library',
+        title: 'Scan Library',
+        keywords: const ['rescan', 'index', 'refresh', 'music', 'folders', 'tracks'],
+        execution: CommandAction(onRun: () => ref.read(libraryIndexerProvider).scanLibrary()),
+      ),
+      PaletteCommand(
+        id: 'library.reindex',
+        category: 'Library',
+        title: 'Reindex Metadata',
+        keywords: const ['tags', 'refresh', 'artists', 'albums', 'rebuild'],
+        execution: CommandAction(onRun: () => ref.read(libraryIndexerProvider).reindexAll()),
+      ),
+    ],
     PaletteCommand(
       id: 'library.watchDirectories.toggle',
       category: 'Library',

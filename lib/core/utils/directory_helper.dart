@@ -66,3 +66,14 @@ Future<Directory> getDatabaseDirectory() async {
   }
   return dir;
 }
+
+/// Get the cached album artwork directory inside the platform cache directory.
+Future<Directory> getAlbumArtCacheDirectory() async {
+  final cacheDir = await getApplicationCacheDirectory();
+  final dir = Directory(p.join(cacheDir.path, 'album_art'));
+
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir;
+}

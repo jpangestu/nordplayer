@@ -66,6 +66,27 @@ final class AppDatabase {
     ];
   }
 
+  /// Loads all non-missing tracks for forced metadata re-indexing.
+  Future<List<TrackFileMatch>> loadTracksForReindex() async {
+    final rows = await _db.getAll(
+      'SELECT id, file_path, path_key, last_modified_ms, file_size, content_hash '
+      'FROM tracks WHERE is_missing = 0',
+    );
+    return [
+      for (final row in rows)
+        TrackFileMatch(
+          trackId: row['id'] as int,
+          file: ScannedAudioFile(
+            filePath: row['file_path'] as String,
+            pathKey: row['path_key'] as String,
+            lastModifiedMs: row['last_modified_ms'] as int,
+            fileSize: row['file_size'] as int,
+            contentHash: row['content_hash'] as String,
+          ),
+        ),
+    ];
+  }
+
   /// Applies moved, missing, and restored track status changes from a scan in one transaction.
   Future<void> applyScanStatusChanges({
     List<TrackFileMatch> movedTracks = const [],
