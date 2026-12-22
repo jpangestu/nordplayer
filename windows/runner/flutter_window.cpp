@@ -2,11 +2,13 @@
 
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <flutter/method_result_functions.h>
 #include <flutter_windows.h>
 #include <shellapi.h>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
@@ -14,6 +16,8 @@
 namespace {
 
 constexpr UINT_PTR kFlutterViewCursorSubclassId = 1;
+constexpr UINT_PTR kCloseFallbackTimerId = 2;
+constexpr UINT kCloseFallbackTimeoutMs = 5000;
 
 HCURSOR ResolveStandardSystemCursor(const std::string& kind) {
   static const std::unordered_map<std::string, LPCWSTR> kCursors = {
@@ -81,7 +85,11 @@ void AdjustForAutoHideTaskbar(const RECT& monitor_rect, RECT* client_rect) {
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  if (is_alive_) {
+    *is_alive_ = false;
+  }
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -127,7 +135,11 @@ bool FlutterWindow::OnCreate() {
                         kFlutterViewCursorSubclassId,
                         reinterpret_cast<DWORD_PTR>(this));
   }
+  is_alive_ = std::make_shared<bool>(true);
+  close_requested_ = false;
+  allow_close_ = false;
   SetupMouseCursorChannel();
+  SetupLifecycleChannel();
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -198,6 +210,27 @@ void FlutterWindow::SetupMouseCursorChannel() {
       });
 }
 
+void FlutterWindow::SetupLifecycleChannel() {
+  lifecycle_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "nordplayer/lifecycle",
+          &flutter::StandardMethodCodec::GetInstance());
+}
+
+void FlutterWindow::FinishClose() {
+  HWND hwnd = GetHandle();
+  if (hwnd) {
+    ::KillTimer(hwnd, kCloseFallbackTimerId);
+  }
+  if (allow_close_) {
+    return;
+  }
+  allow_close_ = true;
+  if (hwnd) {
+    ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
+  }
+}
+
 LRESULT CALLBACK FlutterWindow::FlutterViewSubclassProc(
     HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
     UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
@@ -223,12 +256,16 @@ LRESULT CALLBACK FlutterWindow::FlutterViewSubclassProc(
 }
 
 void FlutterWindow::OnDestroy() {
+  if (is_alive_) {
+    *is_alive_ = false;
+  }
   if (flutter_view_hwnd_) {
     ::RemoveWindowSubclass(flutter_view_hwnd_, FlutterViewSubclassProc,
                            kFlutterViewCursorSubclassId);
     flutter_view_hwnd_ = nullptr;
   }
   cursor_channel_.reset();
+  lifecycle_channel_.reset();
 
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -286,6 +323,62 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         params->rgrc[0].left += border_x;
       }
       return 0;
+    }
+
+    // Intercept WM_CLOSE before Flutter's WindowsLifecycleManager so hidden
+    // unowned top-level windows (e.g. WinRT MediaPlayer SMTC) cannot bypass
+    // graceful Dart teardown.
+    case WM_CLOSE: {
+      if (allow_close_ || !lifecycle_channel_) {
+        ::DestroyWindow(hwnd);
+        return 0;
+      }
+      if (!close_requested_) {
+        close_requested_ = true;
+        ::SetTimer(hwnd, kCloseFallbackTimerId, kCloseFallbackTimeoutMs,
+                   nullptr);
+        auto alive = is_alive_;
+        lifecycle_channel_->InvokeMethod(
+            "onCloseRequested", nullptr,
+            std::make_unique<flutter::MethodResultFunctions<>>(
+                [this, alive](const flutter::EncodableValue* result) {
+                  if (!*alive) {
+                    return;
+                  }
+                  if (result && std::holds_alternative<bool>(*result) &&
+                      !std::get<bool>(*result)) {
+                    HWND current = GetHandle();
+                    if (current) {
+                      ::KillTimer(current, kCloseFallbackTimerId);
+                    }
+                    close_requested_ = false;
+                    return;
+                  }
+                  FinishClose();
+                },
+                [this, alive](const std::string&, const std::string&,
+                              const flutter::EncodableValue*) {
+                  if (!*alive) {
+                    return;
+                  }
+                  FinishClose();
+                },
+                [this, alive]() {
+                  if (!*alive) {
+                    return;
+                  }
+                  FinishClose();
+                }));
+      }
+      return 0;
+    }
+
+    case WM_TIMER: {
+      if (wparam == kCloseFallbackTimerId) {
+        FinishClose();
+        return 0;
+      }
+      break;
     }
 
     // Set minimum window size

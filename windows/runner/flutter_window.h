@@ -26,6 +26,8 @@ class FlutterWindow : public Win32Window {
 
  private:
   void SetupMouseCursorChannel();
+  void SetupLifecycleChannel();
+  void FinishClose();
   static LRESULT CALLBACK FlutterViewSubclassProc(
       HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
       UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
@@ -45,6 +47,15 @@ class FlutterWindow : public Win32Window {
   HCURSOR grabbing_cursor_ = nullptr;
   HCURSOR current_cursor_ = nullptr;
   bool cursor_hidden_ = false;
+
+  // Deterministic close-lifecycle channel so WM_CLOSE always awaits Dart
+  // shutdown (libmpv/watcher/DB/config cleanup) before DestroyWindow runs,
+  // even when WinRT/plugin helper windows skew Flutter's last-window check.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      lifecycle_channel_;
+  std::shared_ptr<bool> is_alive_ = std::make_shared<bool>(true);
+  bool close_requested_ = false;
+  bool allow_close_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -38,6 +38,8 @@ dependencies:
 dependency_overrides:
   typed_config:
     path: ../typed_config
+  mpv_audio_kit:
+    path: ../mpv_audio_kit
 
 dev_dependencies:
   flutter_test:

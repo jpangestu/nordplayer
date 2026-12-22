@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -79,23 +80,29 @@ class NordplayerApp extends ConsumerStatefulWidget {
 }
 
 class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindingObserver {
+  static const MethodChannel _windowLifecycleChannel = MethodChannel('nordplayer/lifecycle');
+
   late final AppLifecycleListener _lifecycleListener;
+  Future<void>? _cleanupFuture;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
+    if (Platform.isWindows) {
+      _windowLifecycleChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onCloseRequested') {
+          await _cleanupBeforeExit();
+          return true;
+        }
+        return null;
+      });
+    }
+
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
-        // Tear down native audio resources and flush debounced config changes before exit.
-        ref.read(libraryWatcherProvider).dispose();
-        await Future.wait([
-          ref.read(playbackControllerProvider).dispose(),
-          ref.read(appDatabaseProvider).close(),
-          ref.read(appConfigProvider).flush(),
-          ref.read(layoutConfigProvider).flush(),
-        ]);
+        await _cleanupBeforeExit();
         return AppExitResponse.exit;
       },
     );
@@ -129,8 +136,42 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
     }
   }
 
+  Future<void> _cleanupBeforeExit() {
+    if (_cleanupFuture != null) {
+      return _cleanupFuture!;
+    }
+    _cleanupFuture = _runCleanup();
+    return _cleanupFuture!;
+  }
+
+  Future<void> _runCleanup() async {
+    // Tear down native audio resources, watchers, DB, and flush debounced config changes before exit.
+    if (ref.read(libraryWatcherProvider.exists)) {
+      ref.read(libraryWatcherProvider).dispose();
+    }
+
+    Future<void> runSafe(Future<void> Function() task) async {
+      try {
+        await task();
+      } on Object {
+        // Best effort: one failing teardown step must not block remaining resource cleanup.
+      }
+    }
+
+    await Future.wait([
+      if (ref.read(playbackControllerProvider.exists))
+        runSafe(() => ref.read(playbackControllerProvider).dispose()),
+      runSafe(() => ref.read(appDatabaseProvider).close()),
+      runSafe(() => ref.read(appConfigProvider).flush()),
+      runSafe(() => ref.read(layoutConfigProvider).flush()),
+    ]);
+  }
+
   @override
   void dispose() {
+    if (Platform.isWindows) {
+      _windowLifecycleChannel.setMethodCallHandler(null);
+    }
     WidgetsBinding.instance.removeObserver(this);
     _lifecycleListener.dispose();
     super.dispose();
