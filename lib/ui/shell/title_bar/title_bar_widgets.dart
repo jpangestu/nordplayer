@@ -43,12 +43,8 @@ class const TitleBarAppTitle({super.key}) extends ConsumerWidget {
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: 'inter',
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: color,
-      ),
+      style: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(fontWeight: FontWeight.w600, color: color),
     );
   }
 }

@@ -759,7 +759,9 @@ class _CanvasViewportState extends State<CanvasViewport> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final dotColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.24);
     final cachedContent = RepaintBoundary(child: widget.child);
 
@@ -922,13 +924,11 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                     children: [
                                       Text(
                                         widget.contentLabel!,
-                                        style: TextStyle(
-                                          fontFamily: 'inter',
-                                          fontSize: 10.5,
+                                        style: textTheme.labelSmall?.copyWith(
                                           fontWeight: FontWeight.w600,
                                           letterSpacing: 0.7,
                                           color: colorScheme.onSurfaceVariant.withValues(
-                                            alpha: 0.8,
+                                            alpha: 0.75,
                                           ),
                                         ),
                                       ),
@@ -1108,7 +1108,9 @@ class const CanvasWindowSizeHud({
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final isSimulated = customSize != null || preset != WindowSizePreset.currentWindow;
     final label = customSize != null ? 'Custom' : preset.label;
     final dimsText = '${activeSize.width.round()} × ${activeSize.height.round()}';
@@ -1157,12 +1159,7 @@ class const CanvasWindowSizeHud({
                       const SizedBox(width: 6),
                       Text(
                         label,
-                        style: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: colorScheme.onSurface,
-                        ),
+                        style: textTheme.labelMedium?.copyWith(color: colorScheme.onSurface),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -1200,9 +1197,7 @@ class const CanvasWindowSizeHud({
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
                 child: Text(
                   'WINDOW SIZE',
-                  style: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 10.5,
+                  style: textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.7,
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
@@ -1310,9 +1305,7 @@ class const _WindowSizePresetRow({
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'inter',
-                      fontSize: 12,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                       color: colorScheme.onSurface,
                     ),

@@ -253,8 +253,8 @@ class const AppSemanticColors({
 }
 
 extension ColorPaletteExtension on ColorPalette {
-  /// Map color palette to material 3 ThemeData
-  ThemeData toThemeData({String? fontFamily, List<String>? fontFallbacks}) {
+  /// Map color palette to material 3 ThemeData using the macOS HIG typography scale.
+  ThemeData toThemeData({String fontFamily = 'inter', List<String>? fontFallbacks}) {
     final isDark = brightness == Brightness.dark;
 
     // Build the Material 3 ColorScheme
@@ -296,11 +296,21 @@ extension ColorPaletteExtension on ColorPalette {
           onError: isDark ? surface : Colors.white,
         );
 
+    final textTheme = _buildMacOsTextTheme(
+      colorScheme,
+      fontFamily: fontFamily,
+      fontFallbacks: fontFallbacks,
+    );
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFallbacks,
+      textTheme: textTheme,
+      tooltipTheme: TooltipThemeData(
+        textStyle: textTheme.labelMedium?.copyWith(color: colorScheme.onInverseSurface),
+      ),
       scaffoldBackgroundColor: surface,
 
       sliderTheme: const SliderThemeData(
@@ -320,4 +330,46 @@ extension ColorPaletteExtension on ColorPalette {
       extensions: [AppSemanticColors(success: success, warning: warning, info: info, error: error)],
     );
   }
+}
+
+/// Maps Apple's macOS HIG typography scale into Material 3 [TextTheme] slots.
+/// https://developer.apple.com/design/human-interface-guidelines/typography#macOS-built-in-text-styles
+///
+/// Sets [fontFamily] and [fontFallbacks] on every style so non-widget consumers such as
+/// [TextPainter] also resolve the default app font.
+TextTheme _buildMacOsTextTheme(
+  ColorScheme colorScheme, {
+  required String fontFamily,
+  List<String>? fontFallbacks,
+}) {
+  TextStyle style(double fontSize, double lineHeight, FontWeight fontWeight, Color color) =>
+      TextStyle(
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallbacks,
+        fontSize: fontSize,
+        height: lineHeight / fontSize,
+        fontWeight: fontWeight,
+        color: color,
+      );
+
+  final onSurface = colorScheme.onSurface;
+  final onSurfaceVariant = colorScheme.onSurfaceVariant;
+
+  return TextTheme(
+    displayLarge: style(34, 41, FontWeight.w700, onSurface), // Hero Display
+    displayMedium: style(26, 32, FontWeight.w700, onSurface), // Large Title Emphasized
+    displaySmall: style(26, 32, FontWeight.w400, onSurface), // Large Title
+    headlineLarge: style(22, 26, FontWeight.w400, onSurface), // Title 1
+    headlineMedium: style(17, 22, FontWeight.w400, onSurface), // Title 2
+    headlineSmall: style(15, 20, FontWeight.w400, onSurface), // Title 3
+    titleLarge: style(22, 26, FontWeight.w600, onSurface), // Title 1 Emphasized
+    titleMedium: style(15, 20, FontWeight.w600, onSurface), // Title 3 Emphasized
+    titleSmall: style(13, 16, FontWeight.w600, onSurface), // Headline / Body Emphasized
+    bodyLarge: style(13, 16, FontWeight.w400, onSurface), // Body
+    bodyMedium: style(13, 16, FontWeight.w400, onSurface), // Body
+    bodySmall: style(11, 14, FontWeight.w400, onSurfaceVariant), // Subheadline
+    labelLarge: style(12, 16, FontWeight.w500, onSurface), // Callout Medium
+    labelMedium: style(11, 14, FontWeight.w500, onSurfaceVariant), // Subheadline Medium
+    labelSmall: style(10, 13, FontWeight.w500, onSurfaceVariant), // Caption 1 Medium
+  );
 }

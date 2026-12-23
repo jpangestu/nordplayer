@@ -323,12 +323,8 @@ class const _DropToRemovePill({
                 const SizedBox(width: 7),
                 Text(
                   'Drop to remove',
-                  style: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: fgColor,
-                  ),
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(fontWeight: FontWeight.w600, color: fgColor),
                 ),
               ],
             ),

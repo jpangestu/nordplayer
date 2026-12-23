@@ -58,8 +58,7 @@ class const WiredAlbumArt({
               size: size,
               image: effectiveTrack?.artwork,
               cornerRadius: cornerRadius,
-              decodeMaxExtent:
-                  decodeMaxExtent ?? (size <= 192 ? 192 : (size <= 512 ? 512 : 768)),
+              decodeMaxExtent: decodeMaxExtent ?? (size <= 192 ? 192 : (size <= 512 ? 512 : 768)),
               showShadow: showShadow,
               onTap: onTap,
             );
@@ -623,9 +622,8 @@ class const TrackTitle({
       text: title,
       textAlign: textAlign,
       style: baseStyle?.copyWith(
-        fontWeight: baseStyle.fontWeight ?? (isIdle ? FontWeight.w500 : FontWeight.w600),
+        fontWeight: style?.fontWeight ?? (isIdle ? FontWeight.w500 : FontWeight.w600),
         color: color,
-        height: baseStyle.height ?? 1.25,
       ),
       onTap: onTap,
     );
@@ -648,10 +646,7 @@ class const TrackArtist({
     return _InteractiveLabel(
       text: artist,
       textAlign: textAlign,
-      style: baseStyle?.copyWith(
-        color: baseStyle.color ?? theme.colorScheme.onSurfaceVariant,
-        height: baseStyle.height ?? 1.25,
-      ),
+      style: baseStyle?.copyWith(color: style?.color ?? theme.colorScheme.onSurfaceVariant),
       onTap: onTap,
     );
   }
@@ -675,8 +670,7 @@ class const TrackAlbum({
       text: hasAlbum ? album! : 'Unknown Album',
       textAlign: textAlign,
       style: baseStyle?.copyWith(
-        color: baseStyle.color ?? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72),
-        height: baseStyle.height ?? 1.2,
+        color: style?.color ?? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72),
       ),
       onTap: hasAlbum ? onTap : null,
     );

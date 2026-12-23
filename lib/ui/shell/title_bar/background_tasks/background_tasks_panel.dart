@@ -94,12 +94,8 @@ class const _BackgroundTaskItem({required final BackgroundTask task}) extends Co
                 task.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'inter',
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface,
-                ),
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurface),
               ),
             ),
             if (isRunning && progress != null)

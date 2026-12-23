@@ -43,12 +43,10 @@ class const EditorPanelHeader({super.key, required final String title, final Wid
         children: [
           Text(
             title,
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: 11,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
               fontWeight: FontWeight.w600,
               letterSpacing: 0.7,
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
             ),
           ),
           if (trailing != null) ...[
@@ -131,12 +129,8 @@ class const EditorWidgetDragFeedback({super.key, required final String label})
             const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
-                fontFamily: 'inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onSurface,
-              ),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurface),
             ),
           ],
         ),
@@ -150,26 +144,25 @@ class const EditorWidgetDragFeedback({super.key, required final String label})
 class const InspectorSection({
   super.key,
   required final String title,
+  final Widget? trailing,
   required final List<Widget> children,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final titleWidget = Text(
+      title,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: colorScheme.onSurface.withValues(alpha: 0.85),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
-        Text(
-          title,
-          style: TextStyle(
-            fontFamily: 'inter',
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.65,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-          ),
-        ),
+        SizedBox(height: 20, child: Row(children: [titleWidget, const Spacer(), ?trailing])),
         const SizedBox(height: 6),
         ...children,
       ],
@@ -186,18 +179,7 @@ class const InspectorPropertyRow({
   Widget build(BuildContext context) {
     return Row(
       children: [
-        SizedBox(
-          width: 58,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+        SizedBox(width: 58, child: Text(label, style: Theme.of(context).textTheme.labelMedium)),
         Expanded(child: child),
       ],
     );
@@ -261,9 +243,7 @@ class const InspectorSegmentedControl<T>({
                     if (option.label != null)
                       Text(
                         option.label!,
-                        style: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: 11,
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                           color: foreground,
                         ),
@@ -335,12 +315,7 @@ class const InspectorActionButton({
                       child: Text(
                         label!,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: foreground,
-                        ),
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: foreground),
                       ),
                     ),
                   ],
@@ -401,7 +376,7 @@ class const InspectorNumberInput({
       textAlign: TextAlign.right,
       fontFamily: 'jetbrains_mono',
       fontSize: 11,
-      placeholderFontSize: 10.5,
+      placeholderFontSize: 10,
       keyboardType: TextInputType.numberWithOptions(decimal: decimal),
       inputFormatters: [
         FilteringTextInputFormatter.allow(decimal ? RegExp(r'[0-9.]') : RegExp(r'[0-9]')),
@@ -447,9 +422,9 @@ class const InspectorTextInput({
   final String? placeholder,
   required final bool enabled,
   final TextAlign textAlign = TextAlign.left,
-  final String fontFamily = 'inter',
-  final double fontSize = 11.5,
-  final double placeholderFontSize = 11.5,
+  final String? fontFamily,
+  final double? fontSize,
+  final double? placeholderFontSize,
   final TextInputType? keyboardType,
   final List<TextInputFormatter>? inputFormatters,
   final VoidCallback? onClear,
@@ -530,7 +505,9 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final focused = _focusNode.hasFocus;
 
     return Listener(
@@ -576,10 +553,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                       padding: const EdgeInsets.only(left: 7, right: 5),
                       child: Text(
                         widget.prefix!,
-                        style: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
+                        style: textTheme.labelSmall?.copyWith(
                           color: colorScheme.onSurfaceVariant.withValues(
                             alpha: widget.enabled ? 0.8 : 0.4,
                           ),
@@ -601,7 +575,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                         if (text != widget.value) widget.onCommit(text, _controller);
                         _focusNode.unfocus();
                       },
-                      style: TextStyle(
+                      style: textTheme.bodySmall?.copyWith(
                         fontFamily: widget.fontFamily,
                         fontSize: widget.fontSize,
                         color: widget.enabled
@@ -615,11 +589,15 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                         isCollapsed: true,
                         border: InputBorder.none,
                         hintText: widget.placeholder,
-                        hintStyle: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: widget.placeholderFontSize,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
-                        ),
+                        hintStyle:
+                            (widget.placeholderFontSize != null
+                                    ? textTheme.labelSmall?.copyWith(
+                                        fontSize: widget.placeholderFontSize,
+                                      )
+                                    : textTheme.bodySmall)
+                                ?.copyWith(
+                                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+                                ),
                       ),
                     ),
                   ),

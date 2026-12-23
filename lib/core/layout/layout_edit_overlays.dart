@@ -34,12 +34,8 @@ class const ContainerDragFeedback({super.key, required final String label})
             const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
-                fontFamily: 'jetbrains_mono',
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onPrimary,
-              ),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onPrimary),
             ),
           ],
         ),

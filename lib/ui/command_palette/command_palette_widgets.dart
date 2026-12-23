@@ -14,7 +14,9 @@ class const CommandPaletteBreadcrumb({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final row = Row(
       children: [
         InkWell(
@@ -36,9 +38,7 @@ class const CommandPaletteBreadcrumb({
             breadcrumb,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: standalone ? 13 : 11.5,
+            style: (standalone ? textTheme.bodyMedium : textTheme.labelMedium)?.copyWith(
               fontWeight: FontWeight.w500,
               color: standalone ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
             ),
@@ -67,7 +67,9 @@ class const CommandPaletteSearchInput({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     return SizedBox(
       height: _headerHeight,
       child: Padding(
@@ -82,15 +84,13 @@ class const CommandPaletteSearchInput({
                 controller: controller,
                 focusNode: focusNode,
                 onTapOutside: (_) {},
-                style: TextStyle(fontFamily: 'inter', fontSize: 14, color: colorScheme.onSurface),
+                style: textTheme.headlineSmall,
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.zero,
                   hintText: placeholder,
-                  hintStyle: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 14,
+                  hintStyle: textTheme.headlineSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
                   ),
                 ),
@@ -108,13 +108,17 @@ class const CommandPaletteValidationBanner({super.key, required final String mes
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       color: colorScheme.error.withValues(alpha: 0.10),
       child: Text(
         message,
-        style: TextStyle(fontFamily: 'inter', fontSize: 12, color: colorScheme.error),
+        style: theme.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w400,
+          color: colorScheme.error,
+        ),
       ),
     );
   }
@@ -131,7 +135,9 @@ class const CommandPaletteRow({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final command = result.command;
     final hasSubPage =
         command.execution is CommandSubmenu || command.execution is CommandNumberInput;
@@ -153,7 +159,14 @@ class const CommandPaletteRow({
           ),
           child: Row(
             children: [
-              Expanded(child: _buildHighlightedLabel(command, result.matchedIndices, colorScheme)),
+              Expanded(
+                child: _buildHighlightedLabel(
+                  command,
+                  result.matchedIndices,
+                  colorScheme,
+                  textTheme,
+                ),
+              ),
               if (command.currentValue != null) ...[
                 const SizedBox(width: 8),
                 Container(
@@ -205,6 +218,7 @@ class const CommandPaletteRow({
     PaletteCommand command,
     List<int> matchedIndices,
     ColorScheme colorScheme,
+    TextTheme textTheme,
   ) {
     final fullLabel = command.fullLabel;
     if (fullLabel.isEmpty) return const SizedBox.shrink();
@@ -217,9 +231,7 @@ class const CommandPaletteRow({
     bool isMatchAt(int i) => matchSet?.contains(i) ?? false;
     bool isCategoryAt(int i) => i < categoryEnd;
 
-    TextStyle styleFor(bool isMatch, bool isCategory) => TextStyle(
-      fontFamily: 'inter',
-      fontSize: 13,
+    TextStyle? styleFor(bool isMatch, bool isCategory) => textTheme.bodyMedium?.copyWith(
       fontWeight: isMatch ? FontWeight.w600 : FontWeight.w400,
       color: isMatch
           ? colorScheme.primary
@@ -248,11 +260,7 @@ class const CommandPaletteRow({
       TextSpan(text: fullLabel.substring(runStart), style: styleFor(prevMatch, prevCategory)),
     );
 
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(children: spans),
-    );
+    return Text.rich(TextSpan(children: spans), maxLines: 1, overflow: TextOverflow.ellipsis);
   }
 }
 
@@ -261,10 +269,9 @@ class const CommandPaletteFooter({super.key, required final bool isNested})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final hintStyle = TextStyle(
-      fontFamily: 'inter',
-      fontSize: 11,
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hintStyle = theme.textTheme.bodySmall?.copyWith(
       color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
     );
     return Center(

@@ -196,11 +196,8 @@ class const _MetricRow({
           ],
           Text(
             metric.label,
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: metric.isSubRow ? 11 : 12,
-              color: labelColor,
-            ),
+            style: (metric.isSubRow ? theme.textTheme.bodySmall : theme.textTheme.labelLarge)
+                ?.copyWith(fontWeight: FontWeight.w400, color: labelColor),
           ),
 
           const Spacer(),

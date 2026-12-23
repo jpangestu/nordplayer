@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 class const SettingsView({super.key}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -21,10 +22,7 @@ class const SettingsView({super.key}) extends ConsumerWidget {
             const SizedBox(height: 10),
             Text(
               'Settings',
-              style: TextStyle(
-                fontFamily: 'inter',
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
+              style: theme.textTheme.titleMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
               ),
             ),

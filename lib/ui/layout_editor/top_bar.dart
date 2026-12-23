@@ -219,7 +219,9 @@ class const _ZoneSwitcher({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final hasAnyDirty = dirtyZones.isNotEmpty;
 
     return Popover(
@@ -252,12 +254,7 @@ class const _ZoneSwitcher({
                       const SizedBox(width: 7),
                       Text(
                         activeZone.label,
-                        style: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
+                        style: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       if (hasAnyDirty) ...[const SizedBox(width: 6), const _DirtyDot()],
                       const SizedBox(width: 5),
@@ -285,9 +282,7 @@ class const _ZoneSwitcher({
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
                 child: Text(
                   'LAYOUT ZONE',
-                  style: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 10.5,
+                  style: textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.7,
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
@@ -362,11 +357,8 @@ class const _ZoneOptionRow({
                               zone.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'inter',
-                                fontSize: 12.5,
+                              style: Theme.of(context).textTheme.labelLarge?.copyWith(
                                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                color: colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -378,11 +370,8 @@ class const _ZoneOptionRow({
                         zone.description,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'inter',
-                          fontSize: 11,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
                       ),
                     ],
                   ),

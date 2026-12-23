@@ -525,9 +525,7 @@ class _TreeRowState extends State<_TreeRow> {
                       : Text(
                           entry.label,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'inter',
-                            fontSize: 12,
+                          style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                             color: textColor,
                           ),
@@ -640,12 +638,7 @@ class _InlineRenameFieldState extends State<_InlineRenameField> {
           widget.onCommit(text, refocusTree: true);
         }
       },
-      style: TextStyle(
-        fontFamily: 'inter',
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        color: colorScheme.onSurface,
-      ),
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colorScheme.onSurface),
       cursorWidth: 1.2,
       cursorColor: colorScheme.primary,
       decoration: InputDecoration(
@@ -846,9 +839,7 @@ class const _WidgetRow({
                   child: Text(
                     descriptor.label,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'inter',
-                      fontSize: 12,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       fontWeight: isPlaced ? FontWeight.w500 : FontWeight.w400,
                       color: labelColor,
                     ),

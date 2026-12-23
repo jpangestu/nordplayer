@@ -932,7 +932,7 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
                 softWrap: false,
                 overflow: .ellipsis,
                 style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(fontSize: 10, color: frame.emptyLabelColor),
+                    ?.copyWith(color: frame.emptyLabelColor),
               ),
             ),
           )

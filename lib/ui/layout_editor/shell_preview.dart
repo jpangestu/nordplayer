@@ -126,12 +126,8 @@ class const _ShellPlaceholderCard({required final String label}) extends Statele
             const SizedBox(width: 8),
             Text(
               label,
-              style: TextStyle(
-                fontFamily: 'inter',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ],
         ),

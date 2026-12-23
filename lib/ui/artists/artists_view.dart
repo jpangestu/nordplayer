@@ -10,9 +10,9 @@ import 'package:nordplayer/database/database.dart';
 class const ArtistsView({super.key}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final titleStyle = TextStyle(fontSize: 13, color: colorScheme.onSurface);
-    final subtitleStyle = TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant);
+    final textTheme = Theme.of(context).textTheme;
+    final titleStyle = textTheme.bodyMedium;
+    final subtitleStyle = textTheme.bodySmall;
 
     final artistsAsync = ref.watch(artistsProvider);
     final artCacheDir = ref.watch(albumArtCacheDirProvider).value;

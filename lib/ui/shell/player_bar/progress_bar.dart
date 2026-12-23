@@ -94,8 +94,13 @@ class _ProgressBarState extends State<ProgressBar> {
             theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onInverseSurface,
               fontWeight: FontWeight.bold,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ) ??
-            TextStyle(color: theme.colorScheme.onInverseSurface, fontWeight: FontWeight.bold);
+            TextStyle(
+              color: theme.colorScheme.onInverseSurface,
+              fontWeight: FontWeight.bold,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            );
         final textScaler = MediaQuery.textScalerOf(overlayContext);
 
         return IgnorePointer(
@@ -330,7 +335,7 @@ class const _RawProgressBar({
         thumbRadius: resolvedThumbRadius,
         thumbGlowRadius: resolvedThumbGlowRadius,
         timeLabelPadding: config.timeLabelPadding,
-        timeLabelTextStyle: config.timeLabelTextStyle ?? theme.textTheme.bodyMedium,
+        timeLabelTextStyle: config.timeLabelTextStyle ?? theme.textTheme.bodySmall,
         textScaler: MediaQuery.textScalerOf(context),
       ),
     );

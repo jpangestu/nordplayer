@@ -595,7 +595,9 @@ class const _UnsavedChangesDialog({required final List<LayoutZone> dirtyZones})
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final zoneSummary = _formatZoneList();
 
     return Dialog(
@@ -626,23 +628,13 @@ class const _UnsavedChangesDialog({required final List<LayoutZone> dirtyZones})
                 children: [
                   Icon(LucideIcons.triangleAlert, size: 16, color: colorScheme.primary),
                   const SizedBox(width: 8),
-                  Text(
-                    'Unsaved changes',
-                    style: TextStyle(
-                      fontFamily: 'inter',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
+                  Text('Unsaved changes', style: textTheme.titleMedium),
                 ],
               ),
               const SizedBox(height: 10),
               Text(
                 'You have unsaved changes in $zoneSummary. Save them before closing?',
-                style: TextStyle(
-                  fontFamily: 'inter',
-                  fontSize: 12.5,
+                style: textTheme.bodyMedium?.copyWith(
                   height: 1.45,
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -710,12 +702,8 @@ class const _DialogActionButton({
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           child: Text(
             label,
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: 12,
-              fontWeight: fontWeight,
-              color: foreground,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: fontWeight, color: foreground),
           ),
         ),
       ),

@@ -906,7 +906,9 @@ class const _ContextMenuActionRow({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final disabledColor = colorScheme.onSurface.withValues(alpha: 0.36);
 
     final bgColor = !interactive || !highlighted
@@ -954,12 +956,7 @@ class const _ContextMenuActionRow({
                   label,
                   maxLines: 1,
                   overflow: .ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 12.5,
-                    fontWeight: .w400,
-                    color: fgColor,
-                  ),
+                  style: textTheme.labelLarge?.copyWith(fontWeight: .w400, color: fgColor),
                 ),
               ),
               if (showTrailingCheck) ...[
@@ -975,10 +972,7 @@ class const _ContextMenuActionRow({
                 Text(
                   shortcut,
                   maxLines: 1,
-                  style: TextStyle(
-                    fontFamily: 'inter',
-                    fontSize: 11,
-                    fontWeight: .w400,
+                  style: textTheme.bodySmall?.copyWith(
                     color: interactive
                         ? colorScheme.onSurfaceVariant.withValues(alpha: 0.72)
                         : colorScheme.onSurface.withValues(alpha: 0.3),
@@ -1024,9 +1018,7 @@ class const _ContextMenuHeaderRow({super.key, required final String label})
         label.toUpperCase(),
         maxLines: 1,
         overflow: .ellipsis,
-        style: TextStyle(
-          fontFamily: 'inter',
-          fontSize: 10,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
           fontWeight: .w600,
           letterSpacing: 0.65,
           color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),

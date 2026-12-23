@@ -96,7 +96,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final resolved = resolvePalettePageItems(
       page: _activePage,
       rootCommands: buildAppCommands(ref),
@@ -158,7 +160,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                     ),
                   Flexible(
                     key: const ValueKey('command_palette_results'),
-                    child: _buildResultsList(colorScheme),
+                    child: _buildResultsList(colorScheme, textTheme),
                   ),
                   Divider(
                     height: 1,
@@ -175,18 +177,14 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     );
   }
 
-  Widget _buildResultsList(ColorScheme colorScheme) {
+  Widget _buildResultsList(ColorScheme colorScheme, TextTheme textTheme) {
     if (_visibleResults.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
         child: Center(
           child: Text(
             'No matching commands',
-            style: TextStyle(
-              fontFamily: 'inter',
-              fontSize: 13,
-              color: colorScheme.onSurfaceVariant,
-            ),
+            style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
         ),
       );

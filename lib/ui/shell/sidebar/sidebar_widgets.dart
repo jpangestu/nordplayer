@@ -33,12 +33,8 @@ class const SidebarNavItem({
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: 'inter',
-        fontSize: 13,
-        fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-        color: textColor,
-      ),
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(fontWeight: isActive ? FontWeight.w600 : FontWeight.w500, color: textColor),
     );
 
     return Material(

@@ -10,14 +10,12 @@ import 'package:nordplayer/database/database.dart';
 class const LibraryView({super.key}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final titleStyle = TextStyle(fontSize: 13, color: colorScheme.onSurface);
-    final selectedTitleStyle = TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-      color: colorScheme.primary,
-    );
-    final subtitleStyle = TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final titleStyle = textTheme.bodyMedium;
+    final selectedTitleStyle = textTheme.titleSmall?.copyWith(color: colorScheme.primary);
+    final subtitleStyle = textTheme.bodySmall;
     final selectedBg = colorScheme.primaryContainer.withValues(alpha: 0.4);
 
     final tracksAsync = ref.watch(tracksProvider);
