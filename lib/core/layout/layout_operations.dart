@@ -111,7 +111,8 @@ abstract final class LayoutOps {
 
   /// Normalizes the tree to preserve invariants:
   /// - Replaces empty [SplitContainer]s with an empty [GroupContainer].
-  /// - Unwraps any [SplitContainer] with a single child (promoting that child while keeping the split's size).
+  /// - Unwraps any [SplitContainer] with a single child (promoting that child while keeping the
+  ///   split's size, and preserving the split's bounds if the child has none).
   /// - Preserves nested same-axis [SplitContainer]s so multi-pane sections can carry their own size,
   ///   spacing, and padding.
   static LayoutNode normalize(LayoutNode node) {
@@ -121,11 +122,20 @@ abstract final class LayoutOps {
     final normalizedChildren = [for (final child in split.children) normalize(child)];
 
     if (normalizedChildren.isEmpty) {
-      return GroupContainer(id: split.id, name: split.name, size: split.size, axis: split.axis);
+      return GroupContainer(
+        id: split.id,
+        name: split.name,
+        size: split.size,
+        bounds: split.bounds,
+        axis: split.axis,
+      );
     }
 
     if (normalizedChildren.length == 1) {
-      return normalizedChildren.first.withSize(split.size);
+      final promoted = normalizedChildren.first.withSize(split.size);
+      return promoted.bounds.isEmpty && !split.bounds.isEmpty
+          ? promoted.withBounds(split.bounds)
+          : promoted;
     }
 
     return split.copyWith(children: normalizedChildren);
@@ -136,9 +146,10 @@ abstract final class LayoutOps {
   /// - Groups that become empty because their widgets were pruned are dropped (intentionally empty
   ///   spacer groups are preserved).
   /// - Empty splits cascade upward and return `null`.
-  /// - Single-child splits unwrap when [SplitContainer.padding] is zero and
-  ///   [SplitContainer.mainAlignment] is [LayoutAlign.start]; otherwise the wrapper is kept to
-  ///   preserve padding and alignment.
+  /// - Single-child splits unwrap when [SplitContainer.padding] is zero,
+  ///   [SplitContainer.mainAlignment] is [LayoutAlign.start],
+  ///   [SplitContainer.crossAlignment] is [LayoutCrossAlign.stretch], and
+  ///   [SplitContainer.bounds] is empty; otherwise the wrapper is kept to preserve its layout rules.
   static LayoutNode? pruneWidgetTypes(LayoutNode root, Set<String> hiddenTypes) {
     if (hiddenTypes.isEmpty) return root;
 
@@ -164,7 +175,12 @@ abstract final class LayoutOps {
           if (!changed) return node;
           if (nextChildren.isEmpty) return null;
           if (nextChildren.length == 1) {
-            return node.padding == EdgeInsets.zero && node.mainAlignment == LayoutAlign.start
+            final canUnwrap =
+                node.padding == EdgeInsets.zero &&
+                node.mainAlignment == LayoutAlign.start &&
+                node.crossAlignment == LayoutCrossAlign.stretch &&
+                node.bounds.isEmpty;
+            return canUnwrap
                 ? nextChildren.first.withSize(node.size)
                 : node.copyWith(children: nextChildren);
           }

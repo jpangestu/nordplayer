@@ -11,13 +11,16 @@ class SplitParentData extends ContainerBoxParentData<RenderBox> {
   bool isHandle = false;
   int index = 0;
   LayoutSize paneSize = const FlexSize(1.0);
+  LayoutBounds paneBounds = LayoutBounds.none;
 }
 
-/// Marks a child of [SplitLayoutBox] as a layout pane at [index] with sizing spec [paneSize].
+/// Marks a child of [SplitLayoutBox] as a layout pane at [index] with sizing spec [paneSize]
+/// and optional 2D [paneBounds].
 class const SplitPaneSlot({
   super.key,
   required final int index,
   required final LayoutSize paneSize,
+  final LayoutBounds paneBounds = LayoutBounds.none,
   required super.child,
 }) extends ParentDataWidget<SplitParentData> {
   @override
@@ -34,6 +37,10 @@ class const SplitPaneSlot({
     }
     if (pd.paneSize != paneSize) {
       pd.paneSize = paneSize;
+      needsLayout = true;
+    }
+    if (pd.paneBounds != paneBounds) {
+      pd.paneBounds = paneBounds;
       needsLayout = true;
     }
     if (needsLayout) {
@@ -75,6 +82,7 @@ class const SplitLayoutBox({
   super.key,
   required final LayoutAxis axis,
   final LayoutAlign mainAlignment = LayoutAlign.start,
+  final LayoutCrossAlign crossAlignment = LayoutCrossAlign.stretch,
   required final double spacing,
   final Color? dividerColor,
   final double dividerThickness = 1.0,
@@ -85,6 +93,7 @@ class const SplitLayoutBox({
     return RenderSplitLayout(
       axis: axis,
       mainAlignment: mainAlignment,
+      crossAlignment: crossAlignment,
       spacing: spacing,
       dividerColor: dividerColor,
       dividerThickness: dividerThickness,
@@ -96,6 +105,7 @@ class const SplitLayoutBox({
     renderObject
       ..axis = axis
       ..mainAlignment = mainAlignment
+      ..crossAlignment = crossAlignment
       ..spacing = spacing
       ..dividerColor = dividerColor
       ..dividerThickness = dividerThickness;
@@ -110,11 +120,12 @@ class const SplitLayoutBox({
 /// 1. Measure [FitContentSize] panes with loose main constraints.
 /// 2. Solve exact pixel extents for every pane via [solveSplitExtents].
 /// 3. Lay out remaining (or resized) panes with tight solved extents.
-/// 4. Position panes sequentially with [spacing] and [mainAlignment].
+/// 4. Position panes sequentially with [spacing], [mainAlignment], and [crossAlignment].
 /// 5. Position overlaid resize handles centered on inter-pane seams.
 class RenderSplitLayout({
   required LayoutAxis axis,
   LayoutAlign mainAlignment = LayoutAlign.start,
+  LayoutCrossAlign crossAlignment = LayoutCrossAlign.stretch,
   required double spacing,
   Color? dividerColor,
   double dividerThickness = 1.0,
@@ -135,6 +146,13 @@ class RenderSplitLayout({
   set mainAlignment(LayoutAlign value) {
     if (_mainAlignment == value) return;
     _mainAlignment = value;
+    markNeedsLayout();
+  }
+
+  LayoutCrossAlign _crossAlignment = crossAlignment;
+  set crossAlignment(LayoutCrossAlign value) {
+    if (_crossAlignment == value) return;
+    _crossAlignment = value;
     markNeedsLayout();
   }
 
@@ -198,9 +216,48 @@ class RenderSplitLayout({
     }
 
     final isHorizontal = _axis == LayoutAxis.horizontal;
+    final crossAxis = _axis.opposite;
+    double mainOf(Size s) => isHorizontal ? s.width : s.height;
+    double crossOf(Size s) => isHorizontal ? s.height : s.width;
+    final minMain = isHorizontal ? constraints.minWidth : constraints.minHeight;
     final maxMain = isHorizontal ? constraints.maxWidth : constraints.maxHeight;
+    final minCross = isHorizontal ? constraints.minHeight : constraints.minWidth;
     final maxCross = isHorizontal ? constraints.maxHeight : constraints.maxWidth;
     final totalSpacing = panes.length > 1 ? _spacing * (panes.length - 1) : 0.0;
+
+    ({double min, double max}) resolvePaneCrossConstraints(LayoutBounds paneBounds) {
+      final range = paneBounds.resolveAxisRange(crossAxis, limit: maxCross);
+      if (maxCross.isFinite && _crossAlignment == LayoutCrossAlign.stretch) {
+        return (min: range.max, max: range.max);
+      }
+      return range;
+    }
+
+    BoxConstraints makePaneConstraints({
+      required ({double min, double max}) main,
+      required ({double min, double max}) cross,
+    }) => isHorizontal
+        ? BoxConstraints(
+            minWidth: main.min,
+            maxWidth: main.max,
+            minHeight: cross.min,
+            maxHeight: cross.max,
+          )
+        : BoxConstraints(
+            minWidth: cross.min,
+            maxWidth: cross.max,
+            minHeight: main.min,
+            maxHeight: main.max,
+          );
+
+    double resolveCrossExtent(double measuredCrossMax) {
+      if (maxCross.isFinite) {
+        return (_crossAlignment == LayoutCrossAlign.stretch || minCross >= maxCross)
+            ? maxCross
+            : math.max(minCross, math.min(maxCross, measuredCrossMax));
+      }
+      return math.max(minCross, measuredCrossMax);
+    }
 
     late final List<double> extents;
     late final double usedMain;
@@ -213,94 +270,83 @@ class RenderSplitLayout({
       var crossMax = 0.0;
       for (var i = 0; i < panes.length; i++) {
         final pane = panes[i];
-        final paneConstraints = isHorizontal
-            ? BoxConstraints(
-                minHeight: maxCross.isFinite ? maxCross : 0.0,
-                maxHeight: maxCross.isFinite ? maxCross : double.infinity,
-              )
-            : BoxConstraints(
-                minWidth: maxCross.isFinite ? maxCross : 0.0,
-                maxWidth: maxCross.isFinite ? maxCross : double.infinity,
-              );
-        pane.layout(paneConstraints, parentUsesSize: true);
-        extents[i] = isHorizontal ? pane.size.width : pane.size.height;
-        crossMax = math.max(crossMax, isHorizontal ? pane.size.height : pane.size.width);
+        final pd = pane.parentData! as SplitParentData;
+        final paneMain = switch (pd.paneSize) {
+          FixedSize(:final pixels) => () {
+            final clamped = pd.paneBounds.clampExtent(pixels, _axis);
+            return (min: clamped, max: clamped);
+          }(),
+          _ => pd.paneBounds.resolveAxisRange(_axis),
+        };
+        pane.layout(
+          makePaneConstraints(main: paneMain, cross: resolvePaneCrossConstraints(pd.paneBounds)),
+          parentUsesSize: true,
+        );
+        extents[i] = mainOf(pane.size);
+        crossMax = math.max(crossMax, crossOf(pane.size));
       }
       usedMain = extents.fold<double>(0.0, (a, b) => a + b) + totalSpacing;
       resolvedMain = usedMain;
-      resolvedCross = maxCross.isFinite ? maxCross : crossMax;
+      resolvedCross = resolveCrossExtent(crossMax);
     } else {
       final available = math.max(0.0, maxMain - totalSpacing);
       final sizes = <LayoutSize>[];
+      final bounds = <LayoutBounds>[];
       final fitExtents = List<double?>.filled(panes.length, null);
       var measuredCrossMax = 0.0;
 
       // Pass 1: Measure FitContentSize panes to obtain their exact intrinsic extent.
       for (var i = 0; i < panes.length; i++) {
         final pane = panes[i];
-        final spec = (pane.parentData! as SplitParentData).paneSize;
+        final pd = pane.parentData! as SplitParentData;
+        final spec = pd.paneSize;
+        final paneBounds = pd.paneBounds;
         sizes.add(spec);
+        bounds.add(paneBounds);
         if (spec is FitContentSize) {
-          final looseConstraints = isHorizontal
-              ? BoxConstraints(
-                  minWidth: 0.0,
-                  maxWidth: available,
-                  minHeight: maxCross.isFinite ? maxCross : 0.0,
-                  maxHeight: maxCross.isFinite ? maxCross : double.infinity,
-                )
-              : BoxConstraints(
-                  minWidth: maxCross.isFinite ? maxCross : 0.0,
-                  maxWidth: maxCross.isFinite ? maxCross : double.infinity,
-                  minHeight: 0.0,
-                  maxHeight: available,
-                );
-          pane.layout(looseConstraints, parentUsesSize: true);
-          fitExtents[i] = isHorizontal ? pane.size.width : pane.size.height;
-          measuredCrossMax = math.max(
-            measuredCrossMax,
-            isHorizontal ? pane.size.height : pane.size.width,
+          pane.layout(
+            makePaneConstraints(
+              main: paneBounds.resolveAxisRange(_axis, limit: available),
+              cross: resolvePaneCrossConstraints(paneBounds),
+            ),
+            parentUsesSize: true,
           );
+          fitExtents[i] = mainOf(pane.size);
+          measuredCrossMax = math.max(measuredCrossMax, crossOf(pane.size));
         }
       }
 
       // Pass 2: Solve exact pixel extents for all panes.
-      extents = solveSplitExtents(availableExtent: available, sizes: sizes, fitExtents: fitExtents);
+      extents = solveSplitExtents(
+        availableExtent: available,
+        axis: _axis,
+        sizes: sizes,
+        bounds: bounds,
+        fitExtents: fitExtents,
+      );
 
       // Pass 3: Lay out all panes with exact solved extents.
       for (var i = 0; i < panes.length; i++) {
         final pane = panes[i];
         // Skip re-layout if FitContentSize already laid out at this exact extent.
         if (sizes[i] is FitContentSize && fitExtents[i] == extents[i]) continue;
-        final paneConstraints = isHorizontal
-            ? BoxConstraints(
-                minWidth: extents[i],
-                maxWidth: extents[i],
-                minHeight: maxCross.isFinite ? maxCross : 0.0,
-                maxHeight: maxCross.isFinite ? maxCross : double.infinity,
-              )
-            : BoxConstraints(
-                minWidth: maxCross.isFinite ? maxCross : 0.0,
-                maxWidth: maxCross.isFinite ? maxCross : double.infinity,
-                minHeight: extents[i],
-                maxHeight: extents[i],
-              );
-        pane.layout(paneConstraints, parentUsesSize: true);
-        if (!maxCross.isFinite) {
-          measuredCrossMax = math.max(
-            measuredCrossMax,
-            isHorizontal ? pane.size.height : pane.size.width,
-          );
-        }
+        pane.layout(
+          makePaneConstraints(
+            main: (min: extents[i], max: extents[i]),
+            cross: resolvePaneCrossConstraints(bounds[i]),
+          ),
+          parentUsesSize: true,
+        );
+        measuredCrossMax = math.max(measuredCrossMax, crossOf(pane.size));
       }
 
-      final minMain = isHorizontal ? constraints.minWidth : constraints.minHeight;
       final hasFlexChild = sizes.any((s) => s is FlexSize);
       usedMain = extents.fold<double>(0.0, (a, b) => a + b) + totalSpacing;
       // Shrink-wrap nested FitContentSize splits when no child requests flex space.
       resolvedMain = (minMain < maxMain && !hasFlexChild)
           ? math.max(minMain, math.min(maxMain, usedMain))
           : maxMain;
-      resolvedCross = maxCross.isFinite ? maxCross : measuredCrossMax;
+      resolvedCross = resolveCrossExtent(measuredCrossMax);
     }
 
     _lastPaneExtents = extents;
@@ -308,7 +354,7 @@ class RenderSplitLayout({
       isHorizontal ? Size(resolvedMain, resolvedCross) : Size(resolvedCross, resolvedMain),
     );
 
-    // Pass 4: Position panes at their exact offsets honoring mainAlignment.
+    // Pass 4: Position panes at their exact offsets honoring mainAlignment and crossAlignment.
     final freeSpace = math.max(0.0, resolvedMain - usedMain);
     final (:startOffset, :gap) = _resolveMainAxisPlacement(
       freeSpace: freeSpace,
@@ -319,8 +365,13 @@ class RenderSplitLayout({
     var cursor = startOffset;
     for (var i = 0; i < panes.length; i++) {
       paneOffsets[i] = cursor;
-      final pd = panes[i].parentData! as SplitParentData;
-      pd.offset = isHorizontal ? Offset(cursor, 0.0) : Offset(0.0, cursor);
+      final pane = panes[i];
+      final pd = pane.parentData! as SplitParentData;
+      final crossOffset = _resolveCrossOffset(
+        resolvedCross: resolvedCross,
+        childCross: crossOf(pane.size),
+      );
+      pd.offset = isHorizontal ? Offset(cursor, crossOffset) : Offset(crossOffset, cursor);
       cursor += extents[i] + gap;
     }
     _seamOffsets = [
@@ -365,6 +416,14 @@ class RenderSplitLayout({
       gap: paneCount > 1 ? _spacing + (freeSpace / (paneCount - 1)) : _spacing,
     ),
   };
+
+  double _resolveCrossOffset({required double resolvedCross, required double childCross}) =>
+      switch (_crossAlignment) {
+        LayoutCrossAlign.start => 0.0,
+        LayoutCrossAlign.center ||
+        LayoutCrossAlign.stretch => math.max(0.0, (resolvedCross - childCross) / 2),
+        LayoutCrossAlign.end => math.max(0.0, resolvedCross - childCross),
+      };
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {

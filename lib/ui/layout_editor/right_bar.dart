@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
@@ -74,8 +72,13 @@ class const EditorRightBar({
                         controller: controller,
                         enabled: enabled,
                       ),
-                      if (!isRoot)
-                        _SizingSection(node: node, controller: controller, enabled: enabled),
+                      _SizingSection(
+                        root: root,
+                        node: node,
+                        isRoot: isRoot,
+                        controller: controller,
+                        enabled: enabled,
+                      ),
                       _LayoutSection(node: node, controller: controller, enabled: enabled),
                     ],
                   ),
@@ -600,13 +603,18 @@ class const _ActionsSection({
 enum _SizeMode { flex, fixed, fit }
 
 class const _SizingSection({
+  required final LayoutNode root,
   required final LayoutNode node,
+  required final bool isRoot,
   required final LayoutEditController controller,
   required final bool enabled,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final parent = isRoot ? null : LayoutOps.parentOf(root, node.id);
     final size = node.size;
+    final bounds = node.bounds;
     final mode = switch (size) {
       FlexSize() => _SizeMode.flex,
       FixedSize() => _SizeMode.fixed,
@@ -616,110 +624,157 @@ class const _SizingSection({
     void updateSize(LayoutSize next, {Object? coalesceKey}) =>
         controller.updateNode(node.id, (n) => n.withSize(next), coalesceKey: coalesceKey);
 
-    LayoutSize withBounds({required double minExtent, required double? maxExtent}) {
-      final clampedMin = minExtent.clamp(0.0, 2000.0);
-      final clampedMax = maxExtent == null
-          ? null
-          : math.max(clampedMin, maxExtent.clamp(0.0, 4000.0));
-      return switch (size) {
-        FlexSize(:final weight) => FlexSize(weight, minExtent: clampedMin, maxExtent: clampedMax),
-        FixedSize(:final pixels) => FixedSize(pixels, minExtent: clampedMin, maxExtent: clampedMax),
-        FitContentSize() => FitContentSize(minExtent: clampedMin, maxExtent: clampedMax),
-      };
+    void updateBounds(LayoutBounds next, {Object? coalesceKey}) =>
+        controller.updateNode(node.id, (n) => n.withBounds(next), coalesceKey: coalesceKey);
+
+    final fixedLabel = switch (parent?.axis) {
+      LayoutAxis.horizontal => 'Width',
+      LayoutAxis.vertical => 'Height',
+      null => 'Size',
+    };
+
+    final resetBoundsButton = !bounds.isEmpty
+        ? EditorIconButton(
+            icon: LucideIcons.rotateCcw,
+            tooltip: 'Reset bounds',
+            onPressed: enabled ? () => updateBounds(LayoutBounds.none) : null,
+          )
+        : null;
+
+    Widget axisBoundsRow(LayoutAxis axis) {
+      final isHorizontal = axis == LayoutAxis.horizontal;
+      final label = isHorizontal ? 'Width' : 'Height';
+      final suffix = isHorizontal ? 'w' : 'h';
+      final minVal = bounds.minFor(axis);
+      final maxVal = bounds.maxFor(axis);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'inter',
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: InspectorNumberInput(
+                  fieldKey: '${node.id}_min_$suffix',
+                  label: 'Min',
+                  placeholder: 'Auto',
+                  value: minVal,
+                  max: 2000.0,
+                  allowEmpty: true,
+                  enabled: enabled,
+                  onCommit: (v, key) => updateBounds(
+                    bounds.withAxis(axis, min: v, max: maxVal),
+                    coalesceKey: key,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: InspectorNumberInput(
+                  fieldKey: '${node.id}_max_$suffix',
+                  label: 'Max',
+                  placeholder: 'Auto',
+                  value: maxVal,
+                  min: minVal ?? 0.0,
+                  max: 4000.0,
+                  allowEmpty: true,
+                  enabled: enabled,
+                  onCommit: (v, key) => updateBounds(
+                    bounds.withAxis(axis, min: minVal, max: v),
+                    coalesceKey: key,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
     }
 
     return InspectorSection(
-      title: 'Sizing',
+      title: isRoot ? 'Bounds' : 'Sizing',
       children: [
-        InspectorSegmentedControl<_SizeMode>(
-          value: mode,
-          enabled: enabled,
-          options: const [
-            InspectorSegmentOption(value: _SizeMode.flex, label: 'Flex'),
-            InspectorSegmentOption(value: _SizeMode.fixed, label: 'Fixed'),
-            InspectorSegmentOption(value: _SizeMode.fit, label: 'Fit'),
+        if (!isRoot) ...[
+          InspectorSegmentedControl<_SizeMode>(
+            value: mode,
+            enabled: enabled,
+            options: const [
+              InspectorSegmentOption(value: _SizeMode.flex, label: 'Flex'),
+              InspectorSegmentOption(value: _SizeMode.fixed, label: 'Fixed'),
+              InspectorSegmentOption(value: _SizeMode.fit, label: 'Fit'),
+            ],
+            onChanged: (nextMode) {
+              if (nextMode == mode) return;
+              updateSize(switch (nextMode) {
+                _SizeMode.flex => const FlexSize(1.0),
+                _SizeMode.fixed => FixedSize(
+                  parent != null ? bounds.clampExtent(200.0, parent.axis, defaultMin: 16.0) : 200.0,
+                ),
+                _SizeMode.fit => const FitContentSize(),
+              });
+            },
+          ),
+          if (size is FlexSize) ...[
+            const SizedBox(height: 8),
+            InspectorNumberInput(
+              fieldKey: '${node.id}_flex',
+              label: 'Weight',
+              unit: 'fr',
+              value: size.weight,
+              min: 0.01,
+              max: 100.0,
+              step: 0.1,
+              decimal: true,
+              enabled: enabled,
+              onCommit: (v, key) => updateSize(size.copyWith(weight: v!), coalesceKey: key),
+            ),
+          ] else if (size is FixedSize) ...[
+            const SizedBox(height: 8),
+            InspectorNumberInput(
+              fieldKey: '${node.id}_fixed',
+              label: fixedLabel,
+              value: size.pixels,
+              min: 16.0,
+              max: 4000.0,
+              enabled: enabled,
+              onCommit: (v, key) => updateSize(size.copyWith(pixels: v!), coalesceKey: key),
+            ),
           ],
-          onChanged: (nextMode) {
-            if (nextMode == mode) return;
-            updateSize(switch (nextMode) {
-              _SizeMode.flex => FlexSize(
-                1.0,
-                minExtent: size.minExtent == 0.0 ? 16.0 : size.minExtent,
-                maxExtent: size.maxExtent,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(
+                'Bounds',
+                style: TextStyle(
+                  fontFamily: 'inter',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
-              _SizeMode.fixed => FixedSize(
-                math.max(200.0, size.minExtent),
-                minExtent: size.minExtent == 0.0 ? 16.0 : size.minExtent,
-                maxExtent: size.maxExtent,
-              ),
-              _SizeMode.fit => FitContentSize(
-                minExtent: size.minExtent == 16.0 ? 0.0 : size.minExtent,
-                maxExtent: size.maxExtent,
-              ),
-            });
-          },
-        ),
-        if (size is FlexSize) ...[
-          const SizedBox(height: 8),
-          InspectorNumberInput(
-            fieldKey: '${node.id}_flex',
-            label: 'Weight',
-            unit: 'fr',
-            value: size.weight,
-            min: 0.01,
-            max: 100.0,
-            step: 0.1,
-            decimal: true,
-            enabled: enabled,
-            onCommit: (v, key) => updateSize(size.copyWith(weight: v!), coalesceKey: key),
+              const Spacer(),
+              ?resetBoundsButton,
+            ],
           ),
-        ] else if (size is FixedSize) ...[
-          const SizedBox(height: 8),
-          InspectorNumberInput(
-            fieldKey: '${node.id}_fixed',
-            label: 'Size',
-            value: size.pixels,
-            min: 16.0,
-            max: 4000.0,
-            enabled: enabled,
-            onCommit: (v, key) => updateSize(size.copyWith(pixels: v!), coalesceKey: key),
-          ),
+          const SizedBox(height: 6),
+        ] else if (resetBoundsButton != null) ...[
+          Align(alignment: Alignment.centerRight, child: resetBoundsButton),
+          const SizedBox(height: 4),
         ],
+        axisBoundsRow(LayoutAxis.horizontal),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: InspectorNumberInput(
-                fieldKey: '${node.id}_min',
-                label: 'Min',
-                value: size.minExtent,
-                max: 2000.0,
-                enabled: enabled,
-                onCommit: (v, key) => updateSize(
-                  withBounds(minExtent: v!, maxExtent: size.maxExtent),
-                  coalesceKey: key,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: InspectorNumberInput(
-                fieldKey: '${node.id}_max',
-                label: 'Max',
-                placeholder: 'Auto',
-                value: size.maxExtent,
-                min: size.minExtent,
-                max: 4000.0,
-                allowEmpty: true,
-                enabled: enabled,
-                onCommit: (v, key) => updateSize(
-                  withBounds(minExtent: size.minExtent, maxExtent: v),
-                  coalesceKey: key,
-                ),
-              ),
-            ),
-          ],
-        ),
+        axisBoundsRow(LayoutAxis.vertical),
       ],
     );
   }
@@ -850,53 +905,48 @@ class _LayoutSectionState extends State<_LayoutSection> {
             },
           ),
         ),
-        if (node is GroupContainer) ...[
-          const SizedBox(height: 8),
-          InspectorPropertyRow(
-            label: 'Cross',
-            child: InspectorSegmentedControl<LayoutCrossAlign>(
-              value: node.crossAlignment,
-              enabled: enabled,
-              options: [
-                for (final (value, hIcon, vIcon) in const [
-                  (
-                    LayoutCrossAlign.start,
-                    LucideIcons.alignStartHorizontal,
-                    LucideIcons.alignStartVertical,
-                  ),
-                  (
-                    LayoutCrossAlign.center,
-                    LucideIcons.alignCenterHorizontal,
-                    LucideIcons.alignCenterVertical,
-                  ),
-                  (
-                    LayoutCrossAlign.end,
-                    LucideIcons.alignEndHorizontal,
-                    LucideIcons.alignEndVertical,
-                  ),
-                  (
-                    LayoutCrossAlign.stretch,
-                    LucideIcons.unfoldVertical,
-                    LucideIcons.unfoldHorizontal,
-                  ),
-                ])
-                  InspectorSegmentOption(
-                    value: value,
-                    icon: isHorizontal ? hIcon : vIcon,
-                    tooltip: value.label,
-                  ),
-              ],
-              onChanged: (align) {
-                if (align != node.crossAlignment) {
-                  widget.controller._update<GroupContainer>(
-                    node.id,
-                    (g) => g.copyWith(crossAlignment: align),
-                  );
-                }
-              },
-            ),
+        const SizedBox(height: 8),
+        InspectorPropertyRow(
+          label: 'Cross',
+          child: InspectorSegmentedControl<LayoutCrossAlign>(
+            value: node.crossAlignment,
+            enabled: enabled,
+            options: [
+              for (final (value, hIcon, vIcon) in const [
+                (
+                  LayoutCrossAlign.start,
+                  LucideIcons.alignStartHorizontal,
+                  LucideIcons.alignStartVertical,
+                ),
+                (
+                  LayoutCrossAlign.center,
+                  LucideIcons.alignCenterHorizontal,
+                  LucideIcons.alignCenterVertical,
+                ),
+                (
+                  LayoutCrossAlign.end,
+                  LucideIcons.alignEndHorizontal,
+                  LucideIcons.alignEndVertical,
+                ),
+                (
+                  LayoutCrossAlign.stretch,
+                  LucideIcons.unfoldVertical,
+                  LucideIcons.unfoldHorizontal,
+                ),
+              ])
+                InspectorSegmentOption(
+                  value: value,
+                  icon: isHorizontal ? hIcon : vIcon,
+                  tooltip: value.label,
+                ),
+            ],
+            onChanged: (align) {
+              if (align != node.crossAlignment) {
+                widget.controller.updateNode(node.id, (n) => n.withCrossAlignment(align));
+              }
+            },
           ),
-        ],
+        ),
         const SizedBox(height: 8),
         InspectorNumberInput(
           fieldKey: '${node.id}_spacing',

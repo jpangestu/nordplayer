@@ -442,8 +442,11 @@ class LayoutEditController({
   void updateResize({
     required String splitId,
     required int dividerIndex,
+    required LayoutAxis axis,
     required LayoutSize firstStartSize,
     required LayoutSize secondStartSize,
+    LayoutBounds firstBounds = LayoutBounds.none,
+    LayoutBounds secondBounds = LayoutBounds.none,
     required double firstStartExtent,
     required double secondStartExtent,
     required double deltaPixels,
@@ -452,8 +455,11 @@ class LayoutEditController({
     final root = current.draft;
     if (!current.isEditing || root == null) return;
     final resized = solveDividerResize(
+      axis: axis,
       firstSize: firstStartSize,
       secondSize: secondStartSize,
+      firstBounds: firstBounds,
+      secondBounds: secondBounds,
       firstExtent: firstStartExtent,
       secondExtent: secondStartExtent,
       deltaPixels: deltaPixels,

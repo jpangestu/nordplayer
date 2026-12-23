@@ -86,6 +86,7 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
   MouseCursor? _activeCursor;
 
   Widget? _cachedRootView;
+  LayoutNode? _cachedPrunedRoot;
   LayoutNode? _cachedRoot;
   Set<String> _cachedHiddenTypes = const {};
   bool? _cachedBoundedWidth;
@@ -113,14 +114,25 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
           final prunedRoot = hiddenTypes.isEmpty
               ? widget.root
               : LayoutOps.pruneWidgetTypes(widget.root, hiddenTypes);
+          _cachedPrunedRoot = prunedRoot;
           _cachedRootView = prunedRoot == null
               ? const SizedBox.shrink()
               : _LayoutNodeView(
                   node: prunedRoot,
                   isRoot: true,
-                  hasBoundedWidth: boundedW,
-                  hasBoundedHeight: boundedH,
+                  hasBoundedWidth: boundedW || prunedRoot.bounds.maxWidth != null,
+                  hasBoundedHeight: boundedH || prunedRoot.bounds.maxHeight != null,
                 );
+        }
+
+        final pruned = _cachedPrunedRoot;
+        if (pruned != null && !pruned.bounds.isEmpty) {
+          return Center(
+            child: ConstrainedBox(
+              constraints: pruned.bounds.resolveBoxConstraints(constraints),
+              child: _cachedRootView!,
+            ),
+          );
         }
         return _cachedRootView!;
       },
@@ -335,9 +347,9 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
       final childIsFit = child.size is FitContentSize;
       final childHasBoundedWidth = isHorizontal
           ? (!childIsFit && widget.hasBoundedWidth)
-          : widget.hasBoundedWidth;
+          : (widget.hasBoundedWidth || child.bounds.maxWidth != null);
       final childHasBoundedHeight = isHorizontal
-          ? widget.hasBoundedHeight
+          ? (widget.hasBoundedHeight || child.bounds.maxHeight != null)
           : (!childIsFit && widget.hasBoundedHeight);
 
       slotChildren.add(
@@ -345,6 +357,7 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
           key: ValueKey('pane_${child.id}'),
           index: i,
           paneSize: child.size,
+          paneBounds: child.bounds,
           child: _LayoutNodeView(
             key: ValueKey(child.id),
             node: child,
@@ -373,6 +386,8 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
               axis: split.axis,
               firstSize: first.size,
               secondSize: second.size,
+              firstBounds: first.bounds,
+              secondBounds: second.bounds,
               readPaneExtent: _extentOfPane,
             ),
           ),
@@ -386,6 +401,7 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
         key: _splitBoxKey,
         axis: split.axis,
         mainAlignment: split.mainAlignment,
+        crossAlignment: split.crossAlignment,
         spacing: split.spacing,
         dividerColor: scope.splitDividerColor,
         dividerThickness: scope.splitDividerThickness,
@@ -421,6 +437,8 @@ class const _ActiveResize({
   required final double scale,
   required final LayoutSize firstStartSize,
   required final LayoutSize secondStartSize,
+  required final LayoutBounds firstBounds,
+  required final LayoutBounds secondBounds,
   required final double firstStartExtent,
   required final double secondStartExtent,
   required final LayoutEditController edit,
@@ -433,6 +451,8 @@ class const _OverlayResizeHandle({
   required final LayoutAxis axis,
   required final LayoutSize firstSize,
   required final LayoutSize secondSize,
+  required final LayoutBounds firstBounds,
+  required final LayoutBounds secondBounds,
   required final double? Function(int paneIndex) readPaneExtent,
 }) extends StatefulWidget {
   @override
@@ -462,6 +482,8 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
       scale: scale,
       firstStartSize: widget.firstSize,
       secondStartSize: widget.secondSize,
+      firstBounds: widget.firstBounds,
+      secondBounds: widget.secondBounds,
       firstStartExtent: firstExtent,
       secondStartExtent: secondExtent,
       edit: edit,
@@ -481,8 +503,11 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
     drag.edit.updateResize(
       splitId: widget.splitId,
       dividerIndex: widget.dividerIndex,
+      axis: widget.axis,
       firstStartSize: drag.firstStartSize,
       secondStartSize: drag.secondStartSize,
+      firstBounds: drag.firstBounds,
+      secondBounds: drag.secondBounds,
       firstStartExtent: drag.firstStartExtent,
       secondStartExtent: drag.secondStartExtent,
       deltaPixels: (current - drag.startPointer) / drag.scale,
