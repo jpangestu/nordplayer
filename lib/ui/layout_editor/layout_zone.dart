@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show IconData;
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
@@ -41,6 +42,12 @@ enum const LayoutZone({
     description: 'Track info, playback controls, and volume',
     icon: LucideIcons.music,
     maxNestingDepth: 4,
+  ),
+  nowPlaying(
+    label: 'Now Playing',
+    description: 'Full-window artwork, track controls, and lyrics',
+    icon: LucideIcons.disc3,
+    maxNestingDepth: 5,
   );
 
   ConfigEntry<LayoutNode> configEntry(LayoutConfig config) => switch (this) {
@@ -48,6 +55,7 @@ enum const LayoutZone({
     LayoutZone.titleBar => config.titleBarLayout,
     LayoutZone.sidebar => config.sidebarLayout,
     LayoutZone.playerBar => config.playerBarLayout,
+    LayoutZone.nowPlaying => config.nowPlayingLayout,
   };
 
   Set<String> get requiredWidgetTypes => switch (this) {
@@ -55,6 +63,7 @@ enum const LayoutZone({
     LayoutZone.titleBar => requiredTitleBarWidgetTypes,
     LayoutZone.sidebar => const {},
     LayoutZone.playerBar => const {},
+    LayoutZone.nowPlaying => const {},
   };
 
   List<LayoutWidgetDescriptor> get widgets => switch (this) {
@@ -74,6 +83,10 @@ enum const LayoutZone({
       for (final type in PlayerBarWidgetType.values)
         LayoutWidgetDescriptor(type: type.name, label: type.label),
     ],
+    LayoutZone.nowPlaying => [
+      for (final type in NowPlayingWidgetType.values)
+        LayoutWidgetDescriptor(type: type.name, label: type.label),
+    ],
   };
 
   String labelForWidget(String widgetType) => switch (this) {
@@ -81,5 +94,6 @@ enum const LayoutZone({
     LayoutZone.titleBar => TitleBarWidgetType.tryFromName(widgetType)?.label ?? widgetType,
     LayoutZone.sidebar => SidebarWidgetType.tryFromName(widgetType)?.label ?? widgetType,
     LayoutZone.playerBar => PlayerBarWidgetType.tryFromName(widgetType)?.label ?? widgetType,
+    LayoutZone.nowPlaying => NowPlayingWidgetType.tryFromName(widgetType)?.label ?? widgetType,
   };
 }

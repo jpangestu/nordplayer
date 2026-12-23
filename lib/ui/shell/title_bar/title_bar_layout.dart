@@ -49,7 +49,7 @@ const LayoutNode defaultTitleBarLayout = SplitContainer(
     GroupContainer(
       id: 'tb_center',
       name: 'Center',
-      size: FlexSize(1.0, minExtent: 0.0),
+      size: FlexSize(1.0),
       mainAlignment: LayoutAlign.end,
       spacing: 4.0,
       items: [LayoutWidgetItem(id: 'tb_w_perf_indicator', type: 'performanceIndicator')],

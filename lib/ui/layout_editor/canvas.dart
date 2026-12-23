@@ -5,6 +5,7 @@ import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
+import 'package:nordplayer/ui/now_playing/now_playing_view.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 import 'package:nordplayer/ui/shell/sidebar/sidebar.dart';
@@ -42,6 +43,9 @@ class const EditorCanvas({
     previewOnly: true,
   );
   static const PlayerBarWidgetBuilder _playerBarPreviewBuilder = PlayerBarWidgetBuilder(
+    previewOnly: true,
+  );
+  static const NowPlayingWidgetBuilder _nowPlayingPreviewBuilder = NowPlayingWidgetBuilder(
     previewOnly: true,
   );
 
@@ -114,11 +118,39 @@ class const EditorCanvas({
           onRemovableDragChanged: onRemovableDragChanged,
         ),
       ),
+      LayoutZone.nowPlaying => Column(
+        children: [
+          SizedBox(
+            height: defaultTitleBarHeight,
+            child: ShellPinnedTitleBarPreview(
+              root: titleBarRoot,
+              widgetBuilder: _titleBarPreviewBuilder.build,
+              interactive: isPreview,
+            ),
+          ),
+          Expanded(
+            child: Material(
+              type: MaterialType.transparency,
+              child: LayoutTreeView(
+                key: const ValueKey(LayoutZone.nowPlaying),
+                root: root,
+                widgetBuilder: _nowPlayingPreviewBuilder.build,
+                dragFeedbackBuilder: _buildDragFeedback,
+                widgetLabelBuilder: zone.labelForWidget,
+                editController: isPreview ? null : editController,
+                onCursorOverrideChanged: onCursorOverrideChanged,
+                onRemovableDragChanged: onRemovableDragChanged,
+              ),
+            ),
+          ),
+        ],
+      ),
     };
 
     final canResizeWidth = zone != LayoutZone.sidebar;
     final canResizeHeight =
         zone == LayoutZone.shell ||
+        zone == LayoutZone.nowPlaying ||
         (zone == LayoutZone.sidebar && maxContentHeight > minContentHeight);
 
     return Stack(
@@ -129,7 +161,7 @@ class const EditorCanvas({
           onCursorOverrideChanged: onCursorOverrideChanged,
           contentSize: contentSize,
           contentLabel: zone.label.toUpperCase(),
-          contentBackground: zone == LayoutZone.shell
+          contentBackground: zone == LayoutZone.shell || zone == LayoutZone.nowPlaying
               ? colorScheme.surface
               : colorScheme.surfaceContainer,
           canResizeWidth: canResizeWidth,

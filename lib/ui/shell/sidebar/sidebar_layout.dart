@@ -31,7 +31,7 @@ const LayoutNode defaultSidebarLayout = SplitContainer(
     GroupContainer(
       id: 'sb_nav',
       name: 'Navigation',
-      size: FlexSize(1.0, minExtent: 0.0),
+      size: FlexSize(1.0),
       axis: LayoutAxis.vertical,
       mainAlignment: LayoutAlign.start,
       crossAlignment: LayoutCrossAlign.stretch,

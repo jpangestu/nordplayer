@@ -1,6 +1,383 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/core/audio/audio.dart' show PlaybackRepeatMode;
+import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/audio/audio.dart';
+import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart';
+import 'package:nordplayer/ui/shell/player_bar/volume_slider.dart';
+
+// ====== Wired Playback Widgets ===================================================================
+
+/// Sample track shown in preview mode (e.g. Layout Editor) when no live track is loaded.
+const AudioTrack _previewPlaceholderTrack = AudioTrack(
+  id: 'preview_placeholder',
+  uri: 'preview://myself_and_i',
+  title: 'Myself & I - Orchestral Version',
+  artist: 'TheFatRat',
+  album: 'Myself & I - Orchestral Version',
+  duration: Duration(minutes: 3, seconds: 23),
+  artwork: AssetImage('assets/album_art.jpg'),
+);
+const Duration _previewPlaceholderPosition = Duration(seconds: 32);
+const Duration _previewPlaceholderBuffered = Duration(seconds: 77);
+
+/// Reactive [AlbumArt] wired to [PlaybackController.currentTrack].
+class const WiredAlbumArt({
+  super.key,
+  final bool previewOnly = false,
+  final double cornerRadius = 0.0,
+  final int? decodeMaxExtent = 192,
+  final bool showShadow = false,
+  final double minSize = 36.0,
+  final double? maxSize = 68.0,
+  final double verticalInset = 28.0,
+  final VoidCallback? onTap,
+}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) {
+        final effectiveTrack = track ?? (previewOnly ? _previewPlaceholderTrack : null);
+        return LayoutBuilder(
+          builder: (_, constraints) {
+            final availH = constraints.maxHeight.isFinite
+                ? math.max(0.0, constraints.maxHeight - verticalInset)
+                : double.infinity;
+            final available = math.min(constraints.maxWidth, availH);
+            final resolved = available.isFinite ? available : (maxSize ?? minSize);
+            final size = maxSize != null
+                ? resolved.clamp(minSize, maxSize!)
+                : math.max(minSize, resolved);
+            return AlbumArt(
+              size: size,
+              image: effectiveTrack?.artwork,
+              cornerRadius: cornerRadius,
+              decodeMaxExtent:
+                  decodeMaxExtent ?? (size <= 192 ? 192 : (size <= 512 ? 512 : 768)),
+              showShadow: showShadow,
+              onTap: onTap,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Reactive [TrackTitle] wired to [PlaybackController.currentTrack].
+class const WiredTrackTitle({
+  super.key,
+  final bool previewOnly = false,
+  final TextStyle? style,
+  final TextAlign? textAlign,
+  final String idleTitle = 'Not Playing',
+}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _WiredTrackLabel(
+      previewOnly: previewOnly,
+      textAlign: textAlign,
+      valueKeyOf: (t) => t?.displayTitle,
+      builder: (t) => t != null
+          ? TrackTitle(title: t.displayTitle, style: style, textAlign: textAlign)
+          : TrackTitle(title: idleTitle, isIdle: true, style: style, textAlign: textAlign),
+    );
+  }
+}
+
+/// Reactive [TrackArtist] wired to [PlaybackController.currentTrack].
+class const WiredTrackArtist({
+  super.key,
+  final bool previewOnly = false,
+  final TextStyle? style,
+  final TextAlign? textAlign,
+}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _WiredTrackLabel(
+      previewOnly: previewOnly,
+      textAlign: textAlign,
+      valueKeyOf: (t) => t?.displayArtist ?? '',
+      builder: (t) => t != null && t.displayArtist.isNotEmpty
+          ? TrackArtist(artist: t.displayArtist, style: style, textAlign: textAlign)
+          : const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Reactive [TrackAlbum] wired to [PlaybackController.currentTrack].
+class const WiredTrackAlbum({
+  super.key,
+  final bool previewOnly = false,
+  final TextStyle? style,
+  final TextAlign? textAlign,
+}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _WiredTrackLabel(
+      previewOnly: previewOnly,
+      textAlign: textAlign,
+      valueKeyOf: (t) => t == null ? null : (t.displayAlbum ?? ''),
+      builder: (t) => t != null
+          ? TrackAlbum(album: t.displayAlbum, style: style, textAlign: textAlign)
+          : const SizedBox.shrink(),
+    );
+  }
+}
+
+class const _WiredTrackLabel({
+  required final Widget Function(AudioTrack? track) builder,
+  required final Object? Function(AudioTrack? track) valueKeyOf,
+  final bool previewOnly = false,
+  final TextAlign? textAlign,
+}) extends ConsumerWidget {
+  static const Duration _transitionDuration = Duration(milliseconds: 180);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+    final alignment = switch (textAlign) {
+      TextAlign.center => AlignmentDirectional.center,
+      TextAlign.right || TextAlign.end => AlignmentDirectional.centerEnd,
+      _ => AlignmentDirectional.centerStart,
+    };
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) {
+        final effective = track ?? (previewOnly ? _previewPlaceholderTrack : null);
+        return AnimatedSwitcher(
+          duration: _transitionDuration,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (currentChild, previousChildren) =>
+              Stack(alignment: alignment, children: [...previousChildren, ?currentChild]),
+          child: KeyedSubtree(
+            key: ValueKey<Object?>(valueKeyOf(effective)),
+            child: builder(effective),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Reactive [FavoriteButton] wired to [PlaybackController].
+class const WiredFavoriteButton({super.key, final bool previewOnly = false})
+    extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.currentTrack, playback.isCurrentTrackFavorite]),
+      builder: (_, _) {
+        final hasTrack = playback.currentTrack.value != null;
+        return FavoriteButton(
+          isFavorite: hasTrack ? playback.isCurrentTrackFavorite.value : previewOnly,
+          onPressed: previewOnly
+              ? () {}
+              : (hasTrack ? () => unawaited(playback.toggleFavorite()) : null),
+        );
+      },
+    );
+  }
+}
+
+/// Reactive [ShuffleButton] wired to [PlaybackController].
+class const WiredShuffleButton({super.key, final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: playback.isShuffle,
+      builder: (_, value, _) => ShuffleButton(
+        isShuffle: value,
+        onPressed: previewOnly ? () {} : () => unawaited(playback.toggleShuffle()),
+      ),
+    );
+  }
+}
+
+/// Reactive [PreviousButton] wired to [PlaybackController].
+class const WiredPreviousButton({super.key, final bool previewOnly = false})
+    extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) => PreviousButton(
+        onPressed: previewOnly
+            ? () {}
+            : (track != null ? () => unawaited(playback.skipPrevious()) : null),
+      ),
+    );
+  }
+}
+
+/// Reactive [PlayPauseButton] wired to [PlaybackController].
+class const WiredPlayPauseButton({super.key, final bool previewOnly = false})
+    extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.currentTrack, playback.isPlaying]),
+      builder: (_, _) {
+        final hasTrack = playback.currentTrack.value != null;
+        return PlayPauseButton(
+          isPlaying: hasTrack && playback.isPlaying.value,
+          onPressed: previewOnly
+              ? () {}
+              : (hasTrack ? () => unawaited(playback.togglePlayPause()) : null),
+        );
+      },
+    );
+  }
+}
+
+/// Reactive [NextButton] wired to [PlaybackController].
+class const WiredNextButton({super.key, final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<AudioTrack?>(
+      valueListenable: playback.currentTrack,
+      builder: (_, track, _) => NextButton(
+        onPressed: previewOnly
+            ? () {}
+            : (track != null ? () => unawaited(playback.skipNext()) : null),
+      ),
+    );
+  }
+}
+
+/// Reactive [RepeatButton] wired to [PlaybackController].
+class const WiredRepeatButton({super.key, final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ValueListenableBuilder<PlaybackRepeatMode>(
+      valueListenable: playback.repeatMode,
+      builder: (_, mode, _) => RepeatButton(
+        mode: mode,
+        onPressed: previewOnly ? () {} : () => unawaited(playback.cycleRepeatMode()),
+      ),
+    );
+  }
+}
+
+/// Reactive [ProgressBar] wired to [PlaybackController] and [AudioConfig.timeLabelType].
+class const WiredProgressBar({super.key, final bool previewOnly = false}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+    final timeLabelEntry = ref.watch(appConfigProvider).audio.timeLabelType;
+    final timeLabelType = ref.watch(timeLabelEntry.provider);
+
+    return RepaintBoundary(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          playback.currentTrack,
+          playback.position,
+          playback.duration,
+          playback.buffered,
+        ]),
+        builder: (_, _) {
+          final track = playback.currentTrack.value;
+          if (track == null && previewOnly) {
+            return ProgressBar(
+              progress: _previewPlaceholderPosition,
+              total: _previewPlaceholderTrack.duration ?? Duration.zero,
+              buffered: _previewPlaceholderBuffered,
+              timeLabelType: timeLabelType,
+              onSeek: (_) {},
+              onRightTimeLabelTap: () {},
+            );
+          }
+
+          final engineDuration = playback.duration.value;
+          final total = track == null
+              ? Duration.zero
+              : (engineDuration > Duration.zero
+                    ? engineDuration
+                    : (track.duration ?? Duration.zero));
+
+          return ProgressBar(
+            progress: track != null ? playback.position.value : Duration.zero,
+            total: total,
+            buffered: track != null ? playback.buffered.value : Duration.zero,
+            timeLabelType: timeLabelType,
+            onSeek: previewOnly
+                ? (_) {}
+                : (track != null ? (pos) => unawaited(playback.seek(pos)) : null),
+            onRightTimeLabelTap: previewOnly
+                ? () {}
+                : () {
+                    timeLabelEntry.value = timeLabelEntry.value == TimeLabelType.totalTime
+                        ? TimeLabelType.remainingTime
+                        : TimeLabelType.totalTime;
+                  },
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Reactive [VolumeSlider] wired to [PlaybackController].
+class const WiredVolumeSlider({
+  super.key,
+  final bool previewOnly = false,
+  final bool expandTrack = false,
+}) extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.volume, playback.isMuted]),
+      builder: (_, _) => VolumeSlider(
+        volume: playback.volume.value,
+        isMuted: playback.isMuted.value,
+        expandSlider: expandTrack,
+        onChanged: previewOnly ? (_) {} : (value) => unawaited(playback.setVolume(value)),
+        onMute: previewOnly ? () {} : () => unawaited(playback.toggleMute()),
+      ),
+    );
+  }
+}
+
+/// Reactive [HoverVolumeButton] wired to [PlaybackController].
+class const WiredHoverVolumeButton({super.key, final bool previewOnly = false})
+    extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(playbackControllerProvider);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([playback.volume, playback.isMuted]),
+      builder: (_, _) => HoverVolumeButton(
+        volume: playback.volume.value,
+        isMuted: playback.isMuted.value,
+        onChanged: previewOnly ? (_) {} : (value) => unawaited(playback.setVolume(value)),
+        onMute: previewOnly ? () {} : () => unawaited(playback.toggleMute()),
+      ),
+    );
+  }
+}
 
 // ====== Track Widgets ============================================================================
 
@@ -10,6 +387,9 @@ class const AlbumArt({
   final double size = 56.0,
   final ImageProvider? image,
   final VoidCallback? onTap,
+  final double cornerRadius = 0.0,
+  final int decodeMaxExtent = 192,
+  final bool showShadow = false,
 }) extends StatefulWidget {
   @override
   State<AlbumArt> createState() => _AlbumArtState();
@@ -17,9 +397,6 @@ class const AlbumArt({
 
 class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin {
   static const Duration _transitionDuration = Duration(milliseconds: 220);
-  // Fixed decode bucket keeps 56–68px thumbnails sharp up to ~3x DPI (~144 KB RGBA) without
-  // re-decoding when PlayerBar height is resized or allocating full-resolution embedded covers.
-  static const int _decodeMaxExtent = 192;
 
   ImageInfo? _currentInfo;
   ImageInfo? _outgoingInfo;
@@ -47,7 +424,7 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
   @override
   void didUpdateWidget(AlbumArt oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.image != widget.image) {
+    if (oldWidget.image != widget.image || oldWidget.decodeMaxExtent != widget.decodeMaxExtent) {
       _syncImage(widget.image);
     }
   }
@@ -85,8 +462,8 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
 
     final resized = ResizeImage(
       provider,
-      width: _decodeMaxExtent,
-      height: _decodeMaxExtent,
+      width: widget.decodeMaxExtent,
+      height: widget.decodeMaxExtent,
       policy: ResizeImagePolicy.fit,
     );
     final newStream = resized.resolve(createLocalImageConfiguration(context));
@@ -157,39 +534,61 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
         filterQuality: FilterQuality.medium,
       );
     }
+    final iconSize = widget.size > 100
+        ? (widget.size * 0.34).clamp(16.0, 72.0)
+        : (widget.size * 0.42).clamp(16.0, 26.0);
     return ColoredBox(
       color: colorScheme.surfaceContainerHigh,
       child: Center(
-        child: Icon(
-          LucideIcons.music,
-          size: (widget.size * 0.42).clamp(16.0, 26.0),
-          color: colorScheme.onSurfaceVariant,
-        ),
+        child: Icon(LucideIcons.music, size: iconSize, color: colorScheme.onSurfaceVariant),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final currentLayer = _buildLayer(_currentInfo, colorScheme);
+    final hasRounding = widget.cornerRadius > 0.0;
+    final borderRadius = hasRounding ? BorderRadius.circular(widget.cornerRadius) : null;
+
+    final imageStack = _isCrossfading
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildLayer(_outgoingInfo, colorScheme),
+              FadeTransition(opacity: _fadeOpacity, child: currentLayer),
+            ],
+          )
+        : currentLayer;
 
     final content = SizedBox(
       width: widget.size,
       height: widget.size,
       child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(border: Border.all(color: colorScheme.outlineVariant)),
-        child: ClipRect(
-          child: _isCrossfading
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _buildLayer(_outgoingInfo, colorScheme),
-                    FadeTransition(opacity: _fadeOpacity, child: currentLayer),
-                  ],
-                )
-              : currentLayer,
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          boxShadow: widget.showShadow
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.16),
+                    blurRadius: 28,
+                    offset: const Offset(0, 12),
+                  ),
+                ]
+              : null,
+        ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            border: Border.all(color: colorScheme.outlineVariant),
+          ),
+          child: hasRounding
+              ? ClipRRect(borderRadius: borderRadius!, child: imageStack)
+              : ClipRect(child: imageStack),
         ),
       ),
     );
@@ -209,6 +608,8 @@ class const TrackTitle({
   required final String title,
   final bool isIdle = false,
   final VoidCallback? onTap,
+  final TextStyle? style,
+  final TextAlign? textAlign,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -216,13 +617,15 @@ class const TrackTitle({
     final color = isIdle
         ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72)
         : theme.colorScheme.onSurface;
+    final baseStyle = style ?? theme.textTheme.bodyMedium;
 
     return _InteractiveLabel(
       text: title,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: isIdle ? FontWeight.w500 : FontWeight.w600,
+      textAlign: textAlign,
+      style: baseStyle?.copyWith(
+        fontWeight: baseStyle.fontWeight ?? (isIdle ? FontWeight.w500 : FontWeight.w600),
         color: color,
-        height: 1.25,
+        height: baseStyle.height ?? 1.25,
       ),
       onTap: onTap,
     );
@@ -230,17 +633,24 @@ class const TrackTitle({
 }
 
 /// Interactive single-line track artist label.
-class const TrackArtist({super.key, required final String artist, final VoidCallback? onTap})
-    extends StatelessWidget {
+class const TrackArtist({
+  super.key,
+  required final String artist,
+  final VoidCallback? onTap,
+  final TextStyle? style,
+  final TextAlign? textAlign,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final baseStyle = style ?? theme.textTheme.bodySmall;
 
     return _InteractiveLabel(
       text: artist,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-        height: 1.25,
+      textAlign: textAlign,
+      style: baseStyle?.copyWith(
+        color: baseStyle.color ?? theme.colorScheme.onSurfaceVariant,
+        height: baseStyle.height ?? 1.25,
       ),
       onTap: onTap,
     );
@@ -248,18 +658,25 @@ class const TrackArtist({super.key, required final String artist, final VoidCall
 }
 
 /// Interactive single-line track album label.
-class const TrackAlbum({super.key, final String? album, final VoidCallback? onTap})
-    extends StatelessWidget {
+class const TrackAlbum({
+  super.key,
+  final String? album,
+  final VoidCallback? onTap,
+  final TextStyle? style,
+  final TextAlign? textAlign,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasAlbum = album != null && album!.isNotEmpty;
     final theme = Theme.of(context);
+    final baseStyle = style ?? theme.textTheme.labelSmall;
 
     return _InteractiveLabel(
       text: hasAlbum ? album! : 'Unknown Album',
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72),
-        height: 1.2,
+      textAlign: textAlign,
+      style: baseStyle?.copyWith(
+        color: baseStyle.color ?? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72),
+        height: baseStyle.height ?? 1.2,
       ),
       onTap: hasAlbum ? onTap : null,
     );
@@ -269,6 +686,7 @@ class const TrackAlbum({super.key, final String? album, final VoidCallback? onTa
 class const _InteractiveLabel({
   required final String text,
   final TextStyle? style,
+  final TextAlign? textAlign,
   final VoidCallback? onTap,
 }) extends StatefulWidget {
   @override
@@ -295,7 +713,13 @@ class _InteractiveLabelState extends State<_InteractiveLabel> {
           )
         : widget.style;
 
-    final label = Text(widget.text, maxLines: 1, overflow: .ellipsis, style: effectiveStyle);
+    final label = Text(
+      widget.text,
+      maxLines: 1,
+      overflow: .ellipsis,
+      textAlign: widget.textAlign,
+      style: effectiveStyle,
+    );
 
     if (widget.onTap == null) return label;
 
@@ -424,6 +848,24 @@ class const RepeatButton({
       icon: Icon(icon, color: mode != PlaybackRepeatMode.off ? colorScheme.primary : null),
       iconSize: 17,
       tooltip: tooltip,
+      visualDensity: .compact,
+    );
+  }
+}
+
+/// Button that opens or closes the full-window Now Playing view.
+class const NowPlayingToggleButton({
+  super.key,
+  final bool isExpanded = false,
+  required final VoidCallback? onPressed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(isExpanded ? LucideIcons.minimize : LucideIcons.maximize),
+      iconSize: 17,
+      tooltip: isExpanded ? 'Close Now Playing' : 'Open Now Playing',
       visualDensity: .compact,
     );
   }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' show BoxFit, DynamicSchemeVariant,
 import 'package:nordplayer/core/audio/audio_models.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart' show TimeLabelType;
 import 'package:nordplayer/ui/shell/shell_layout.dart';
@@ -40,6 +41,7 @@ final class AppConfig(super.builder) extends TypedConfig {
   final LayoutEditorConfig layoutEditor = builder.group('layoutEditor', LayoutEditorConfig.new);
   final LibraryConfig library = builder.group('library', LibraryConfig.new);
   final AudioConfig audio = builder.group('audio', AudioConfig.new);
+  final NowPlayingConfig nowPlaying = builder.group('nowPlaying', NowPlayingConfig.new);
 }
 
 // ====== Theme/Appearance Stuff =================================================================
@@ -216,6 +218,10 @@ final class AudioConfig(super.builder) extends ConfigGroup {
   );
 }
 
+final class NowPlayingConfig(super.builder) extends ConfigGroup {
+  final ConfigEntry<bool> showLyrics = builder.define('showLyrics', true);
+}
+
 // ====== Layout Config ============================================================================
 
 final class LayoutConfig(super.builder) extends TypedConfig {
@@ -251,6 +257,13 @@ final class LayoutConfig(super.builder) extends TypedConfig {
     'playerBarLayout',
     defaultPlayerBarLayout,
     fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultPlayerBarLayout,
+    toJson: (value) => value.toJson(),
+  );
+
+  final nowPlayingLayout = builder.define<LayoutNode>(
+    'nowPlayingLayout',
+    defaultNowPlayingLayout,
+    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultNowPlayingLayout,
     toJson: (value) => value.toJson(),
   );
 }

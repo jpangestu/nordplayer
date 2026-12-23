@@ -4,6 +4,7 @@ import 'package:nordplayer/ui/albums/albums_view.dart';
 import 'package:nordplayer/ui/artists/artists_view.dart';
 import 'package:nordplayer/ui/layout_editor/layout_editor.dart';
 import 'package:nordplayer/ui/library/library_view.dart';
+import 'package:nordplayer/ui/now_playing/now_playing_view.dart';
 import 'package:nordplayer/ui/playlists/playlists_view.dart';
 import 'package:nordplayer/ui/settings/settings_view.dart';
 import 'package:nordplayer/ui/shell/shell.dart';
@@ -17,6 +18,17 @@ abstract final class Routes {
   static const artistsView = '/artists';
   static const settingsView = '/settings';
   static const layoutEditorView = '/layoutEditor';
+  static const nowPlayingView = '/nowPlaying';
+}
+
+String _resolveReturnLocation(Object? extra) {
+  if (extra is String &&
+      extra.isNotEmpty &&
+      extra != Routes.layoutEditorView &&
+      extra != Routes.nowPlayingView) {
+    return extra;
+  }
+  return Routes.libraryView;
 }
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -61,11 +73,7 @@ final router = GoRouter(
     GoRoute(
       path: Routes.layoutEditorView,
       pageBuilder: (context, state) {
-        final extra = state.extra;
-        final returnLocation =
-            extra is String && extra.isNotEmpty && extra != Routes.layoutEditorView
-            ? extra
-            : Routes.libraryView;
+        final returnLocation = _resolveReturnLocation(state.extra);
         return NoTransitionPage(
           key: state.pageKey,
           child: Material(
@@ -74,6 +82,29 @@ final router = GoRouter(
               children: [
                 const TitleBar(),
                 Expanded(child: LayoutEditor(returnLocation: returnLocation)),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+    GoRoute(
+      path: Routes.nowPlayingView,
+      pageBuilder: (context, state) {
+        final returnLocation = _resolveReturnLocation(state.extra);
+        return NoTransitionPage(
+          key: state.pageKey,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                const TitleBar(),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+                Expanded(child: NowPlayingView(returnLocation: returnLocation)),
               ],
             ),
           ),

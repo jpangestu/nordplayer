@@ -271,6 +271,12 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       route: Routes.layoutEditorView,
       keywords: const ['go', 'view', 'customize', 'panels', 'arrange', 'shell'],
     ),
+    _navigationCommand(
+      id: 'nav.nowPlaying',
+      title: 'Open Now Playing',
+      route: Routes.nowPlayingView,
+      keywords: const ['go', 'view', 'lyrics', 'expand', 'player', 'fullscreen'],
+    ),
 
     // ====== Performance Panel ====================================================================
     PaletteCommand(
@@ -713,9 +719,9 @@ PaletteCommand _navigationCommand({
     keywords: keywords,
     execution: CommandAction(
       onRun: () {
-        if (route == Routes.layoutEditorView) {
+        if (route == Routes.layoutEditorView || route == Routes.nowPlayingView) {
           final currentPath = router.routerDelegate.currentConfiguration.uri.path;
-          if (currentPath != Routes.layoutEditorView) {
+          if (currentPath != route) {
             router.go(route, extra: currentPath);
           }
         } else {

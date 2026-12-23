@@ -267,7 +267,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                 final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
                 final playerBarHeight = resolvePlayerBarHeight(shellRoot);
                 final contentSize = switch (_activeZone) {
-                  LayoutZone.shell => simulatedWindowSize,
+                  LayoutZone.shell || LayoutZone.nowPlaying => simulatedWindowSize,
                   LayoutZone.titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
                   LayoutZone.sidebar => Size(sidebarWidth, sidebarHeight),
                   LayoutZone.playerBar => Size(simulatedWindowSize.width, playerBarHeight),
@@ -472,7 +472,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     double currentSidebarHeight,
   ) {
     final nextWindowSize = switch (_activeZone) {
-      LayoutZone.shell => nextContentSize,
+      LayoutZone.shell || LayoutZone.nowPlaying => nextContentSize,
       LayoutZone.sidebar => Size(
         currentSimulatedWindowSize.width,
         (currentSimulatedWindowSize.height + (nextContentSize.height - currentSidebarHeight))

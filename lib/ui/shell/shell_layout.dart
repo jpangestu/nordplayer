@@ -60,7 +60,9 @@ double resolveSidebarHeight(LayoutNode shellRoot, double windowHeight) {
     final available = math.max(0.0, currentHeight - totalSpacing);
     final extents = solveSplitExtents(
       availableExtent: available,
+      axis: parent.axis,
       sizes: [for (final c in parent.children) c.size],
+      bounds: [for (final c in parent.children) c.bounds],
       fitExtents: List<double?>.filled(parent.children.length, null),
     );
     currentHeight = extents[childIndex];
@@ -102,8 +104,8 @@ double _resolvePanelFixedExtent(
     final parent = path[i - 1];
     final child = path[i];
     if (parent is SplitContainer && parent.axis == axis) {
-      if (child.size case FixedSize(:final pixels, :final minExtent, :final maxExtent)) {
-        return pixels.clamp(minExtent, maxExtent ?? double.infinity);
+      if (child.size case FixedSize(:final pixels)) {
+        return child.bounds.clampExtent(pixels, axis);
       }
       break;
     }
@@ -118,12 +120,14 @@ const LayoutNode defaultShellLayout = SplitContainer(
   children: [
     SplitContainer(
       id: 'shell_body',
-      size: FlexSize(1.0, minExtent: 16.0),
+      size: FlexSize(1.0),
+      bounds: LayoutBounds(minHeight: 16.0),
       axis: LayoutAxis.horizontal,
       children: [
         GroupContainer(
           id: 'shell_sidebar',
-          size: FixedSize(defaultSidebarWidth, minExtent: 140.0, maxExtent: 480.0),
+          size: FixedSize(defaultSidebarWidth),
+          bounds: LayoutBounds(minWidth: 140.0, maxWidth: 480.0),
           axis: LayoutAxis.vertical,
           mainAlignment: LayoutAlign.start,
           crossAlignment: LayoutCrossAlign.stretch,
@@ -132,7 +136,8 @@ const LayoutNode defaultShellLayout = SplitContainer(
         ),
         GroupContainer(
           id: 'shell_content',
-          size: FlexSize(1.0, minExtent: 280.0),
+          size: FlexSize(1.0),
+          bounds: LayoutBounds(minWidth: 280.0),
           axis: LayoutAxis.vertical,
           mainAlignment: LayoutAlign.start,
           crossAlignment: LayoutCrossAlign.stretch,
@@ -143,7 +148,8 @@ const LayoutNode defaultShellLayout = SplitContainer(
     ),
     GroupContainer(
       id: 'shell_player_bar',
-      size: FixedSize(defaultPlayerBarHeight, minExtent: 64.0, maxExtent: 140.0),
+      size: FixedSize(defaultPlayerBarHeight),
+      bounds: LayoutBounds(minHeight: 64.0, maxHeight: 140.0),
       axis: LayoutAxis.horizontal,
       mainAlignment: LayoutAlign.center,
       crossAlignment: LayoutCrossAlign.stretch,

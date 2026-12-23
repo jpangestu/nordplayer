@@ -14,7 +14,8 @@ enum const PlayerBarWidgetType(final String label) {
   next('Next'),
   repeat('Repeat'),
   progressBar('Progress Bar'),
-  volumeSlider('Volume');
+  volumeSlider('Volume'),
+  nowPlaying('Now Playing');
 
   static PlayerBarWidgetType? tryFromName(String name) {
     for (final value in values) {
@@ -27,7 +28,7 @@ enum const PlayerBarWidgetType(final String label) {
 /// Default Nordplayer player bar layout:
 /// - Left (2fr): Album Art + Track Info (Title, Artist)
 /// - Center (4fr): Playback control buttons above Progress Bar
-/// - Right (2fr): Volume slider aligned right
+/// - Right (2fr): Volume slider and Now Playing toggle aligned right
 const LayoutNode defaultPlayerBarLayout = SplitContainer(
   id: 'pb_root',
   name: 'Player Bar',
@@ -38,7 +39,8 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
     SplitContainer(
       id: 'pb_left',
       name: 'Track Section',
-      size: FlexSize(1.85, minExtent: 140.0),
+      size: FlexSize(1.85),
+      bounds: LayoutBounds(minWidth: 140.0),
       axis: LayoutAxis.horizontal,
       spacing: 12.0,
       children: [
@@ -51,14 +53,14 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
         SplitContainer(
           id: 'pb_track_row',
           name: 'Track Info Row',
-          size: FlexSize(1.0, minExtent: 0.0),
+          size: FlexSize(1.0),
           axis: LayoutAxis.horizontal,
           spacing: 8.0,
           children: [
             GroupContainer(
               id: 'pb_track_meta',
               name: 'Track Info',
-              size: FitContentSize(minExtent: 0.0),
+              size: FitContentSize(),
               axis: LayoutAxis.vertical,
               crossAlignment: LayoutCrossAlign.start,
               items: [
@@ -73,14 +75,16 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
     SplitContainer(
       id: 'pb_center',
       name: 'Center Section',
-      size: FlexSize(4.0, minExtent: 200.0),
+      size: FlexSize(4.0),
+      bounds: LayoutBounds(minWidth: 200.0),
       axis: LayoutAxis.vertical,
       padding: EdgeInsets.symmetric(vertical: 4.0),
       children: [
         GroupContainer(
           id: 'pb_controls',
           name: 'Playback Controls',
-          size: FlexSize(1.4, minExtent: 28.0),
+          size: FlexSize(1.4),
+          bounds: LayoutBounds(minHeight: 28.0),
           crossAlignment: LayoutCrossAlign.end,
           spacing: 0.0,
           items: [
@@ -94,7 +98,8 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
         GroupContainer(
           id: 'pb_progress',
           name: 'Progress Section',
-          size: FlexSize(1.0, minExtent: 20.0),
+          size: FlexSize(1.0),
+          bounds: LayoutBounds(minHeight: 20.0),
           crossAlignment: LayoutCrossAlign.start,
           items: [LayoutWidgetItem(id: 'pb_w_progress', type: 'progressBar')],
         ),
@@ -103,9 +108,14 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
     GroupContainer(
       id: 'pb_right',
       name: 'Right Section',
-      size: FlexSize(2.0, minExtent: 120.0),
+      size: FlexSize(2.0),
+      bounds: LayoutBounds(minWidth: 120.0),
       mainAlignment: LayoutAlign.end,
-      items: [LayoutWidgetItem(id: 'pb_w_volume', type: 'volumeSlider')],
+      spacing: 8.0,
+      items: [
+        LayoutWidgetItem(id: 'pb_w_volume', type: 'volumeSlider'),
+        LayoutWidgetItem(id: 'pb_w_now_playing', type: 'nowPlaying'),
+      ],
     ),
   ],
 );
