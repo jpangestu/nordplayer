@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "taskbar_controls.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -53,6 +54,7 @@ class FlutterWindow : public Win32Window {
   // even when WinRT/plugin helper windows skew Flutter's last-window check.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       lifecycle_channel_;
+  std::unique_ptr<TaskbarControls> taskbar_controls_;
   std::shared_ptr<bool> is_alive_ = std::make_shared<bool>(true);
   bool close_requested_ = false;
   bool allow_close_ = false;

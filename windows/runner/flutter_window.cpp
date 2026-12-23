@@ -140,6 +140,8 @@ bool FlutterWindow::OnCreate() {
   allow_close_ = false;
   SetupMouseCursorChannel();
   SetupLifecycleChannel();
+  taskbar_controls_ = std::make_unique<TaskbarControls>(
+      hwnd, flutter_controller_->engine()->messenger());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -266,6 +268,7 @@ void FlutterWindow::OnDestroy() {
   }
   cursor_channel_.reset();
   lifecycle_channel_.reset();
+  taskbar_controls_.reset();
 
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -390,6 +393,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       min_max_info->ptMinTrackSize.x = static_cast<LONG>(640 * scale_factor);
       min_max_info->ptMinTrackSize.y = static_cast<LONG>(480 * scale_factor);
       return 0;
+    }
+  }
+
+  if (taskbar_controls_) {
+    if (auto result = taskbar_controls_->HandleWindowMessage(
+            hwnd, message, wparam, lparam)) {
+      return *result;
     }
   }
 

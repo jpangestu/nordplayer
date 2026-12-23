@@ -10,6 +10,7 @@ import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/library/library.dart';
 import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/window/taskbar_controls.dart';
 import 'package:nordplayer/database/database.dart';
 import 'package:nordplayer/theme/app_theme.dart';
 import 'package:nordplayer/ui/command_palette/command_palette_host.dart';
@@ -114,6 +115,9 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
       _saveStartupWindowTheme(ref.read(staticThemeProvider), preferredMode);
 
       // Start filesystem watchers and run an incremental startup scan when folders are configured.
+      if (Platform.isWindows) {
+        ref.read(windowsTaskbarControlsProvider).start();
+      }
       ref.read(libraryWatcherProvider).start();
       if (ref.read(appConfigProvider).library.directories.value.isNotEmpty) {
         unawaited(
@@ -146,6 +150,9 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
 
   Future<void> _runCleanup() async {
     // Tear down native audio resources, watchers, DB, and flush debounced config changes before exit.
+    if (Platform.isWindows && ref.read(windowsTaskbarControlsProvider.exists)) {
+      ref.read(windowsTaskbarControlsProvider).dispose();
+    }
     if (ref.read(libraryWatcherProvider.exists)) {
       ref.read(libraryWatcherProvider).dispose();
     }
