@@ -812,48 +812,45 @@ class _LayoutSectionState extends State<_LayoutSection> {
             },
           ),
         ),
-        if (node is GroupContainer) ...[
-          const SizedBox(height: 8),
-          InspectorPropertyRow(
-            label: 'Main',
-            child: InspectorSegmentedControl<LayoutAlign>(
-              value: node.mainAlignment,
-              enabled: enabled,
-              options: [
-                for (final (value, hIcon, vIcon) in const [
-                  (
-                    LayoutAlign.start,
-                    LucideIcons.alignStartVertical,
-                    LucideIcons.alignStartHorizontal,
-                  ),
-                  (
-                    LayoutAlign.center,
-                    LucideIcons.alignCenterVertical,
-                    LucideIcons.alignCenterHorizontal,
-                  ),
-                  (LayoutAlign.end, LucideIcons.alignEndVertical, LucideIcons.alignEndHorizontal),
-                  (
-                    LayoutAlign.spaceBetween,
-                    LucideIcons.alignHorizontalSpaceBetween,
-                    LucideIcons.alignVerticalSpaceBetween,
-                  ),
-                ])
-                  InspectorSegmentOption(
-                    value: value,
-                    icon: isHorizontal ? hIcon : vIcon,
-                    tooltip: value.label,
-                  ),
-              ],
-              onChanged: (align) {
-                if (align != node.mainAlignment) {
-                  widget.controller._update<GroupContainer>(
-                    node.id,
-                    (g) => g.copyWith(mainAlignment: align),
-                  );
-                }
-              },
-            ),
+        const SizedBox(height: 8),
+        InspectorPropertyRow(
+          label: 'Main',
+          child: InspectorSegmentedControl<LayoutAlign>(
+            value: node.mainAlignment,
+            enabled: enabled,
+            options: [
+              for (final (value, hIcon, vIcon) in const [
+                (
+                  LayoutAlign.start,
+                  LucideIcons.alignStartVertical,
+                  LucideIcons.alignStartHorizontal,
+                ),
+                (
+                  LayoutAlign.center,
+                  LucideIcons.alignCenterVertical,
+                  LucideIcons.alignCenterHorizontal,
+                ),
+                (LayoutAlign.end, LucideIcons.alignEndVertical, LucideIcons.alignEndHorizontal),
+                (
+                  LayoutAlign.spaceBetween,
+                  LucideIcons.alignHorizontalSpaceBetween,
+                  LucideIcons.alignVerticalSpaceBetween,
+                ),
+              ])
+                InspectorSegmentOption(
+                  value: value,
+                  icon: isHorizontal ? hIcon : vIcon,
+                  tooltip: value.label,
+                ),
+            ],
+            onChanged: (align) {
+              if (align != node.mainAlignment) {
+                widget.controller.updateNode(node.id, (n) => n.withMainAlignment(align));
+              }
+            },
           ),
+        ),
+        if (node is GroupContainer) ...[
           const SizedBox(height: 8),
           InspectorPropertyRow(
             label: 'Cross',

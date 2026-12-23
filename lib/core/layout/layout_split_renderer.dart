@@ -74,6 +74,7 @@ class const SplitHandleSlot({super.key, required final int dividerIndex, require
 class const SplitLayoutBox({
   super.key,
   required final LayoutAxis axis,
+  final LayoutAlign mainAlignment = LayoutAlign.start,
   required final double spacing,
   final Color? dividerColor,
   final double dividerThickness = 1.0,
@@ -83,6 +84,7 @@ class const SplitLayoutBox({
   RenderObject createRenderObject(BuildContext context) {
     return RenderSplitLayout(
       axis: axis,
+      mainAlignment: mainAlignment,
       spacing: spacing,
       dividerColor: dividerColor,
       dividerThickness: dividerThickness,
@@ -93,6 +95,7 @@ class const SplitLayoutBox({
   void updateRenderObject(BuildContext context, RenderSplitLayout renderObject) {
     renderObject
       ..axis = axis
+      ..mainAlignment = mainAlignment
       ..spacing = spacing
       ..dividerColor = dividerColor
       ..dividerThickness = dividerThickness;
@@ -107,10 +110,11 @@ class const SplitLayoutBox({
 /// 1. Measure [FitContentSize] panes with loose main constraints.
 /// 2. Solve exact pixel extents for every pane via [solveSplitExtents].
 /// 3. Lay out remaining (or resized) panes with tight solved extents.
-/// 4. Position panes sequentially with [spacing].
+/// 4. Position panes sequentially with [spacing] and [mainAlignment].
 /// 5. Position overlaid resize handles centered on inter-pane seams.
 class RenderSplitLayout({
   required LayoutAxis axis,
+  LayoutAlign mainAlignment = LayoutAlign.start,
   required double spacing,
   Color? dividerColor,
   double dividerThickness = 1.0,
@@ -124,6 +128,13 @@ class RenderSplitLayout({
   set axis(LayoutAxis value) {
     if (_axis == value) return;
     _axis = value;
+    markNeedsLayout();
+  }
+
+  LayoutAlign _mainAlignment = mainAlignment;
+  set mainAlignment(LayoutAlign value) {
+    if (_mainAlignment == value) return;
+    _mainAlignment = value;
     markNeedsLayout();
   }
 
@@ -192,6 +203,7 @@ class RenderSplitLayout({
     final totalSpacing = panes.length > 1 ? _spacing * (panes.length - 1) : 0.0;
 
     late final List<double> extents;
+    late final double usedMain;
     late final double resolvedMain;
     late final double resolvedCross;
 
@@ -214,7 +226,8 @@ class RenderSplitLayout({
         extents[i] = isHorizontal ? pane.size.width : pane.size.height;
         crossMax = math.max(crossMax, isHorizontal ? pane.size.height : pane.size.width);
       }
-      resolvedMain = extents.fold<double>(0.0, (a, b) => a + b) + totalSpacing;
+      usedMain = extents.fold<double>(0.0, (a, b) => a + b) + totalSpacing;
+      resolvedMain = usedMain;
       resolvedCross = maxCross.isFinite ? maxCross : crossMax;
     } else {
       final available = math.max(0.0, maxMain - totalSpacing);
@@ -280,7 +293,13 @@ class RenderSplitLayout({
         }
       }
 
-      resolvedMain = maxMain;
+      final minMain = isHorizontal ? constraints.minWidth : constraints.minHeight;
+      final hasFlexChild = sizes.any((s) => s is FlexSize);
+      usedMain = extents.fold<double>(0.0, (a, b) => a + b) + totalSpacing;
+      // Shrink-wrap nested FitContentSize splits when no child requests flex space.
+      resolvedMain = (minMain < maxMain && !hasFlexChild)
+          ? math.max(minMain, math.min(maxMain, usedMain))
+          : maxMain;
       resolvedCross = maxCross.isFinite ? maxCross : measuredCrossMax;
     }
 
@@ -289,17 +308,23 @@ class RenderSplitLayout({
       isHorizontal ? Size(resolvedMain, resolvedCross) : Size(resolvedCross, resolvedMain),
     );
 
-    // Pass 4: Position panes at their exact offsets.
+    // Pass 4: Position panes at their exact offsets honoring mainAlignment.
+    final freeSpace = math.max(0.0, resolvedMain - usedMain);
+    final (:startOffset, :gap) = _resolveMainAxisPlacement(
+      freeSpace: freeSpace,
+      paneCount: panes.length,
+    );
+
     final paneOffsets = List<double>.filled(panes.length, 0.0);
-    var cursor = 0.0;
+    var cursor = startOffset;
     for (var i = 0; i < panes.length; i++) {
       paneOffsets[i] = cursor;
       final pd = panes[i].parentData! as SplitParentData;
       pd.offset = isHorizontal ? Offset(cursor, 0.0) : Offset(0.0, cursor);
-      cursor += extents[i] + _spacing;
+      cursor += extents[i] + gap;
     }
     _seamOffsets = [
-      for (var i = 0; i < panes.length - 1; i++) paneOffsets[i] + extents[i] + (_spacing / 2),
+      for (var i = 0; i < panes.length - 1; i++) paneOffsets[i] + extents[i] + (gap / 2),
     ];
 
     // Pass 5: Position overlaid resize handles directly on top of pane seams (zero shift!).
@@ -312,7 +337,7 @@ class RenderSplitLayout({
         continue;
       }
 
-      final seam = paneOffsets[idx] + extents[idx] + (_spacing / 2);
+      final seam = paneOffsets[idx] + extents[idx] + (gap / 2);
       final handleConstraints = isHorizontal
           ? BoxConstraints.tightFor(width: _handleHitThickness, height: size.height)
           : BoxConstraints.tightFor(width: size.width, height: _handleHitThickness);
@@ -327,6 +352,19 @@ class RenderSplitLayout({
       }
     }
   }
+
+  ({double startOffset, double gap}) _resolveMainAxisPlacement({
+    required double freeSpace,
+    required int paneCount,
+  }) => switch (_mainAlignment) {
+    LayoutAlign.start => (startOffset: 0.0, gap: _spacing),
+    LayoutAlign.center => (startOffset: freeSpace / 2, gap: _spacing),
+    LayoutAlign.end => (startOffset: freeSpace, gap: _spacing),
+    LayoutAlign.spaceBetween => (
+      startOffset: 0.0,
+      gap: paneCount > 1 ? _spacing + (freeSpace / (paneCount - 1)) : _spacing,
+    ),
+  };
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {

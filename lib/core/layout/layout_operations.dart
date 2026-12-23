@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart' show EdgeInsets;
 import 'package:nordplayer/core/layout/layout_node.dart';
 
 /// Where a dragged container should land relative to its target container.
@@ -128,6 +129,50 @@ abstract final class LayoutOps {
     }
 
     return split.copyWith(children: normalizedChildren);
+  }
+
+  /// Returns a copy of [root] with all widgets whose type is in [hiddenTypes] removed at runtime.
+  ///
+  /// - Groups that become empty because their widgets were pruned are dropped (intentionally empty
+  ///   spacer groups are preserved).
+  /// - Empty splits cascade upward and return `null`.
+  /// - Single-child splits unwrap when [SplitContainer.padding] is zero and
+  ///   [SplitContainer.mainAlignment] is [LayoutAlign.start]; otherwise the wrapper is kept to
+  ///   preserve padding and alignment.
+  static LayoutNode? pruneWidgetTypes(LayoutNode root, Set<String> hiddenTypes) {
+    if (hiddenTypes.isEmpty) return root;
+
+    LayoutNode? visit(LayoutNode node) {
+      switch (node) {
+        case GroupContainer(:final items):
+          if (items.isEmpty) return node;
+          final remaining = [
+            for (final item in items)
+              if (!hiddenTypes.contains(item.type)) item,
+          ];
+          if (remaining.length == items.length) return node;
+          if (remaining.isEmpty) return null;
+          return node.copyWith(items: remaining);
+        case SplitContainer(:final children):
+          var changed = false;
+          final nextChildren = <LayoutNode>[];
+          for (final child in children) {
+            final updated = visit(child);
+            if (!identical(updated, child)) changed = true;
+            if (updated != null) nextChildren.add(updated);
+          }
+          if (!changed) return node;
+          if (nextChildren.isEmpty) return null;
+          if (nextChildren.length == 1) {
+            return node.padding == EdgeInsets.zero && node.mainAlignment == LayoutAlign.start
+                ? nextChildren.first.withSize(node.size)
+                : node.copyWith(children: nextChildren);
+          }
+          return node.copyWith(children: nextChildren);
+      }
+    }
+
+    return visit(root);
   }
 
   /// Transforms the node matching [targetId] and normalizes the tree.

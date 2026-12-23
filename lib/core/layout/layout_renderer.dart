@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout_edit_controller.dart';
@@ -61,6 +62,8 @@ enum _DragKind {
 /// - [onCursorOverrideChanged] and [onRemovableDragChanged] notify enclosing editor shells about
 ///   active resize/drag cursors and removable widget or container drags (e.g., to show a
 ///   "Drop to remove" pill).
+/// - [hiddenWidgetTypes] hides matching widget types at runtime (pruning emptied containers via
+///   [LayoutOps.pruneWidgetTypes]) while leaving the full tree visible during editing.
 class const LayoutTreeView({
   super.key,
   required final LayoutNode root,
@@ -72,6 +75,7 @@ class const LayoutTreeView({
   final ValueChanged<bool>? onRemovableDragChanged,
   final Color? splitDividerColor,
   final double splitDividerThickness = 1.0,
+  final Set<String> hiddenWidgetTypes = const {},
 }) extends StatefulWidget {
   @override
   State<LayoutTreeView> createState() => _LayoutTreeViewState();
@@ -83,8 +87,45 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
 
   Widget? _cachedRootView;
   LayoutNode? _cachedRoot;
+  Set<String> _cachedHiddenTypes = const {};
   bool? _cachedBoundedWidth;
   bool? _cachedBoundedHeight;
+
+  Widget _buildRootNodeView({required bool isEditing}) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final boundedW = constraints.hasBoundedWidth;
+        final boundedH = constraints.hasBoundedHeight;
+        final hiddenTypes = isEditing ? const <String>{} : widget.hiddenWidgetTypes;
+        final cacheHit =
+            _cachedRootView != null &&
+            identical(_cachedRoot, widget.root) &&
+            setEquals(_cachedHiddenTypes, hiddenTypes) &&
+            _cachedBoundedWidth == boundedW &&
+            _cachedBoundedHeight == boundedH;
+
+        if (!cacheHit) {
+          _cachedRoot = widget.root;
+          _cachedHiddenTypes = hiddenTypes.isEmpty ? const {} : Set.of(hiddenTypes);
+          _cachedBoundedWidth = boundedW;
+          _cachedBoundedHeight = boundedH;
+
+          final prunedRoot = hiddenTypes.isEmpty
+              ? widget.root
+              : LayoutOps.pruneWidgetTypes(widget.root, hiddenTypes);
+          _cachedRootView = prunedRoot == null
+              ? const SizedBox.shrink()
+              : _LayoutNodeView(
+                  node: prunedRoot,
+                  isRoot: true,
+                  hasBoundedWidth: boundedW,
+                  hasBoundedHeight: boundedH,
+                );
+        }
+        return _cachedRootView!;
+      },
+    );
+  }
 
   void _setActiveCursor(MouseCursor? cursor) {
     if (_activeCursor == cursor) return;
@@ -126,27 +167,6 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.editController;
-    final rootNodeView = LayoutBuilder(
-      builder: (context, constraints) {
-        final boundedW = constraints.hasBoundedWidth;
-        final boundedH = constraints.hasBoundedHeight;
-        if (_cachedRootView == null ||
-            !identical(_cachedRoot, widget.root) ||
-            _cachedBoundedWidth != boundedW ||
-            _cachedBoundedHeight != boundedH) {
-          _cachedRoot = widget.root;
-          _cachedBoundedWidth = boundedW;
-          _cachedBoundedHeight = boundedH;
-          _cachedRootView = _LayoutNodeView(
-            node: widget.root,
-            isRoot: true,
-            hasBoundedWidth: boundedW,
-            hasBoundedHeight: boundedH,
-          );
-        }
-        return _cachedRootView!;
-      },
-    );
 
     if (controller == null) {
       return _LayoutTreeScope(
@@ -162,7 +182,7 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
         onDragKindChanged: null,
         splitDividerColor: widget.splitDividerColor,
         splitDividerThickness: widget.splitDividerThickness,
-        child: rootNodeView,
+        child: _buildRootNodeView(isEditing: false),
       );
     }
 
@@ -170,6 +190,7 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
       valueListenable: controller,
       builder: (context, editState, _) {
         final activeController = editState.isEditing ? controller : null;
+        final rootNodeView = _buildRootNodeView(isEditing: editState.isEditing);
         // Always keep Stack mounted while editing so starting a container drag
         // doesn't swap element types and unmount the active Draggable subtree.
         final content = !editState.isEditing
@@ -364,6 +385,7 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
       child: SplitLayoutBox(
         key: _splitBoxKey,
         axis: split.axis,
+        mainAlignment: split.mainAlignment,
         spacing: split.spacing,
         dividerColor: scope.splitDividerColor,
         dividerThickness: scope.splitDividerThickness,

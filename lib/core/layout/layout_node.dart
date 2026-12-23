@@ -11,7 +11,7 @@ enum const LayoutAxis(final String label) {
       this == LayoutAxis.horizontal ? LayoutAxis.vertical : LayoutAxis.horizontal;
 }
 
-/// Main-axis alignment for widgets inside a [GroupContainer].
+/// Main-axis alignment for children inside a [LayoutNode] container.
 enum const LayoutAlign(final String label) {
   start('Start'),
   center('Center'),
@@ -281,6 +281,7 @@ sealed class const LayoutNode({
   final String? name,
   final LayoutSize size = const FlexSize(1.0),
   final LayoutAxis axis = LayoutAxis.horizontal,
+  final LayoutAlign mainAlignment = LayoutAlign.start,
   final double spacing = 0.0,
   final EdgeInsets padding = EdgeInsets.zero,
 }) {
@@ -293,6 +294,8 @@ sealed class const LayoutNode({
   LayoutNode withName(String? nextName);
 
   LayoutNode withAxis(LayoutAxis nextAxis);
+
+  LayoutNode withMainAlignment(LayoutAlign nextMainAlignment);
 
   LayoutNode withSpacing(double nextSpacing);
 
@@ -310,12 +313,14 @@ sealed class const LayoutNode({
   }
 }
 
-/// Structural container that divides space along [axis] into resizable child panes.
+/// Structural container that divides space along [axis] into resizable child panes,
+/// distributing leftover space with [mainAlignment].
 final class const SplitContainer({
   required super.id,
   super.name,
   super.size = const FlexSize(1.0),
   super.axis = LayoutAxis.horizontal,
+  super.mainAlignment = LayoutAlign.start,
   super.spacing = 0.0,
   super.padding = EdgeInsets.zero,
   final List<LayoutNode> children = const [],
@@ -335,6 +340,7 @@ final class const SplitContainer({
       name: normalized,
       size: size,
       axis: axis,
+      mainAlignment: mainAlignment,
       spacing: spacing,
       padding: padding,
       children: children,
@@ -345,6 +351,10 @@ final class const SplitContainer({
   SplitContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
 
   @override
+  SplitContainer withMainAlignment(LayoutAlign nextMainAlignment) =>
+      copyWith(mainAlignment: nextMainAlignment);
+
+  @override
   SplitContainer withSpacing(double nextSpacing) => copyWith(spacing: nextSpacing);
 
   @override
@@ -353,6 +363,7 @@ final class const SplitContainer({
   SplitContainer copyWith({
     LayoutSize? size,
     LayoutAxis? axis,
+    LayoutAlign? mainAlignment,
     double? spacing,
     EdgeInsets? padding,
     List<LayoutNode>? children,
@@ -362,6 +373,7 @@ final class const SplitContainer({
       name: name,
       size: size ?? this.size,
       axis: axis ?? this.axis,
+      mainAlignment: mainAlignment ?? this.mainAlignment,
       spacing: spacing ?? this.spacing,
       padding: padding ?? this.padding,
       children: children != null ? List.unmodifiable(children) : this.children,
@@ -375,6 +387,7 @@ final class const SplitContainer({
     if (name != null) 'name': name,
     'size': size.toJson(),
     'axis': axis.name,
+    if (mainAlignment != LayoutAlign.start) 'mainAlignment': mainAlignment.name,
     if (spacing != 0.0) 'spacing': spacing,
     if (padding != EdgeInsets.zero)
       'padding': [padding.left, padding.top, padding.right, padding.bottom],
@@ -391,6 +404,9 @@ final class const SplitContainer({
     final name = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : null;
     final axis =
         LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
+    final mainAlignment =
+        LayoutAlign.values.where((a) => a.name == json['mainAlignment']).firstOrNull ??
+        LayoutAlign.start;
     final spacing = (json['spacing'] is num)
         ? (json['spacing'] as num).toDouble().clamp(0.0, 64.0)
         : 0.0;
@@ -416,6 +432,7 @@ final class const SplitContainer({
       name: name,
       size: size,
       axis: axis,
+      mainAlignment: mainAlignment,
       spacing: spacing,
       padding: padding,
       children: List.unmodifiable(parsedChildren),
@@ -429,13 +446,23 @@ final class const SplitContainer({
       other.name == name &&
       other.size == size &&
       other.axis == axis &&
+      other.mainAlignment == mainAlignment &&
       other.spacing == spacing &&
       other.padding == padding &&
       listEquals(other.children, children);
 
   @override
-  int get hashCode =>
-      Object.hash('split', id, name, size, axis, spacing, padding, Object.hashAll(children));
+  int get hashCode => Object.hash(
+    'split',
+    id,
+    name,
+    size,
+    axis,
+    mainAlignment,
+    spacing,
+    padding,
+    Object.hashAll(children),
+  );
 }
 
 /// Leaf container that arranges widgets along [axis] with [mainAlignment], [crossAlignment],
@@ -445,7 +472,7 @@ final class const GroupContainer({
   super.name,
   super.size = const FlexSize(1.0),
   super.axis = LayoutAxis.horizontal,
-  final LayoutAlign mainAlignment = LayoutAlign.center,
+  super.mainAlignment = LayoutAlign.center,
   final LayoutCrossAlign crossAlignment = LayoutCrossAlign.center,
   super.spacing = 2.0,
   super.padding = EdgeInsets.zero,
@@ -476,6 +503,10 @@ final class const GroupContainer({
 
   @override
   GroupContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
+
+  @override
+  GroupContainer withMainAlignment(LayoutAlign nextMainAlignment) =>
+      copyWith(mainAlignment: nextMainAlignment);
 
   @override
   GroupContainer withSpacing(double nextSpacing) => copyWith(spacing: nextSpacing);
