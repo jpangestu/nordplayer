@@ -75,11 +75,7 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
         final art = WiredAlbumArt(
           previewOnly: previewOnly,
           cornerRadius: 8.0,
-          decodeMaxExtent: null,
           showShadow: true,
-          minSize: 48.0,
-          maxSize: null,
-          verticalInset: 0.0,
         );
         final hasBoundedMain = ctx.isHorizontalGroup ? ctx.hasBoundedWidth : ctx.hasBoundedHeight;
         return hasBoundedMain ? Flexible(child: art) : art;
@@ -133,14 +129,11 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
         }
         return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : 240.0, child: bar);
       case NowPlayingWidgetType.volumeSlider:
-        if (ctx.isHorizontalGroup && item.size != null) {
-          return WiredVolumeSlider(previewOnly: previewOnly, expandTrack: true);
-        }
-        final slider = WiredVolumeSlider(previewOnly: previewOnly);
-        final constrained = ctx.hasBoundedWidth
-            ? ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160.0), child: slider)
-            : SizedBox(width: 160.0, child: slider);
-        return _wrapFlexibleHorizontal(constrained, ctx);
+        final expandTrack = ctx.isHorizontalGroup
+            ? item.size != null
+            : ctx.group.crossAlignment == LayoutCrossAlign.stretch;
+        final slider = WiredVolumeSlider(previewOnly: previewOnly, expandTrack: expandTrack);
+        return expandTrack ? slider : _wrapFlexibleHorizontal(slider, ctx);
       case NowPlayingWidgetType.hoverVolume:
         return WiredHoverVolumeButton(previewOnly: previewOnly);
       case NowPlayingWidgetType.lyricsToggle:

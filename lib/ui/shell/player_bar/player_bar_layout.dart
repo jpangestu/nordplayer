@@ -48,6 +48,9 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
           id: 'pb_album_art',
           name: 'Album Art',
           size: FitContentSize(),
+          bounds: LayoutBounds(maxWidth: 68.0),
+          axis: LayoutAxis.vertical,
+          padding: EdgeInsets.symmetric(vertical: 8.0),
           items: [LayoutWidgetItem(id: 'pb_w_album_art', type: 'albumArt')],
         ),
         SplitContainer(

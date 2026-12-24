@@ -40,10 +40,12 @@ class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
 
     switch (widgetType) {
       case PlayerBarWidgetType.albumArt:
-        return WiredAlbumArt(
+        final art = WiredAlbumArt(
           previewOnly: previewOnly,
           onTap: previewOnly ? null : () => _openNowPlaying(context),
         );
+        final hasBoundedMain = ctx.isHorizontalGroup ? ctx.hasBoundedWidth : ctx.hasBoundedHeight;
+        return hasBoundedMain ? Flexible(child: art) : art;
       case PlayerBarWidgetType.trackTitle:
         return _wrapFlexibleHorizontal(WiredTrackTitle(previewOnly: previewOnly), ctx);
       case PlayerBarWidgetType.trackArtist:
@@ -70,14 +72,11 @@ class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
         }
         return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : 240.0, child: bar);
       case PlayerBarWidgetType.volumeSlider:
-        if (ctx.isHorizontalGroup && item.size != null) {
-          return WiredVolumeSlider(previewOnly: previewOnly, expandTrack: true);
-        }
-        final slider = WiredVolumeSlider(previewOnly: previewOnly);
-        final constrained = ctx.hasBoundedWidth
-            ? ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160.0), child: slider)
-            : SizedBox(width: 160.0, child: slider);
-        return _wrapFlexibleHorizontal(constrained, ctx);
+        final expandTrack = ctx.isHorizontalGroup
+            ? item.size != null
+            : ctx.group.crossAlignment == LayoutCrossAlign.stretch;
+        final slider = WiredVolumeSlider(previewOnly: previewOnly, expandTrack: expandTrack);
+        return expandTrack ? slider : _wrapFlexibleHorizontal(slider, ctx);
       case PlayerBarWidgetType.nowPlaying:
         return NowPlayingToggleButton(
           isExpanded: false,

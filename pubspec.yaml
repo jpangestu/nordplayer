@@ -30,7 +30,7 @@ dependencies:
   flutter_riverpod: ^3.4.3
   haudiotagger: ^3.2.0
   lucide_icons_flutter: ^4.0.3
-  mpv_audio_kit: ^0.8.1
+  mpv_audio_kit: ^0.9.3
   sqlite3: ^3.9.0
   sqlite_async: ^0.14.8
   win32: ^6.4.0
@@ -38,8 +38,6 @@ dependencies:
 dependency_overrides:
   typed_config:
     path: ../typed_config
-  mpv_audio_kit:
-    path: ../mpv_audio_kit
 
 dev_dependencies:
   flutter_test:

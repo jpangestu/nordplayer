@@ -423,6 +423,11 @@ final class MpvAudioBackend({PlayerApi? player, double initialVolume = 75.0})
         isFatal: true,
         cause: error,
       ),
+      NetworkError(:final message, :final givenUp) => PlaybackError(
+        message: message,
+        isFatal: givenUp,
+        cause: error,
+      ),
       LogError(:final message) => PlaybackError(message: message, isFatal: false, cause: error),
     });
   }

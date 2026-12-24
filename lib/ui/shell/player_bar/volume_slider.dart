@@ -86,27 +86,34 @@ class const VolumeSlider({
         step: scrollStep,
         onChanged: onChanged,
       ),
-      child: Row(
-        mainAxisSize: expandSlider ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          IconButton(
-            icon: Icon(icon, size: 20),
-            tooltip: isMuted ? 'Unmute' : 'Mute',
-            onPressed: onMute,
-            padding: const .all(4),
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            style: const ButtonStyle(tapTargetSize: .shrinkWrap),
-          ),
-          if (expandSlider)
-            Expanded(child: slider)
-          else
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 120),
-                child: slider,
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final hasBoundedWidth = constraints.hasBoundedWidth;
+          return Row(
+            mainAxisSize: expandSlider && hasBoundedWidth ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: Icon(icon, size: 20),
+                tooltip: isMuted ? 'Unmute' : 'Mute',
+                onPressed: onMute,
+                padding: const .all(4),
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                style: const ButtonStyle(tapTargetSize: .shrinkWrap),
               ),
-            ),
-        ],
+              if (!hasBoundedWidth)
+                SizedBox(width: 120, child: slider)
+              else if (expandSlider)
+                Expanded(child: slider)
+              else
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: slider,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

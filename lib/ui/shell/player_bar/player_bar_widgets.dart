@@ -29,16 +29,15 @@ class const WiredAlbumArt({
   super.key,
   final bool previewOnly = false,
   final double cornerRadius = 0.0,
-  final int? decodeMaxExtent = 192,
+  final int? decodeMaxExtent,
   final bool showShadow = false,
-  final double minSize = 36.0,
-  final double? maxSize = 68.0,
-  final double verticalInset = 28.0,
+  final double fallbackSize = 56.0,
   final VoidCallback? onTap,
 }) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playback = ref.watch(playbackControllerProvider);
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
 
     return ValueListenableBuilder<AudioTrack?>(
       valueListenable: playback.currentTrack,
@@ -46,19 +45,16 @@ class const WiredAlbumArt({
         final effectiveTrack = track ?? (previewOnly ? _previewPlaceholderTrack : null);
         return LayoutBuilder(
           builder: (_, constraints) {
-            final availH = constraints.maxHeight.isFinite
-                ? math.max(0.0, constraints.maxHeight - verticalInset)
-                : double.infinity;
-            final available = math.min(constraints.maxWidth, availH);
-            final resolved = available.isFinite ? available : (maxSize ?? minSize);
-            final size = maxSize != null
-                ? resolved.clamp(minSize, maxSize!)
-                : math.max(minSize, resolved);
+            final available = math.min(constraints.maxWidth, constraints.maxHeight);
+            final size = available.isFinite ? available : fallbackSize;
+            final physicalSize = size * devicePixelRatio;
             return AlbumArt(
               size: size,
               image: effectiveTrack?.artwork,
               cornerRadius: cornerRadius,
-              decodeMaxExtent: decodeMaxExtent ?? (size <= 192 ? 192 : (size <= 512 ? 512 : 768)),
+              decodeMaxExtent:
+                  decodeMaxExtent ??
+                  (physicalSize <= 192 ? 192 : (physicalSize <= 600 ? 600 : 1000)),
               showShadow: showShadow,
               onTap: onTap,
             );
