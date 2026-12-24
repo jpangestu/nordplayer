@@ -35,8 +35,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
 
   CommandPalettePage? _activePage;
   bool get _hasSearchInput => _activePage?.hasSearchInput ?? true;
-  // Snapshot MRU while browsing the empty root list so Space-toggling never shifts rows under the
-  // cursor; refreshed when returning from a nested page or clearing a root search query.
+  // Snapshot MRU while browsing the empty root list so applying a command without closing never
+  // shifts rows under the cursor; refreshed when returning from a nested page or clearing a root
+  // search query.
   List<String> _recentIds = const [];
   int _highlightedIndex = 0;
   String _lastQueryText = '';
@@ -284,41 +285,36 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       _popPage();
       return KeyEventResult.handled;
     }
+    final keyboard = HardwareKeyboard.instance;
+    final hasOtherModifiers =
+        keyboard.isShiftPressed || keyboard.isAltPressed || keyboard.isMetaPressed;
+    final isCtrlOnly = keyboard.isControlPressed && !hasOtherModifiers;
     if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) &&
         event is KeyDownEvent) {
-      _executeHighlighted();
+      _executeHighlighted(closeIfAllowed: !isCtrlOnly);
+      return KeyEventResult.handled;
+    }
+    if (isCtrlOnly && key == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent) {
+        _executeHighlighted(closeIfAllowed: false);
+      }
       return KeyEventResult.handled;
     }
 
-    final keyboard = HardwareKeyboard.instance;
-    final hasModifiers =
-        keyboard.isShiftPressed ||
-        keyboard.isControlPressed ||
-        keyboard.isAltPressed ||
-        keyboard.isMetaPressed;
-    if (!hasModifiers && key == LogicalKeyboardKey.space) {
-      final canSpaceSelect =
-          !_hasSearchInput ||
-          _textController.text.isEmpty ||
-          (_activePage is NumberInputPalettePage &&
-              double.tryParse(_textController.text.trim()) != null);
-      if (canSpaceSelect) {
-        if (event is KeyDownEvent) {
-          _executeHighlighted(closeIfAllowed: false);
-        }
-        return KeyEventResult.handled;
-      }
-    }
-    if (!hasModifiers && event is KeyDownEvent) {
+    if (!keyboard.isControlPressed && !hasOtherModifiers && event is KeyDownEvent) {
       final selection = _textController.selection;
-      if (key == LogicalKeyboardKey.arrowRight) {
+      if (key == LogicalKeyboardKey.arrowRight && _visibleResults.isNotEmpty) {
         final atEnd =
             !_hasSearchInput ||
             !selection.isValid ||
             (selection.isCollapsed && selection.extentOffset >= _textController.text.length);
         if (atEnd) {
-          _executeHighlighted();
-          return KeyEventResult.handled;
+          final command =
+              _visibleResults[_highlightedIndex.clamp(0, _visibleResults.length - 1)].command;
+          if (command.execution is CommandSubmenu || command.execution is CommandNumberInput) {
+            _executeCommand(command);
+            return KeyEventResult.handled;
+          }
         }
       }
       if (key == LogicalKeyboardKey.arrowLeft && _activePage != null) {

@@ -100,6 +100,8 @@ class const AdaptiveSurface({
                 sigmaY: surfaceBlurRadius,
                 tileMode: .clamp,
               ),
+              // Replace unblurred pixels so sharp UI does not bleed through on translucent backdrops.
+              blendMode: BlendMode.src,
               child: ColoredBox(color: effectiveColor),
             ),
           ),

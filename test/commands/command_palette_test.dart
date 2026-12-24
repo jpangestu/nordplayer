@@ -35,6 +35,14 @@ Future<void> _sendCtrlShiftP(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _sendCtrlKey(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyDownEvent(key);
+  await tester.sendKeyUpEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
+
 void main() {
   group('filterAndRankCommands', () {
     final commands = [
@@ -321,7 +329,7 @@ void main() {
         await tester.pump();
         expect(find.byType(CommandPalette), findsOneWidget);
 
-        // Re-enter with ArrowRight and commit Graphite with ArrowRight.
+        // Re-enter with ArrowRight; ArrowRight does not select a leaf action, Enter commits it.
         tester.testTextInput.enterText('color theme');
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
@@ -329,6 +337,12 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(find.byType(CommandPalette), findsOneWidget);
+        expect(find.text('Theme: Color Theme'), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
 
         expect(appConfig.colorTheme.value, 'graphite');
@@ -336,12 +350,12 @@ void main() {
       },
     );
 
-    testWidgets('Space applies entry without closing and re-baselines live preview', (
+    testWidgets('Ctrl+Enter and Ctrl+Space select without closing and re-baseline live preview', (
       tester,
     ) async {
       await tester.pumpWidget(buildApp());
 
-      // 1. Submenu Space commits entry without closing and updates preview baseline.
+      // 1. Submenu Ctrl+Enter commits entry without closing and updates preview baseline.
       await _sendCtrlShiftP(tester);
       await tester.enterText(find.byType(TextField), 'color theme');
       await tester.pump();
@@ -350,8 +364,7 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      await tester.pump();
+      await _sendCtrlKey(tester, LogicalKeyboardKey.enter);
 
       expect(appConfig.colorTheme.value, 'graphite');
       expect(find.byType(CommandPalette), findsOneWidget);
@@ -368,15 +381,14 @@ void main() {
       expect(appConfig.colorTheme.value, 'graphite');
       expect(find.text('Type a command or search…'), findsOneWidget);
 
-      // 2. Numeric input Space applies valid typed number without closing.
+      // 2. Numeric input Ctrl+Enter applies valid typed number without closing.
       await tester.enterText(find.byType(TextField), 'mid elevation');
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       await tester.enterText(find.byType(TextField), '75');
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      await tester.pump();
+      await _sendCtrlKey(tester, LogicalKeyboardKey.enter);
 
       expect(appConfig.surface.opacityMid.value, closeTo(0.75, 0.001));
       expect(find.byType(CommandPalette), findsOneWidget);
@@ -396,7 +408,7 @@ void main() {
         'theme.color',
       ]);
 
-      // 3. Root Space on empty query toggles action without closing; Enter closes.
+      // 3. Root Ctrl+Enter on empty query toggles action without closing; Enter closes.
       for (var i = 0; i < 40; i++) {
         final isTargetHighlighted = tester
             .widgetList<CommandPaletteRow>(find.byType(CommandPaletteRow))
@@ -405,16 +417,20 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump();
       }
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      await tester.pump();
+      await _sendCtrlKey(tester, LogicalKeyboardKey.enter);
 
       expect(appConfig.dynamicColorTheme.enabled.value, isTrue);
+      expect(find.byType(CommandPalette), findsOneWidget);
+
+      await _sendCtrlKey(tester, LogicalKeyboardKey.space);
+
+      expect(appConfig.dynamicColorTheme.enabled.value, isFalse);
       expect(find.byType(CommandPalette), findsOneWidget);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
 
-      expect(appConfig.dynamicColorTheme.enabled.value, isFalse);
+      expect(appConfig.dynamicColorTheme.enabled.value, isTrue);
       expect(find.byType(CommandPalette), findsNothing);
     });
   });

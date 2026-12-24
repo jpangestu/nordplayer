@@ -285,8 +285,7 @@ class const CommandPaletteFooter({super.key, required final bool isNested})
               mainAxisSize: .min,
               spacing: 4,
               children: [
-                const _KeyCap(icon: LucideIcons.arrowUp),
-                const _KeyCap(icon: LucideIcons.arrowDown),
+                const _KeyCap(text: 'Arrow Keys'),
                 Text('Navigate', style: hintStyle),
               ],
             ),
@@ -295,8 +294,6 @@ class const CommandPaletteFooter({super.key, required final bool isNested})
               spacing: 4,
               children: [
                 const _KeyCap(icon: LucideIcons.cornerDownLeft),
-                Text('/', style: hintStyle),
-                const _KeyCap(icon: LucideIcons.arrowRight),
                 Text('Select', style: hintStyle),
               ],
             ),
@@ -304,30 +301,18 @@ class const CommandPaletteFooter({super.key, required final bool isNested})
               mainAxisSize: .min,
               spacing: 4,
               children: [
-                const _KeyCap(text: 'Space'),
-                Text('Apply', style: hintStyle),
+                const _KeyCap(text: 'Ctrl + Space'),
+                Text('Select (no exit)', style: hintStyle),
               ],
             ),
-            if (isNested)
-              Row(
-                mainAxisSize: .min,
-                spacing: 4,
-                children: [
-                  const _KeyCap(text: 'Esc'),
-                  Text('/', style: hintStyle),
-                  const _KeyCap(icon: LucideIcons.arrowLeft),
-                  Text('Back', style: hintStyle),
-                ],
-              )
-            else
-              Row(
-                mainAxisSize: .min,
-                spacing: 4,
-                children: [
-                  const _KeyCap(text: 'Esc'),
-                  Text('Close', style: hintStyle),
-                ],
-              ),
+            Row(
+              mainAxisSize: .min,
+              spacing: 4,
+              children: [
+                const _KeyCap(text: 'Esc'),
+                Text(isNested ? 'Back' : 'Close', style: hintStyle),
+              ],
+            ),
           ],
         ),
       ),
@@ -336,9 +321,12 @@ class const CommandPaletteFooter({super.key, required final bool isNested})
 }
 
 class const _KeyCap({final String? text, final IconData? icon}) extends StatelessWidget {
+  this : assert(text != null || icon != null);
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
     return Container(
       height: 18,
       constraints: const BoxConstraints(minWidth: 18),
