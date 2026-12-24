@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/routing/router.dart';
+import 'package:nordplayer/ui/now_playing/lyrics_pane.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
-import 'package:nordplayer/ui/shell/adaptive_surface.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_widgets.dart';
 
 /// Full-window Now Playing screen driven by [LayoutConfig.nowPlayingLayout].
@@ -72,11 +72,7 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
 
     switch (widgetType) {
       case NowPlayingWidgetType.albumArt:
-        final art = WiredAlbumArt(
-          previewOnly: previewOnly,
-          cornerRadius: 8.0,
-          showShadow: true,
-        );
+        final art = WiredAlbumArt(previewOnly: previewOnly, cornerRadius: 8.0, showShadow: true);
         final hasBoundedMain = ctx.isHorizontalGroup ? ctx.hasBoundedWidth : ctx.hasBoundedHeight;
         return hasBoundedMain ? Flexible(child: art) : art;
       case NowPlayingWidgetType.trackTitle:
@@ -139,15 +135,15 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
       case NowPlayingWidgetType.lyricsToggle:
         return _NowPlayingLyricsToggleButton(previewOnly: previewOnly);
       case NowPlayingWidgetType.lyrics:
-        const panel = _LyricsPlaceholderPane();
+        final panel = LyricsPane(previewOnly: previewOnly);
         if (ctx.isHorizontalGroup) {
           return ctx.hasBoundedWidth
-              ? const Expanded(child: panel)
-              : const SizedBox(width: 320.0, child: panel);
+              ? Expanded(child: panel)
+              : SizedBox(width: 320.0, child: panel);
         }
         return ctx.hasBoundedHeight
-            ? const Expanded(child: panel)
-            : const SizedBox(height: 240.0, child: panel);
+            ? Expanded(child: panel)
+            : SizedBox(height: 240.0, child: panel);
       case NowPlayingWidgetType.closeNowPlaying:
         return NowPlayingToggleButton(isExpanded: true, onPressed: previewOnly ? () {} : onClose);
     }
@@ -176,28 +172,6 @@ class const _NowPlayingLyricsToggleButton({final bool previewOnly = false}) exte
       iconSize: 17,
       tooltip: showLyrics ? 'Hide Lyrics' : 'Show Lyrics',
       visualDensity: .compact,
-    );
-  }
-}
-
-class const _LyricsPlaceholderPane() extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return AdaptiveSurface(
-      elevation: .low,
-      cornerRadius: 12,
-      child: Center(
-        child: Text(
-          'Lyrics',
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
     );
   }
 }
