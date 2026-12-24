@@ -5,10 +5,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/core/window/drag_to_move_area.dart';
 import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/ui/now_playing/lyrics_pane.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_widgets.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
+import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';
 
 /// Full-window Now Playing screen driven by [LayoutConfig.nowPlayingLayout].
 ///
@@ -39,11 +42,19 @@ class const NowPlayingView({super.key, final String returnLocation = Routes.libr
         // non-dismissible ModalBarrier (which calls SystemSound.play(SystemSoundType.alert)).
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          child: LayoutTreeView(
-            root: layoutRoot,
-            widgetBuilder: widgetBuilder.build,
-            dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-            hiddenWidgetTypes: showLyrics ? const {} : _hiddenLyricsSet,
+          child: Stack(
+            children: [
+              const Positioned.fill(child: DragToMoveArea(child: SizedBox.expand())),
+              Positioned.fill(
+                child: LayoutTreeView(
+                  root: layoutRoot,
+                  widgetBuilder: widgetBuilder.build,
+                  dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
+                  hiddenWidgetTypes: showLyrics ? const {} : _hiddenLyricsSet,
+                ),
+              ),
+              const Positioned(top: 0, left: 0, right: 0, child: TopWindowResizeArea()),
+            ],
           ),
         ),
       ),
@@ -146,6 +157,11 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
             : SizedBox(height: 240.0, child: panel);
       case NowPlayingWidgetType.closeNowPlaying:
         return NowPlayingToggleButton(isExpanded: true, onPressed: previewOnly ? () {} : onClose);
+      case NowPlayingWidgetType.windowControls:
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: defaultTitleBarHeight),
+          child: TitleBarWindowControls(interactive: !previewOnly),
+        );
     }
   }
 

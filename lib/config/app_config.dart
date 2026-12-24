@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show BoxFit, DynamicSchemeVariant, ThemeMode;
 import 'package:nordplayer/core/audio/audio_models.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/core/lyrics/lyrics_models.dart';
 import 'package:nordplayer/core/window/native_window.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
@@ -220,6 +221,12 @@ final class AudioConfig(super.builder) extends ConfigGroup {
 
 final class NowPlayingConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<bool> showLyrics = builder.define('showLyrics', true);
+  final ConfigEntry<bool> lyricsBlur = builder.define('lyricsBlur', true);
+  final ConfigEntry<LyricsAlignment> lyricsAlignment = builder.defineEnum(
+    'lyricsAlignment',
+    LyricsAlignment.left,
+    values: LyricsAlignment.values,
+  );
 }
 
 // ====== Layout Config ============================================================================

@@ -18,7 +18,8 @@ enum const NowPlayingWidgetType(final String label) {
   hoverVolume('Hover Volume'),
   lyricsToggle('Lyrics Toggle'),
   lyrics('Lyrics'),
-  closeNowPlaying('Close Now Playing');
+  closeNowPlaying('Close Now Playing'),
+  windowControls('Window Controls');
 
   static NowPlayingWidgetType? tryFromName(String name) {
     for (final value in values) {
@@ -29,14 +30,25 @@ enum const NowPlayingWidgetType(final String label) {
 }
 
 /// Default Nordplayer Now Playing layout:
-/// - Body (1fr): Left player column (artwork + metadata + progress + transport) and right lyrics pane
-/// - Footer (fit-content): Close/shrink toggle button aligned bottom-right
+/// - Window Controls (`maxHeight: 34.0`): top-right window caption buttons
+/// - Body (1fr): player column (artwork + metadata + progress + transport), lyrics pane, and
+///   bottom-right close button
 const LayoutNode defaultNowPlayingLayout = SplitContainer(
   id: 'np_root',
   name: 'Now Playing',
   size: FlexSize(1.0),
   axis: LayoutAxis.vertical,
   children: [
+    GroupContainer(
+      id: 'np_window_controls',
+      name: 'Window Controls',
+      size: FlexSize(1.0),
+      bounds: LayoutBounds(maxHeight: 34.0),
+      axis: LayoutAxis.horizontal,
+      mainAlignment: LayoutAlign.end,
+      crossAlignment: LayoutCrossAlign.center,
+      items: [LayoutWidgetItem(id: 'np_w_window_controls', type: 'windowControls')],
+    ),
     SplitContainer(
       id: 'np_body',
       name: 'Body',
@@ -44,7 +56,7 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
       axis: LayoutAxis.horizontal,
       mainAlignment: LayoutAlign.center,
       spacing: 24.0,
-      padding: EdgeInsets.fromLTRB(24.0, 24.0, 24.0, 0.0),
+      padding: EdgeInsets.only(left: 24.0),
       children: [
         SplitContainer(
           id: 'np_player',
@@ -53,8 +65,9 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
           bounds: LayoutBounds(minWidth: 270.0),
           axis: LayoutAxis.vertical,
           mainAlignment: LayoutAlign.center,
+          crossAlignment: LayoutCrossAlign.center,
           spacing: 24.0,
-          padding: EdgeInsets.only(top: 24.0),
+          padding: EdgeInsets.only(bottom: 24.0),
           children: [
             GroupContainer(
               id: 'np_artwork',
@@ -72,6 +85,7 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
               size: FitContentSize(),
               bounds: LayoutBounds(maxWidth: 420.0),
               axis: LayoutAxis.vertical,
+              mainAlignment: LayoutAlign.center,
               spacing: 12.0,
               children: [
                 GroupContainer(
@@ -150,20 +164,20 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
           axis: LayoutAxis.vertical,
           mainAlignment: LayoutAlign.center,
           crossAlignment: LayoutCrossAlign.stretch,
-          padding: EdgeInsets.only(top: 24.0),
+          padding: EdgeInsets.only(bottom: 24.0),
           items: [LayoutWidgetItem(id: 'np_w_lyrics', type: 'lyrics')],
         ),
+        GroupContainer(
+          id: 'np_close',
+          name: 'Close',
+          size: FitContentSize(),
+          axis: LayoutAxis.horizontal,
+          mainAlignment: LayoutAlign.end,
+          crossAlignment: LayoutCrossAlign.end,
+          padding: EdgeInsets.only(right: 16.0, bottom: 16.0),
+          items: [LayoutWidgetItem(id: 'np_w_close', type: 'closeNowPlaying')],
+        ),
       ],
-    ),
-    GroupContainer(
-      id: 'np_footer',
-      name: 'Footer',
-      size: FitContentSize(),
-      axis: LayoutAxis.horizontal,
-      mainAlignment: LayoutAlign.end,
-      crossAlignment: LayoutCrossAlign.center,
-      padding: EdgeInsets.fromLTRB(0.0, 8.0, 16.0, 16.0),
-      items: [LayoutWidgetItem(id: 'np_w_close', type: 'closeNowPlaying')],
     ),
   ],
 );

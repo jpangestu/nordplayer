@@ -70,7 +70,9 @@ final class const EmbeddedTagLyricsSource() implements LyricsSource {
     if (raw == null || raw.trim().isEmpty) {
       try {
         final customTags = await Haudiotagger.getCustomTags(filePath);
-        final lower = {for (final entry in customTags.entries) entry.key.toLowerCase(): entry.value};
+        final lower = {
+          for (final entry in customTags.entries) entry.key.toLowerCase(): entry.value,
+        };
         for (final key in _customLyricsTagKeys) {
           final value = lower[key];
           if (value != null && value.trim().isNotEmpty) {

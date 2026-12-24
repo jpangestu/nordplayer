@@ -122,6 +122,14 @@ class const Popover({
   /// Automatically flips and clamps to keep the popover within viewport bounds.
   final PopoverAlignment preferredAlignment = PopoverAlignment.start,
 
+  /// Whether to prefer placing the popover above the anchor instead of below.
+  ///
+  /// Falls back below only when there is insufficient room above and more room below.
+  final bool preferAbove = false,
+
+  /// Called when the popover opens (`true`) or begins closing (`false`).
+  final ValueChanged<bool>? onVisibilityChanged,
+
   /// Offset applied to the popover relative to the anchor edge.
   ///
   /// When flipped above the target, [Offset.dy] is inverted automatically; when flipped
@@ -278,6 +286,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
           delegate: _PopoverLayoutDelegate(
             anchorRectListenable: _anchorRectNotifier,
             preferredAlignment: widget.preferredAlignment,
+            preferAbove: widget.preferAbove,
             offset: widget.offset,
             textDirection: textDirection,
             viewportMargin: widget.viewportMargin,
@@ -369,6 +378,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     _setScrollPosition(Scrollable.maybeOf(context)?.position);
     _anchorRectNotifier.value = _resolveAnchorRect();
     setState(() => _isShown = true);
+    widget.onVisibilityChanged?.call(true);
 
     if (!_overlayPortalController.isShowing) {
       _overlayPortalController.show();
@@ -387,6 +397,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     if (!_isShown) return;
     _setScrollPosition(null);
     setState(() => _isShown = false);
+    widget.onVisibilityChanged?.call(false);
 
     if (_popoverFocusScopeNode.hasFocus) {
       final previous = _previousFocusNode;
@@ -432,7 +443,9 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
 
     final spaceBelow = viewportSize.height - anchorRect.bottom - widget.offset.dy;
     final spaceAbove = anchorRect.top - widget.offset.dy;
-    final preferAbove = spaceBelow < 200 && spaceAbove > spaceBelow;
+    final preferAbove = widget.preferAbove
+        ? (spaceAbove >= 200 || spaceAbove >= spaceBelow)
+        : (spaceBelow < 200 && spaceAbove > spaceBelow);
 
     final isRtl = textDirection == TextDirection.rtl;
     final spaceLeading = isRtl ? viewportSize.width - anchorRect.left : anchorRect.right;
@@ -452,6 +465,7 @@ class _PopoverLayoutDelegate extends SingleChildLayoutDelegate {
   _PopoverLayoutDelegate({
     required this.anchorRectListenable,
     required this.preferredAlignment,
+    required this.preferAbove,
     required this.offset,
     required this.textDirection,
     required this.viewportMargin,
@@ -459,6 +473,7 @@ class _PopoverLayoutDelegate extends SingleChildLayoutDelegate {
 
   final ValueListenable<Rect?> anchorRectListenable;
   final PopoverAlignment preferredAlignment;
+  final bool preferAbove;
   final Offset offset;
   final TextDirection textDirection;
   final double viewportMargin;
@@ -508,7 +523,9 @@ class _PopoverLayoutDelegate extends SingleChildLayoutDelegate {
     final spaceBelow = (size.height - margin.y) - belowY;
     final spaceAbove = (anchorRect.top - offset.dy) - margin.y;
 
-    final placeAbove = childSize.height > spaceBelow && spaceAbove > spaceBelow;
+    final placeAbove = preferAbove
+        ? (childSize.height <= spaceAbove || spaceAbove >= spaceBelow)
+        : (childSize.height > spaceBelow && spaceAbove > spaceBelow);
     final y = (placeAbove ? aboveY : belowY).clamp(minY, maxY);
 
     // Horizontal placement: respect TextDirection, flip start<->end if crowded, always clamp.
@@ -545,6 +562,7 @@ class _PopoverLayoutDelegate extends SingleChildLayoutDelegate {
   bool shouldRelayout(_PopoverLayoutDelegate oldDelegate) {
     return oldDelegate.anchorRectListenable != anchorRectListenable ||
         oldDelegate.preferredAlignment != preferredAlignment ||
+        oldDelegate.preferAbove != preferAbove ||
         oldDelegate.offset != offset ||
         oldDelegate.textDirection != textDirection ||
         oldDelegate.viewportMargin != viewportMargin;

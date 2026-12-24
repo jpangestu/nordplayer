@@ -105,7 +105,8 @@ LyricsDocument parseLyrics(String raw, {String? source}) {
 
     if (emitted.isNotEmpty) {
       final prev = emitted.last;
-      final canClose = prev.endTime == null &&
+      final canClose =
+          prev.endTime == null &&
           (isBreak ? startTime >= prev.startTime! : startTime > prev.startTime!);
       if (canClose) {
         var words = prev.words;
@@ -126,7 +127,11 @@ LyricsDocument parseLyrics(String raw, {String? source}) {
       final wStart = _applyOffset(w.startTime, offset);
       final wEnd = w.endTime != null ? _applyOffset(w.endTime!, offset) : null;
       words.add(
-        LyricsWord(startTime: wStart, endTime: wEnd != null && wEnd > wStart ? wEnd : null, text: w.text),
+        LyricsWord(
+          startTime: wStart,
+          endTime: wEnd != null && wEnd > wStart ? wEnd : null,
+          text: w.text,
+        ),
       );
     }
     if (words.isNotEmpty) hasWordTiming = true;

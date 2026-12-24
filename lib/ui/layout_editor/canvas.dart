@@ -54,98 +54,40 @@ class const EditorCanvas({
     final colorScheme = Theme.of(context).colorScheme;
     final showRemovePill = !isPreview && isDraggingRemovable;
 
-    final canvasContent = switch (zone) {
-      LayoutZone.shell => Column(
-        children: [
-          SizedBox(
-            height: defaultTitleBarHeight,
-            child: ShellPinnedTitleBarPreview(
-              root: titleBarRoot,
-              widgetBuilder: _titleBarPreviewBuilder.build,
-              interactive: isPreview,
-            ),
-          ),
-          Expanded(
-            child: LayoutTreeView(
-              key: const ValueKey(LayoutZone.shell),
-              root: root,
-              widgetBuilder: _buildShellPreviewWidget,
-              dragFeedbackBuilder: _buildDragFeedback,
-              widgetLabelBuilder: zone.labelForWidget,
-              editController: isPreview ? null : editController,
-              onCursorOverrideChanged: onCursorOverrideChanged,
-              onRemovableDragChanged: onRemovableDragChanged,
-            ),
-          ),
-        ],
-      ),
-      LayoutZone.titleBar => Material(
-        type: MaterialType.transparency,
-        child: LayoutTreeView(
-          key: const ValueKey(LayoutZone.titleBar),
-          root: root,
-          widgetBuilder: _titleBarPreviewBuilder.build,
-          dragFeedbackBuilder: _buildDragFeedback,
-          widgetLabelBuilder: zone.labelForWidget,
-          editController: isPreview ? null : editController,
-          onCursorOverrideChanged: onCursorOverrideChanged,
-          onRemovableDragChanged: onRemovableDragChanged,
-        ),
-      ),
-      LayoutZone.sidebar => Material(
-        type: MaterialType.transparency,
-        child: LayoutTreeView(
-          key: const ValueKey(LayoutZone.sidebar),
-          root: root,
-          widgetBuilder: _sidebarPreviewBuilder.build,
-          dragFeedbackBuilder: _buildDragFeedback,
-          widgetLabelBuilder: zone.labelForWidget,
-          editController: isPreview ? null : editController,
-          onCursorOverrideChanged: onCursorOverrideChanged,
-          onRemovableDragChanged: onRemovableDragChanged,
-        ),
-      ),
-      LayoutZone.playerBar => Material(
-        type: MaterialType.transparency,
-        child: LayoutTreeView(
-          key: const ValueKey(LayoutZone.playerBar),
-          root: root,
-          widgetBuilder: _playerBarPreviewBuilder.build,
-          dragFeedbackBuilder: _buildDragFeedback,
-          widgetLabelBuilder: zone.labelForWidget,
-          editController: isPreview ? null : editController,
-          onCursorOverrideChanged: onCursorOverrideChanged,
-          onRemovableDragChanged: onRemovableDragChanged,
-        ),
-      ),
-      LayoutZone.nowPlaying => Column(
-        children: [
-          SizedBox(
-            height: defaultTitleBarHeight,
-            child: ShellPinnedTitleBarPreview(
-              root: titleBarRoot,
-              widgetBuilder: _titleBarPreviewBuilder.build,
-              interactive: isPreview,
-            ),
-          ),
-          Expanded(
-            child: Material(
-              type: MaterialType.transparency,
-              child: LayoutTreeView(
-                key: const ValueKey(LayoutZone.nowPlaying),
-                root: root,
-                widgetBuilder: _nowPlayingPreviewBuilder.build,
-                dragFeedbackBuilder: _buildDragFeedback,
-                widgetLabelBuilder: zone.labelForWidget,
-                editController: isPreview ? null : editController,
-                onCursorOverrideChanged: onCursorOverrideChanged,
-                onRemovableDragChanged: onRemovableDragChanged,
-              ),
-            ),
-          ),
-        ],
-      ),
+    final LayoutWidgetBuilder widgetBuilder = switch (zone) {
+      LayoutZone.shell => _buildShellPreviewWidget,
+      LayoutZone.titleBar => _titleBarPreviewBuilder.build,
+      LayoutZone.sidebar => _sidebarPreviewBuilder.build,
+      LayoutZone.playerBar => _playerBarPreviewBuilder.build,
+      LayoutZone.nowPlaying => _nowPlayingPreviewBuilder.build,
     };
+
+    final treeView = LayoutTreeView(
+      key: ValueKey(zone),
+      root: root,
+      widgetBuilder: widgetBuilder,
+      dragFeedbackBuilder: _buildDragFeedback,
+      widgetLabelBuilder: zone.labelForWidget,
+      editController: isPreview ? null : editController,
+      onCursorOverrideChanged: onCursorOverrideChanged,
+      onRemovableDragChanged: onRemovableDragChanged,
+    );
+
+    final canvasContent = zone == LayoutZone.shell
+        ? Column(
+            children: [
+              SizedBox(
+                height: defaultTitleBarHeight,
+                child: ShellPinnedTitleBarPreview(
+                  root: titleBarRoot,
+                  widgetBuilder: _titleBarPreviewBuilder.build,
+                  interactive: isPreview,
+                ),
+              ),
+              Expanded(child: treeView),
+            ],
+          )
+        : Material(type: MaterialType.transparency, child: treeView);
 
     final canResizeWidth = zone != LayoutZone.sidebar;
     final canResizeHeight =

@@ -12,6 +12,9 @@ enum LyricsSyncType {
   word,
 }
 
+/// Horizontal text alignment for lyrics displayed in Now Playing.
+enum LyricsAlignment { left, center, right }
+
 /// Immutable parsed lyrics document supporting plain, line-synced, and word-synced formats.
 @immutable
 final class const LyricsDocument({

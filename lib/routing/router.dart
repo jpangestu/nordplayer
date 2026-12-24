@@ -96,17 +96,7 @@ final router = GoRouter(
           key: state.pageKey,
           child: Material(
             type: MaterialType.transparency,
-            child: Column(
-              children: [
-                const TitleBar(),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6),
-                ),
-                Expanded(child: NowPlayingView(returnLocation: returnLocation)),
-              ],
-            ),
+            child: NowPlayingView(returnLocation: returnLocation),
           ),
         );
       },
