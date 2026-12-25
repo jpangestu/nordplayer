@@ -7,7 +7,7 @@ import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/routing/router.dart';
-import 'package:nordplayer/ui/now_playing/lyrics_pane.dart';
+import 'package:nordplayer/ui/now_playing/lyrics/lyrics_pane.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_widgets.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
