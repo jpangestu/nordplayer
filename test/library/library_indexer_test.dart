@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/library/library.dart';
 import 'package:nordplayer/core/tasks/background_tasks.dart';
 import 'package:nordplayer/database/database.dart';
@@ -56,7 +56,7 @@ void main() {
     appConfig = TypedConfig.inMemory(
       create: AppConfig.new,
       saveDefaultValues: false,
-      schemaVersion: currentSchemaVersion,
+      schemaVersion: AppConfig.schemaVersion,
     );
     appConfig.library.directories.value = [musicDir.path];
     db = await AppDatabase.open(path: p.join(tempDir.path, 'app.db'));

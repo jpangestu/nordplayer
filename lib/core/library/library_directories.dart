@@ -1,12 +1,5 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:path/path.dart' as p;
-
-/// Provides the [LibraryDirectoriesController] bound to [AppConfig.library].
-final Provider<LibraryDirectoriesController> libraryDirectoriesProvider =
-    Provider<LibraryDirectoriesController>((ref) {
-      return LibraryDirectoriesController(ref.read(appConfigProvider).library);
-    });
 
 /// Manages tracked and ignored library directories in [LibraryConfig].
 final class LibraryDirectoriesController(

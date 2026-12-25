@@ -11,19 +11,17 @@ export 'lyrics_repository.dart';
 export 'lyrics_sources.dart';
 
 /// Ordered lyrics sources checked when resolving lyrics for a track.
-final Provider<List<LyricsSource>> lyricsSourcesProvider = Provider<List<LyricsSource>>(
+final lyricsSourcesProvider = Provider<List<LyricsSource>>(
   (ref) => const [LocalFileLyricsSource(), EmbeddedTagLyricsSource()],
 );
 
 /// Shared [LyricsRepository] backed by [lyricsSourcesProvider].
-final Provider<LyricsRepository> lyricsRepositoryProvider = Provider<LyricsRepository>(
+final lyricsRepositoryProvider = Provider(
   (ref) => LyricsRepository(sources: ref.watch(lyricsSourcesProvider)),
 );
 
 /// Lazily loads lyrics for the active track, reloading only when the track URI changes.
-final FutureProvider<LyricsDocument?> currentLyricsProvider = FutureProvider<LyricsDocument?>((
-  ref,
-) async {
+final currentLyricsProvider = FutureProvider<LyricsDocument?>((ref) async {
   final uri = ref.watch(currentTrackProvider.select((track) => track?.uri));
   if (uri == null) return null;
 
@@ -34,7 +32,7 @@ final FutureProvider<LyricsDocument?> currentLyricsProvider = FutureProvider<Lyr
 });
 
 /// Manual sync offset (in milliseconds) for the active track.
-final Provider<int> currentLyricsOffsetProvider = Provider<int>((ref) {
+final currentLyricsOffsetProvider = Provider((ref) {
   final uri = ref.watch(currentTrackProvider.select((track) => track?.uri));
   if (uri == null) return 0;
   return ref.watch(lyricsOffsetsProvider.select((offsets) => offsets[p.normalize(uri)] ?? 0));
@@ -43,8 +41,11 @@ final Provider<int> currentLyricsOffsetProvider = Provider<int>((ref) {
 /// Per-track manual lyrics sync offset (in milliseconds), keyed by normalized track URI.
 ///
 /// Positive values delay lyrics (appear later); negative values advance lyrics (appear earlier).
-final NotifierProvider<LyricsOffsetsNotifier, Map<String, int>> lyricsOffsetsProvider =
-    NotifierProvider<LyricsOffsetsNotifier, Map<String, int>>(LyricsOffsetsNotifier.new);
+final lyricsOffsetsProvider = NotifierProvider<LyricsOffsetsNotifier, Map<String, int>>(
+  LyricsOffsetsNotifier.new,
+);
+
+// ====== Notifiers ================================================================================
 
 class LyricsOffsetsNotifier extends Notifier<Map<String, int>> {
   static const int maxOffsetMs = 30000;

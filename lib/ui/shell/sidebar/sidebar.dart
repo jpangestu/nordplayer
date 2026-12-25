@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/ui/shell/adaptive_surface.dart';

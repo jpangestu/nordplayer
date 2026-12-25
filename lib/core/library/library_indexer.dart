@@ -2,23 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show immutable;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/library/library_scanner.dart';
 import 'package:nordplayer/core/library/metadata_reader.dart';
 import 'package:nordplayer/core/tasks/background_tasks.dart';
-import 'package:nordplayer/core/utils/directory_helper.dart';
 import 'package:nordplayer/database/database.dart';
+import 'package:nordplayer/utils/directory_helper.dart';
 import 'package:path/path.dart' as p;
-
-/// Provides the singleton [LibraryIndexer] coordinating scans, tag reads, and DB writes.
-final Provider<LibraryIndexer> libraryIndexerProvider = Provider<LibraryIndexer>((ref) {
-  return LibraryIndexer(
-    db: ref.watch(appDatabaseProvider),
-    config: ref.read(appConfigProvider).library,
-    tasks: ref.read(backgroundTasksProvider.notifier),
-  );
-});
 
 /// Coordinates serialized library scanning, metadata extraction, artwork caching, and DB upserts.
 final class LibraryIndexer({

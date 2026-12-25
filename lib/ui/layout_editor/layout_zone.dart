@@ -1,6 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show IconData;
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';

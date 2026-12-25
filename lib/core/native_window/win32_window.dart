@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:ffi/ffi.dart';
-import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/native_window/native_window_controller.dart';
 import 'package:win32/win32.dart';
 
 /// Windows implementation of [NativeWindow].

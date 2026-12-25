@@ -5,9 +5,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio.dart';
-import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/config/config.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 
 /// Renders the root window backdrop behind [child].
 ///

@@ -1,24 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/library/library_directories.dart';
-import 'package:nordplayer/core/library/library_indexer.dart';
 import 'package:nordplayer/core/library/library_scanner.dart';
 import 'package:path/path.dart' as p;
 import 'package:watcher/watcher.dart';
-
-/// Provides the singleton [LibraryWatcher] that triggers debounced scans on filesystem changes.
-final Provider<LibraryWatcher> libraryWatcherProvider = Provider<LibraryWatcher>((ref) {
-  final indexer = ref.watch(libraryIndexerProvider);
-  final watcher = LibraryWatcher(
-    config: ref.read(appConfigProvider).library,
-    onScanRequested: indexer.scanLibrary,
-  );
-  ref.onDispose(watcher.dispose);
-  return watcher;
-});
 
 Stream<WatchEvent> _defaultWatchDirectory(String path) => DirectoryWatcher(path).events;
 bool _defaultDirectoryExists(String path) => Directory(path).existsSync();

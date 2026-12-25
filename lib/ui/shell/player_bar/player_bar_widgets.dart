@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart';
 import 'package:nordplayer/ui/shell/player_bar/volume_slider.dart';
 

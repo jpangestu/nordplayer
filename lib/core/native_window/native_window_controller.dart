@@ -1,8 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/core/window/win32_window.dart';
+import 'package:nordplayer/core/native_window/win32_window.dart';
 
 // Window System Architecture Overview:
 //
@@ -12,18 +11,19 @@ import 'package:nordplayer/core/window/win32_window.dart';
 //      the client area for native shadows and Aero snap (DwmExtendFrameIntoClientArea),
 //      and enforces minimum window dimensions at the OS level (WM_GETMINMAXINFO).
 //
-// 2. Abstraction & Event Bridge (native_window.dart):
+// 2. Abstraction & Event Bridge (native_window_controller.dart + native_window.dart):
 //    - [NativeWindow]: Native window abstraction class & singleton factory.
-//    - [WidgetsBindingObserver]: To listens to OS-initiated changes (didChangeMetrics,
+//    - [WidgetsBindingObserver]: Listens to OS-initiated changes (didChangeMetrics,
 //      didChangeAppLifecycleState) and broadcasts them via [notifyListeners].
-//    - Exposes [isWindowMaximizedProvider] & [isWindowFocusedProvider] for reactive UI updates.
+//    - native_window.dart exposes [nativeWindowProvider], [isWindowMaximizedProvider],
+//      [isWindowFocusedProvider], and [windowsTaskbarControlsProvider].
 //
 // 3. Platform FFI Implementation (win32_window.dart, etc.):
 //    - Maps Native window commands (maximize, restore, etc.) to the OS APIs (SW_MAXIMIZE, SW_RESTORE).
 //    - Runs on Flutter's unified platform thread; no async thanks to "The Great Thread Merge".
 //
-// 4. UI Layer (lib/ui/shell/title_bar/):
-//    - Window widgets (TitleBar, Windows11WindowControl, DragToMoveArea).
+// 4. Widgets & UI Layer (native_window_widgets.dart, lib/ui/shell/title_bar/, NowPlayingView):
+//    - Reusable drag/resize regions ([DragToMoveArea], [TopWindowResizeArea]) and window controls.
 //    - Consumes [nativeWindowProvider] for commands and watches providers for reactive styling.
 
 enum WindowResizeEdge { left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight }
@@ -84,9 +84,7 @@ abstract class NativeWindow with WidgetsBindingObserver {
   /// the theme on startup.
   void saveThemeColorForStartup({required Color color, required bool isDark}) {}
 
-  // ==============================================================================================
-  // State observation & listener management
-  // ==============================================================================================
+  // ====== State Observation & Listeners ==========================================================
 
   bool? _lastMaximizedState;
   bool? _lastFocusedState;
@@ -149,49 +147,4 @@ class _NoOpNativeWindow extends NativeWindow {
   void startDragging() {}
   @override
   void startResizing(WindowResizeEdge edge) {}
-}
-
-// ================================================================================================
-// Riverpod Providers
-// ================================================================================================
-
-/// Provider for the [NativeWindow] singleton instance.
-final nativeWindowProvider = Provider<NativeWindow>((ref) => NativeWindow.instance);
-
-/// Reactive provider for the window's maximized state.
-final isWindowMaximizedProvider = NotifierProvider<WindowMaximizedNotifier, bool>(
-  WindowMaximizedNotifier.new,
-);
-
-class WindowMaximizedNotifier extends Notifier<bool> {
-  @override
-  bool build() {
-    final nativeWindow = ref.watch(nativeWindowProvider);
-
-    void listener() => state = nativeWindow.isMaximized;
-
-    nativeWindow.addListener(listener);
-    ref.onDispose(() => nativeWindow.removeListener(listener));
-
-    return nativeWindow.isMaximized;
-  }
-}
-
-/// Reactive provider for the window's focused state.
-final isWindowFocusedProvider = NotifierProvider<WindowFocusedNotifier, bool>(
-  WindowFocusedNotifier.new,
-);
-
-class WindowFocusedNotifier extends Notifier<bool> {
-  @override
-  bool build() {
-    final nativeWindow = ref.watch(nativeWindowProvider);
-
-    void listener() => state = nativeWindow.isFocused;
-
-    nativeWindow.addListener(listener);
-    ref.onDispose(() => nativeWindow.removeListener(listener));
-
-    return nativeWindow.isFocused;
-  }
 }

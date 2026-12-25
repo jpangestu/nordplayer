@@ -1,23 +1,14 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show BoxFit, DynamicSchemeVariant, ThemeMode;
 import 'package:nordplayer/core/audio/audio_models.dart';
-import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/core/lyrics/lyrics_models.dart';
-import 'package:nordplayer/core/window/native_window.dart';
-import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
-import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
+import 'package:nordplayer/core/native_window/native_window_controller.dart';
 import 'package:nordplayer/ui/shell/player_bar/progress_bar.dart' show TimeLabelType;
-import 'package:nordplayer/ui/shell/shell_layout.dart';
-import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
-import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
-const currentSchemaVersion = 1;
-
-// ====== App Config ===============================================================================
-
 final class AppConfig(super.builder) extends TypedConfig {
-  // ------ Theme/Appearance Stuff -----------------------------------------------------------------
+  static const int schemaVersion = 1;
+
+  // ------ Appearance -----------------------------------------------------------------------------
   final ConfigEntry<ThemeMode> themeMode = builder.defineEnum(
     'themeMode',
     ThemeMode.system,
@@ -34,7 +25,7 @@ final class AppConfig(super.builder) extends TypedConfig {
   );
   final SurfaceConfig surface = builder.group('surface', SurfaceConfig.new);
 
-  // ------ Others ---------------------------------------------------------------------------------
+  // ------ Subsystems -----------------------------------------------------------------------------
   final PerformanceMetricsConfig performanceMetrics = builder.group(
     'performanceMetrics',
     PerformanceMetricsConfig.new,
@@ -45,7 +36,7 @@ final class AppConfig(super.builder) extends TypedConfig {
   final NowPlayingConfig nowPlaying = builder.group('nowPlaying', NowPlayingConfig.new);
 }
 
-// ====== Theme/Appearance Stuff =================================================================
+// ====== Appearance ===============================================================================
 
 enum DynamicThemeContrast {
   standard(0.0),
@@ -111,6 +102,8 @@ final class SurfaceConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<double> opacityMid = builder.define('opacityMid', 0.4);
   final ConfigEntry<double> opacityHigh = builder.define('opacityHigh', 0.6);
 }
+
+// ====== Subsystems ===============================================================================
 
 final class PerformanceMetricsConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<Map<String, bool>> metricsVisibility = builder.defineMap(
@@ -228,77 +221,3 @@ final class NowPlayingConfig(super.builder) extends ConfigGroup {
     values: LyricsAlignment.values,
   );
 }
-
-// ====== Layout Config ============================================================================
-
-final class LayoutConfig(super.builder) extends TypedConfig {
-  final shellLayout = builder.define<LayoutNode>(
-    'shellLayout',
-    defaultShellLayout,
-    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultShellLayout,
-    toJson: (value) => value.toJson(),
-  );
-
-  final titleBarLayout = builder.define<LayoutNode>(
-    'titleBarLayout',
-    defaultTitleBarLayout,
-    fromJson: (json) {
-      final parsed = LayoutNode.tryFromJson(json);
-      if (parsed == null ||
-          !LayoutOps.containsAllWidgetTypes(parsed, requiredTitleBarWidgetTypes)) {
-        return defaultTitleBarLayout;
-      }
-      return parsed;
-    },
-    toJson: (value) => value.toJson(),
-  );
-
-  final sidebarLayout = builder.define<LayoutNode>(
-    'sidebarLayout',
-    defaultSidebarLayout,
-    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultSidebarLayout,
-    toJson: (value) => value.toJson(),
-  );
-
-  final playerBarLayout = builder.define<LayoutNode>(
-    'playerBarLayout',
-    defaultPlayerBarLayout,
-    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultPlayerBarLayout,
-    toJson: (value) => value.toJson(),
-  );
-
-  final nowPlayingLayout = builder.define<LayoutNode>(
-    'nowPlayingLayout',
-    defaultNowPlayingLayout,
-    fromJson: (json) => LayoutNode.tryFromJson(json) ?? defaultNowPlayingLayout,
-    toJson: (value) => value.toJson(),
-  );
-}
-
-// ====== Riverpod Stuff ===========================================================================
-
-final _entryProviderCache = Expando<Object>();
-
-/// Extension to add a reactive [provider] getter to [ConfigEntry].
-extension ConfigEntryRiverpodX<T> on ConfigEntry<T> {
-  Provider<T> get provider {
-    final cached = _entryProviderCache[this];
-    if (cached != null) return cached as Provider<T>;
-
-    final created = Provider<T>((ref) {
-      final sub = changes.listen((_) => ref.invalidateSelf());
-      ref.onDispose(sub.cancel);
-      return value;
-    });
-    _entryProviderCache[this] = created;
-    return created;
-  }
-}
-
-final appConfigProvider = Provider<AppConfig>((ref) {
-  throw UnimplementedError('appConfigProvider must be initialized in main.dart');
-});
-
-final layoutConfigProvider = Provider<LayoutConfig>((ref) {
-  throw UnimplementedError('layoutConfigProvider must be initialized in main.dart');
-});

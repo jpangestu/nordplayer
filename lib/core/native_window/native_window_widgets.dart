@@ -1,15 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 
 /// A widget that initiates native window dragging when a pan gesture begins.
-class DragToMoveArea extends ConsumerWidget {
-  final Widget child;
-  final VoidCallback? onDoubleTap;
-  final GestureTapUpCallback? onSecondaryTapUp;
-
-  const DragToMoveArea({super.key, required this.child, this.onDoubleTap, this.onSecondaryTapUp});
-
+class const DragToMoveArea({
+  super.key,
+  required final Widget child,
+  final VoidCallback? onDoubleTap,
+  final GestureTapUpCallback? onSecondaryTapUp,
+}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final nativeWindow = ref.read(nativeWindowProvider);

@@ -5,10 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio.dart';
-import 'package:nordplayer/theme/app_theme.dart';
-import 'package:nordplayer/theme/dynamic_theme_generator.dart';
+import 'package:nordplayer/core/config/config.dart';
+import 'package:nordplayer/theme/theme.dart';
 import 'package:path/path.dart' as p;
 import 'package:typed_config/typed_config.dart';
 
@@ -129,7 +128,7 @@ void main() {
         create: AppConfig.new,
         watchConfigFile: false,
         saveDefaultValues: false,
-        schemaVersion: currentSchemaVersion,
+        schemaVersion: AppConfig.schemaVersion,
       );
     });
 

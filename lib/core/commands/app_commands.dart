@@ -4,34 +4,15 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/commands/command_models.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/library/library.dart';
-import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/routing/router.dart';
-import 'package:nordplayer/theme/app_theme.dart';
+import 'package:nordplayer/theme/theme.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_metrics.dart';
 import 'package:typed_config/typed_config.dart';
-
-const int _maxCommandHistory = 20;
-
-/// Tracks most recently executed root command IDs (most recent first).
-final NotifierProvider<CommandHistoryNotifier, List<String>> commandHistoryProvider =
-    NotifierProvider<CommandHistoryNotifier, List<String>>(CommandHistoryNotifier.new);
-
-class CommandHistoryNotifier extends Notifier<List<String>> {
-  @override
-  List<String> build() => const [];
-
-  void record(String commandId) {
-    state = [
-      commandId,
-      for (final id in state)
-        if (id != commandId) id,
-    ].take(_maxCommandHistory).toList(growable: false);
-  }
-}
 
 /// Builds the full list of commands available in the command palette.
 ///

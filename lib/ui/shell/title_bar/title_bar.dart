@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
-import 'package:nordplayer/core/window/drag_to_move_area.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/ui/shell/adaptive_surface.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';

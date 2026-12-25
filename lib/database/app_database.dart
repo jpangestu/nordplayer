@@ -1,14 +1,9 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nordplayer/core/library/library.dart';
 import 'package:nordplayer/database/database_models.dart';
 import 'package:nordplayer/database/database_schema.dart';
 import 'package:sqlite_async/native.dart';
 import 'package:sqlite_async/sqlite_async.dart';
-
-final Provider<AppDatabase> appDatabaseProvider = Provider<AppDatabase>((ref) {
-  throw UnimplementedError('appDatabaseProvider must be initialized in main.dart');
-});
 
 /// Native open factory enabling `PRAGMA foreign_keys = ON` on every pooled connection.
 final class _NordplayerSqliteOpenFactory extends NativeSqliteOpenFactory {

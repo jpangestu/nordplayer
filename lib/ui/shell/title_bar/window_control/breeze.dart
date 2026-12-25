@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/ui/shared/base_button.dart';
 
 // Window control icons obtained from copying the included breeze icons in usr/share/icons/ (CachyOS KDE).

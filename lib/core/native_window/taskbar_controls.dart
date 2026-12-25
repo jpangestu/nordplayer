@@ -1,20 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nordplayer/core/audio/audio.dart';
 
 /// Platform channel bridging native Windows Taskbar Thumbnail Toolbar buttons (`ITaskbarList3`)
 /// with [PlaybackController].
 const String taskbarControlsChannelName = 'nordplayer/taskbar_controls';
-
-/// Riverpod provider managing the Windows taskbar hover playback controls lifecycle.
-final Provider<WindowsTaskbarControls> windowsTaskbarControlsProvider =
-    Provider<WindowsTaskbarControls>((ref) {
-      final controls = WindowsTaskbarControls(controller: ref.watch(playbackControllerProvider));
-      ref.onDispose(controls.dispose);
-      return controls;
-    });
 
 typedef _TaskbarStateSnapshot = ({bool hasTrack, bool isPlaying, bool canPrevious, bool canNext});
 

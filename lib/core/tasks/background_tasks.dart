@@ -42,8 +42,9 @@ final class const BackgroundTask({
 }
 
 /// Reactive list of active, recently completed, and failed background tasks.
-final NotifierProvider<BackgroundTasksNotifier, List<BackgroundTask>> backgroundTasksProvider =
-    NotifierProvider<BackgroundTasksNotifier, List<BackgroundTask>>(BackgroundTasksNotifier.new);
+final backgroundTasksProvider = NotifierProvider<BackgroundTasksNotifier, List<BackgroundTask>>(
+  BackgroundTasksNotifier.new,
+);
 
 /// Tracks running, completed, and failed background tasks and auto-clears completed entries.
 final class BackgroundTasksNotifier({final Duration _cleanupDelay = const Duration(seconds: 5)})

@@ -8,8 +8,8 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/lyrics/lyrics.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 

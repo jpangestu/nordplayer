@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
-import 'package:nordplayer/core/window/native_window.dart';
+import 'package:nordplayer/core/config/config.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_metrics.dart';
 
 class const PerformanceIndicator({super.key}) extends ConsumerWidget {

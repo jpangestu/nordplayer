@@ -7,18 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:nordplayer/core/audio/audio.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/library/library.dart';
-import 'package:nordplayer/core/utils/directory_helper.dart';
-import 'package:nordplayer/core/window/native_window.dart';
-import 'package:nordplayer/core/window/taskbar_controls.dart';
+import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/database/database.dart';
-import 'package:nordplayer/theme/app_theme.dart';
+import 'package:nordplayer/theme/theme.dart';
 import 'package:nordplayer/ui/command_palette/command_palette_host.dart';
 import 'package:nordplayer/ui/shell/window_backdrop.dart';
+import 'package:nordplayer/utils/directory_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:typed_config/typed_config.dart';
 
-import 'config/app_config.dart';
 import 'routing/router.dart';
 
 void main() async {
@@ -36,7 +35,7 @@ void main() async {
     create: AppConfig.new,
     watchConfigFile: true,
     saveDefaultValues: true,
-    schemaVersion: currentSchemaVersion,
+    schemaVersion: AppConfig.schemaVersion,
   );
 
   final layoutDir = await getLayoutDirectory();
@@ -46,7 +45,7 @@ void main() async {
     create: LayoutConfig.new,
     watchConfigFile: true,
     saveDefaultValues: true,
-    schemaVersion: currentSchemaVersion,
+    schemaVersion: LayoutConfig.schemaVersion,
   );
 
   final databaseDir = await getDatabaseDirectory();

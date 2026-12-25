@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/commands/commands.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/ui/command_palette/command_palette.dart';
 import 'package:nordplayer/ui/command_palette/command_palette_host.dart';
 import 'package:nordplayer/ui/command_palette/command_palette_widgets.dart';
@@ -104,7 +104,7 @@ void main() {
       appConfig = TypedConfig.inMemory(
         create: AppConfig.new,
         saveDefaultValues: false,
-        schemaVersion: currentSchemaVersion,
+        schemaVersion: AppConfig.schemaVersion,
       );
     });
 

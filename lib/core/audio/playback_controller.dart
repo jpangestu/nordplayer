@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:nordplayer/config/app_config.dart';
 import 'package:nordplayer/core/audio/audio_models.dart';
 import 'package:nordplayer/core/audio/play_queue.dart';
+import 'package:nordplayer/core/config/config.dart';
 import 'package:path/path.dart' as p;
 import 'package:typed_config/typed_config.dart';
 
