@@ -103,21 +103,19 @@ LyricsDocument parseLyrics(String raw, {String? source}) {
     final startTime = _applyOffset(entry.rawStartTime, offset);
     final isBreak = entry.text.isEmpty;
 
-    if (emitted.isNotEmpty) {
-      final prev = emitted.last;
-      final canClose =
-          prev.endTime == null &&
-          (isBreak ? startTime >= prev.startTime! : startTime > prev.startTime!);
-      if (canClose) {
-        var words = prev.words;
-        if (prev.hasWordTiming && words.last.endTime == null && startTime > words.last.startTime) {
-          words = List<LyricsWord>.unmodifiable([
-            ...words.sublist(0, words.length - 1),
-            words.last.copyWith(endTime: startTime),
-          ]);
-        }
-        emitted[emitted.length - 1] = prev.copyWith(endTime: startTime, words: words);
+    for (var i = emitted.length - 1; i >= 0; i--) {
+      final prev = emitted[i];
+      if (prev.endTime != null) break;
+      final canClose = isBreak ? startTime >= prev.startTime! : startTime > prev.startTime!;
+      if (!canClose) continue;
+      var words = prev.words;
+      if (prev.hasWordTiming && words.last.endTime == null && startTime > words.last.startTime) {
+        words = List<LyricsWord>.unmodifiable([
+          ...words.sublist(0, words.length - 1),
+          words.last.copyWith(endTime: startTime),
+        ]);
       }
+      emitted[i] = prev.copyWith(endTime: startTime, words: words);
     }
     if (isBreak) continue;
 

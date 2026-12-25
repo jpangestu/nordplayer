@@ -15,6 +15,21 @@ enum LyricsSyncType {
 /// Horizontal text alignment for lyrics displayed in Now Playing.
 enum LyricsAlignment { left, center, right }
 
+/// Vocal lane assignment for a [LyricsLine].
+enum LyricsVoice {
+  /// Lead singer (aligned to the user's chosen leading side).
+  primary,
+
+  /// Secondary duet singer (aligned to the opposite side when not centered).
+  opposite,
+
+  /// Group or unison vocals (rendered full-width on the primary side).
+  group,
+}
+
+/// An instrumental pause preceding `lines[beforeLineIndex]`.
+typedef LyricsInstrumentalGap = ({int beforeLineIndex, Duration startTime, Duration endTime});
+
 /// Immutable parsed lyrics document supporting plain, line-synced, and word-synced formats.
 @immutable
 final class const LyricsDocument({
@@ -27,35 +42,104 @@ final class const LyricsDocument({
   bool get isEmpty => lines.isEmpty;
   bool get isNotEmpty => lines.isNotEmpty;
   bool get isSynced => syncType != LyricsSyncType.none;
+  bool get hasDuet => lines.any((line) => line.voice == LyricsVoice.opposite);
 
-  /// Resolves the active and last passed line indices at [position].
+  /// Resolves the currently active line indices, the last started line index, and any qualifying
+  /// instrumental gap at [position].
   ///
-  /// Returns `(active: -1, passedThrough: -1)` when unsynced, empty, or before the first line.
-  /// Inside an explicit gap after a line's [LyricsLine.endTime], `active` is `-1` while
-  /// `passedThrough` points at that line so earlier lines stay dimmed as passed.
+  /// Multiple lines can be active simultaneously (e.g., overlapping duet vocals or background
+  /// vocals). Returns `(active: {}, lastStarted: -1, gap: ...)` when before the first line.
+  /// Lines not in `active` with index `<= lastStarted` are passed; lines `> lastStarted` are
+  /// upcoming.
   ///
   /// Assumes synced [lines] are sorted ascending by [LyricsLine.startTime].
-  ({int active, int passedThrough}) resolveLineAt(Duration position) {
-    if (!isSynced || lines.isEmpty) return (active: -1, passedThrough: -1);
+  ({Set<int> active, int lastStarted, LyricsInstrumentalGap? gap}) resolveLinesAt(
+    Duration position, {
+    Duration minGap = const Duration(seconds: 4),
+  }) {
+    if (!isSynced || lines.isEmpty) {
+      return (active: const <int>{}, lastStarted: -1, gap: null);
+    }
 
     var low = 0;
     var high = lines.length - 1;
-    var candidate = -1;
+    var lastStarted = -1;
     while (low <= high) {
       final mid = (low + high) >>> 1;
       final start = lines[mid].startTime;
       if (start == null || start > position) {
         high = mid - 1;
       } else {
-        candidate = mid;
+        lastStarted = mid;
         low = mid + 1;
       }
     }
 
-    if (candidate < 0) return (active: -1, passedThrough: -1);
-    final end = lines[candidate].endTime;
-    if (end != null && position >= end) return (active: -1, passedThrough: candidate);
-    return (active: candidate, passedThrough: candidate - 1);
+    if (lastStarted < 0) {
+      final firstStart = lines.first.startTime;
+      final gap =
+          firstStart != null &&
+              firstStart >= minGap &&
+              position >= Duration.zero &&
+              position < firstStart
+          ? (beforeLineIndex: 0, startTime: Duration.zero, endTime: firstStart)
+          : null;
+      return (active: const <int>{}, lastStarted: -1, gap: gap);
+    }
+
+    final active = <int>{};
+    var maxEnd = Duration.zero;
+    for (var i = 0; i <= lastStarted; i++) {
+      final line = lines[i];
+      final start = line.startTime;
+      if (start == null) continue;
+      final end = line.endTime;
+      if (end != null) {
+        if (end > maxEnd) maxEnd = end;
+        if (position < end) active.add(i);
+      } else {
+        if (start > maxEnd) maxEnd = start;
+        if (i == lastStarted) active.add(i);
+      }
+    }
+
+    LyricsInstrumentalGap? gap;
+    if (active.isEmpty && lastStarted + 1 < lines.length) {
+      final nextStart = lines[lastStarted + 1].startTime;
+      if (nextStart != null &&
+          position >= maxEnd &&
+          position < nextStart &&
+          (nextStart - maxEnd) >= minGap) {
+        gap = (beforeLineIndex: lastStarted + 1, startTime: maxEnd, endTime: nextStart);
+      }
+    }
+    return (active: active, lastStarted: lastStarted, gap: gap);
+  }
+
+  /// Returns all qualifying instrumental gaps (`>= minGap`), keyed by `beforeLineIndex`.
+  ///
+  /// Assumes synced [lines] are sorted ascending by [LyricsLine.startTime].
+  Map<int, LyricsInstrumentalGap> instrumentalGaps({Duration minGap = const Duration(seconds: 4)}) {
+    if (!isSynced || lines.isEmpty) return const {};
+
+    final gaps = <int, LyricsInstrumentalGap>{};
+    final firstStart = lines.first.startTime;
+    if (firstStart != null && firstStart >= minGap) {
+      gaps[0] = (beforeLineIndex: 0, startTime: Duration.zero, endTime: firstStart);
+    }
+
+    var maxEnd = Duration.zero;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final start = line.startTime;
+      if (start == null) continue;
+      if (i > 0 && start > maxEnd && (start - maxEnd) >= minGap) {
+        gaps[i] = (beforeLineIndex: i, startTime: maxEnd, endTime: start);
+      }
+      final end = line.endTime ?? start;
+      if (end > maxEnd) maxEnd = end;
+    }
+    return gaps;
   }
 
   @override
@@ -82,6 +166,8 @@ final class const LyricsLine({
   final Duration? endTime,
   required final String text,
   final List<LyricsWord> words = const [],
+  final LyricsVoice voice = LyricsVoice.primary,
+  final bool isBackground = false,
 }) {
   bool get isEmpty => text.trim().isEmpty;
   bool get hasWordTiming => words.isNotEmpty;
@@ -91,12 +177,16 @@ final class const LyricsLine({
     Duration? endTime,
     String? text,
     List<LyricsWord>? words,
+    LyricsVoice? voice,
+    bool? isBackground,
   }) {
     return LyricsLine(
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       text: text ?? this.text,
       words: words ?? this.words,
+      voice: voice ?? this.voice,
+      isBackground: isBackground ?? this.isBackground,
     );
   }
 
@@ -108,14 +198,18 @@ final class const LyricsLine({
           startTime == other.startTime &&
           endTime == other.endTime &&
           text == other.text &&
-          listEquals(words, other.words);
+          listEquals(words, other.words) &&
+          voice == other.voice &&
+          isBackground == other.isBackground;
 
   @override
-  int get hashCode => Object.hash(startTime, endTime, text, Object.hashAll(words));
+  int get hashCode =>
+      Object.hash(startTime, endTime, text, Object.hashAll(words), voice, isBackground);
 
   @override
   String toString() =>
-      'LyricsLine(startTime: $startTime, endTime: $endTime, text: "$text", words: ${words.length})';
+      'LyricsLine(startTime: $startTime, endTime: $endTime, text: "$text", '
+      'words: ${words.length}, voice: $voice, isBackground: $isBackground)';
 }
 
 /// A single timed word or syllable within a [LyricsLine].

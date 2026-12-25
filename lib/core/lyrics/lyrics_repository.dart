@@ -5,8 +5,9 @@ import 'package:path/path.dart' as p;
 
 /// Coordinates an ordered chain of [LyricsSource]s with an in-memory LRU cache.
 ///
-/// Prefers the first synced document returned by [sources]. If a source returns plain unsynced
-/// lyrics, it is held as a fallback while remaining sources are checked for synced lyrics.
+/// Prefers higher sync granularity (`word > line > plain`). Returns immediately on the first
+/// word-synced document; otherwise holds the highest-ranked fallback while checking remaining
+/// sources.
 final class LyricsRepository({
   required final List<LyricsSource> sources,
   final int maxCacheEntries = 24,
@@ -22,7 +23,7 @@ final class LyricsRepository({
       return cached;
     }
 
-    LyricsDocument? plainFallback;
+    LyricsDocument? bestFallback;
     for (final source in sources) {
       LyricsDocument? doc;
       try {
@@ -31,15 +32,17 @@ final class LyricsRepository({
         continue;
       }
       if (doc == null || doc.isEmpty) continue;
-      if (doc.isSynced) {
+      if (doc.syncType == LyricsSyncType.word) {
         _putCache(key, doc);
         return doc;
       }
-      plainFallback ??= doc;
+      if (bestFallback == null || doc.syncType.index > bestFallback.syncType.index) {
+        bestFallback = doc;
+      }
     }
 
-    _putCache(key, plainFallback);
-    return plainFallback;
+    _putCache(key, bestFallback);
+    return bestFallback;
   }
 
   /// Evicts cached lyrics (including cached misses) for [uri].

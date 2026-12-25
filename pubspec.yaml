@@ -34,6 +34,7 @@ dependencies:
   sqlite3: ^3.9.0
   sqlite_async: ^0.14.8
   win32: ^6.4.0
+  xml: ^7.2.0
 
 dependency_overrides:
   typed_config:

@@ -5,6 +5,7 @@ import 'package:haudiotagger/haudiotagger.dart';
 import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/lyrics/lrc_parser.dart';
 import 'package:nordplayer/core/lyrics/lyrics_models.dart';
+import 'package:nordplayer/core/lyrics/ttml_parser.dart';
 import 'package:path/path.dart' as p;
 
 final RegExp _remoteSchemeRegex = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]+://');
@@ -20,23 +21,44 @@ abstract interface class LyricsSource {
   Future<LyricsDocument?> fetch(AudioTrack track);
 }
 
-/// Reads local `.lrc` files stored alongside local audio tracks.
+/// Reads local `.ttml` and `.lrc` files stored alongside local audio tracks.
+///
+/// Prefers higher sync granularity (`word > line > plain`).
 final class const LocalFileLyricsSource() implements LyricsSource {
   @override
-  String get name => 'Local .lrc';
+  String get name => 'Local file';
 
   @override
   Future<LyricsDocument?> fetch(AudioTrack track) async {
     final filePath = _resolveLocalFilePath(track.uri);
     if (filePath == null) return null;
 
-    final lrcFile = File(p.setExtension(filePath, '.lrc'));
+    final ttmlDoc = await _readLocalFile(
+      p.setExtension(filePath, '.ttml'),
+      (raw) => parseTtmlLyrics(raw, source: 'Local .ttml'),
+    );
+    if (ttmlDoc != null && ttmlDoc.syncType == LyricsSyncType.word) return ttmlDoc;
+
+    final lrcDoc = await _readLocalFile(
+      p.setExtension(filePath, '.lrc'),
+      (raw) => parseLyrics(raw, source: 'Local .lrc'),
+    );
+    if (ttmlDoc == null) return lrcDoc;
+    if (lrcDoc == null) return ttmlDoc;
+    return lrcDoc.syncType.index > ttmlDoc.syncType.index ? lrcDoc : ttmlDoc;
+  }
+
+  Future<LyricsDocument?> _readLocalFile(
+    String path,
+    LyricsDocument Function(String raw) parse,
+  ) async {
+    final file = File(path);
     try {
-      if (!await lrcFile.exists()) return null;
-      final bytes = await lrcFile.readAsBytes();
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
       if (bytes.isEmpty) return null;
       final raw = const Utf8Decoder(allowMalformed: true).convert(bytes);
-      final doc = parseLyrics(raw, source: name);
+      final doc = parse(raw);
       return doc.isEmpty ? null : doc;
     } on Object {
       return null;

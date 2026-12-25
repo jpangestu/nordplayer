@@ -9,6 +9,7 @@ export 'lrc_parser.dart';
 export 'lyrics_models.dart';
 export 'lyrics_repository.dart';
 export 'lyrics_sources.dart';
+export 'ttml_parser.dart';
 
 /// Ordered lyrics sources checked when resolving lyrics for a track.
 final lyricsSourcesProvider = Provider<List<LyricsSource>>(
