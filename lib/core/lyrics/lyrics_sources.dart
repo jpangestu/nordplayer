@@ -3,9 +3,10 @@ import 'dart:io';
 
 import 'package:haudiotagger/haudiotagger.dart';
 import 'package:nordplayer/core/audio/audio.dart';
-import 'package:nordplayer/core/lyrics/lrc_parser.dart';
 import 'package:nordplayer/core/lyrics/lyrics_models.dart';
-import 'package:nordplayer/core/lyrics/ttml_parser.dart';
+import 'package:nordplayer/core/lyrics/parser/lrc_parser.dart';
+import 'package:nordplayer/core/lyrics/parser/lyricsfile_parser.dart';
+import 'package:nordplayer/core/lyrics/parser/ttml_parser.dart';
 import 'package:path/path.dart' as p;
 
 final RegExp _remoteSchemeRegex = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]+://');
@@ -21,10 +22,17 @@ abstract interface class LyricsSource {
   Future<LyricsDocument?> fetch(AudioTrack track);
 }
 
-/// Reads local `.ttml` and `.lrc` files stored alongside local audio tracks.
+/// Reads local `.ttml`, `.lyricsfile.yaml`, and `.lrc` files stored alongside audio tracks.
 ///
-/// Prefers higher sync granularity (`word > line > plain`).
+/// Prefers higher sync granularity (`word > line > plain`) and explicit instrumental markers.
+/// Ties between word-synced formats prefer `.ttml`, then `.lyricsfile.yaml`, then `.lrc`.
 final class const LocalFileLyricsSource() implements LyricsSource {
+  static const List<(String, LyricsDocument Function(String, {String? source}))> _formats = [
+    ('.ttml', parseTtmlLyrics),
+    ('.lyricsfile.yaml', parseLyricsfile),
+    ('.lrc', parseLyrics),
+  ];
+
   @override
   String get name => 'Local file';
 
@@ -33,32 +41,30 @@ final class const LocalFileLyricsSource() implements LyricsSource {
     final filePath = _resolveLocalFilePath(track.uri);
     if (filePath == null) return null;
 
-    final ttmlDoc = await _readLocalFile(
-      p.setExtension(filePath, '.ttml'),
-      (raw) => parseTtmlLyrics(raw, source: 'Local .ttml'),
-    );
-    if (ttmlDoc != null && ttmlDoc.syncType == LyricsSyncType.word) return ttmlDoc;
-
-    final lrcDoc = await _readLocalFile(
-      p.setExtension(filePath, '.lrc'),
-      (raw) => parseLyrics(raw, source: 'Local .lrc'),
-    );
-    if (ttmlDoc == null) return lrcDoc;
-    if (lrcDoc == null) return ttmlDoc;
-    return lrcDoc.syncType.index > ttmlDoc.syncType.index ? lrcDoc : ttmlDoc;
+    LyricsDocument? bestFallback;
+    for (final (ext, parse) in _formats) {
+      final doc = await _readLocalFile(p.setExtension(filePath, ext), parse, source: 'Local $ext');
+      if (doc == null) continue;
+      if (doc.syncType == LyricsSyncType.word || doc.isInstrumental) return doc;
+      if (bestFallback == null || doc.syncType.index > bestFallback.syncType.index) {
+        bestFallback = doc;
+      }
+    }
+    return bestFallback;
   }
 
   Future<LyricsDocument?> _readLocalFile(
     String path,
-    LyricsDocument Function(String raw) parse,
-  ) async {
+    LyricsDocument Function(String raw, {String? source}) parse, {
+    required String source,
+  }) async {
     final file = File(path);
     try {
       if (!await file.exists()) return null;
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) return null;
       final raw = const Utf8Decoder(allowMalformed: true).convert(bytes);
-      final doc = parse(raw);
+      final doc = parse(raw, source: source);
       return doc.isEmpty ? null : doc;
     } on Object {
       return null;

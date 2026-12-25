@@ -19,7 +19,8 @@ enum const NowPlayingWidgetType(final String label) {
   lyricsToggle('Lyrics Toggle'),
   lyrics('Lyrics'),
   closeNowPlaying('Close Now Playing'),
-  windowControls('Window Controls');
+  windowControls('Window Controls'),
+  performanceIndicator('Performance Readout');
 
   static NowPlayingWidgetType? tryFromName(String name) {
     for (final value in values) {

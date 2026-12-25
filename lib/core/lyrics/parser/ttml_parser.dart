@@ -158,7 +158,9 @@ LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
         if (nextStart == null) break;
         if (nextStart > start) {
           var words = line.words;
-          if (line.hasWordTiming && words.last.endTime == null && nextStart > words.last.startTime) {
+          if (line.hasWordTiming &&
+              words.last.endTime == null &&
+              nextStart > words.last.startTime) {
             words = List<LyricsWord>.unmodifiable([
               ...words.sublist(0, words.length - 1),
               words.last.copyWith(endTime: nextStart),
@@ -208,8 +210,7 @@ const String _closingPunctuation = ')],.!?';
         if (trimmed.isNotEmpty) {
           final startsWithClosing = _closingPunctuation.contains(trimmed[0]);
           final prev = rawWords.last;
-          final spacer =
-              pendingSpace && !prev.text.endsWith(' ') && !startsWithClosing ? ' ' : '';
+          final spacer = pendingSpace && !prev.text.endsWith(' ') && !startsWithClosing ? ' ' : '';
           rawWords[rawWords.length - 1] = (
             start: prev.start,
             end: prev.end,
@@ -277,7 +278,11 @@ const String _closingPunctuation = ')],.!?';
     final nextStart = i + 1 < rawWords.length ? rawWords[i + 1].start : fallbackEnd;
     final end = w.end ?? nextStart;
     words.add(
-      LyricsWord(startTime: w.start, endTime: end != null && end > w.start ? end : null, text: w.text),
+      LyricsWord(
+        startTime: w.start,
+        endTime: end != null && end > w.start ? end : null,
+        text: w.text,
+      ),
     );
   }
 

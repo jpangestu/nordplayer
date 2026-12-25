@@ -162,6 +162,14 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
           constraints: const BoxConstraints(maxHeight: defaultTitleBarHeight),
           child: TitleBarWindowControls(interactive: !previewOnly),
         );
+      case NowPlayingWidgetType.performanceIndicator:
+        return _wrapFlexibleHorizontal(
+          IgnorePointer(
+            ignoring: !ctx.isEditing,
+            child: TitleBarPerformanceIndicator(showPlaceholderWhenEmpty: ctx.isEditing),
+          ),
+          ctx,
+        );
     }
   }
 

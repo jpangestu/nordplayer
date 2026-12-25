@@ -5,11 +5,12 @@ import 'package:nordplayer/core/lyrics/lyrics_repository.dart';
 import 'package:nordplayer/core/lyrics/lyrics_sources.dart';
 import 'package:path/path.dart' as p;
 
-export 'lrc_parser.dart';
 export 'lyrics_models.dart';
 export 'lyrics_repository.dart';
 export 'lyrics_sources.dart';
-export 'ttml_parser.dart';
+export 'parser/lrc_parser.dart';
+export 'parser/lyricsfile_parser.dart';
+export 'parser/ttml_parser.dart';
 
 /// Ordered lyrics sources checked when resolving lyrics for a track.
 final lyricsSourcesProvider = Provider<List<LyricsSource>>(

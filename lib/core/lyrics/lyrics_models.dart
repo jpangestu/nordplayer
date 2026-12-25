@@ -30,17 +30,19 @@ enum LyricsVoice {
 /// An instrumental pause preceding `lines[beforeLineIndex]`.
 typedef LyricsInstrumentalGap = ({int beforeLineIndex, Duration startTime, Duration endTime});
 
-/// Immutable parsed lyrics document supporting plain, line-synced, and word-synced formats.
+/// Immutable parsed lyrics document supporting plain, line-synced, word-synced, and instrumental
+/// tracks.
 @immutable
 final class const LyricsDocument({
   required final List<LyricsLine> lines,
   required final LyricsSyncType syncType,
+  final bool isInstrumental = false,
   final String? source,
 }) {
   static const LyricsDocument empty = LyricsDocument(lines: [], syncType: LyricsSyncType.none);
 
-  bool get isEmpty => lines.isEmpty;
-  bool get isNotEmpty => lines.isNotEmpty;
+  bool get isEmpty => lines.isEmpty && !isInstrumental;
+  bool get isNotEmpty => !isEmpty;
   bool get isSynced => syncType != LyricsSyncType.none;
   bool get hasDuet => lines.any((line) => line.voice == LyricsVoice.opposite);
 
@@ -148,15 +150,17 @@ final class const LyricsDocument({
       other is LyricsDocument &&
           runtimeType == other.runtimeType &&
           syncType == other.syncType &&
+          isInstrumental == other.isInstrumental &&
           source == other.source &&
           listEquals(lines, other.lines);
 
   @override
-  int get hashCode => Object.hash(syncType, source, Object.hashAll(lines));
+  int get hashCode => Object.hash(syncType, isInstrumental, source, Object.hashAll(lines));
 
   @override
   String toString() =>
-      'LyricsDocument(syncType: $syncType, source: $source, lines: ${lines.length})';
+      'LyricsDocument(syncType: $syncType, isInstrumental: $isInstrumental, '
+      'source: $source, lines: ${lines.length})';
 }
 
 /// A single line of lyrics, optionally carrying line-level and word-level timing.

@@ -42,12 +42,14 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
     final liveLyrics = lyricsAsync.value;
     final hasLiveLyrics = liveLyrics != null && liveLyrics.isNotEmpty;
     final LyricsDocument? document = previewOnly
-        ? (hasLiveLyrics ? liveLyrics : _previewSampleLyrics)
+        ? (hasLiveLyrics && !liveLyrics.isInstrumental ? liveLyrics : _previewSampleLyrics)
         : (trackUri != null && !lyricsAsync.isLoading && hasLiveLyrics ? liveLyrics : null);
 
     final Widget content;
     if (document != null) {
-      content = document.isSynced
+      content = document.isInstrumental
+          ? const LyricsMessageState(message: 'Instrumental')
+          : document.isSynced
           ? _SyncedLyricsView(
               key: _syncedKey,
               document: document,

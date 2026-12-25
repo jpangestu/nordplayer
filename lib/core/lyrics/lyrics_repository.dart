@@ -6,8 +6,8 @@ import 'package:path/path.dart' as p;
 /// Coordinates an ordered chain of [LyricsSource]s with an in-memory LRU cache.
 ///
 /// Prefers higher sync granularity (`word > line > plain`). Returns immediately on the first
-/// word-synced document; otherwise holds the highest-ranked fallback while checking remaining
-/// sources.
+/// word-synced or instrumental document; otherwise holds the highest-ranked fallback while
+/// checking remaining sources.
 final class LyricsRepository({
   required final List<LyricsSource> sources,
   final int maxCacheEntries = 24,
@@ -32,7 +32,7 @@ final class LyricsRepository({
         continue;
       }
       if (doc == null || doc.isEmpty) continue;
-      if (doc.syncType == LyricsSyncType.word) {
+      if (doc.syncType == LyricsSyncType.word || doc.isInstrumental) {
         _putCache(key, doc);
         return doc;
       }

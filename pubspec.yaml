@@ -10,6 +10,7 @@ dependencies:
   ffi: ^2.2.0
   path: ^1.9.1
   watcher: ^1.2.1
+  yaml: ^3.1.4
 
   flutter:
     sdk: flutter
