@@ -267,6 +267,82 @@ final class AppDatabase {
     return [for (final row in rows) Track.fromRow(row)];
   }
 
+  // ====== Lyrics =================================================================================
+
+  /// Loads the cached lyrics entry for [trackId], or `null` if none exists.
+  Future<CachedLyricsEntry?> loadLyricsCache(int trackId) async {
+    final row = await _db.getOptional(
+      'SELECT track_id, status, sync_type, cache_file, source, fetched_at_ms '
+      'FROM lyrics_cache WHERE track_id = ?',
+      [trackId],
+    );
+    return row == null ? null : CachedLyricsEntry.fromRow(row);
+  }
+
+  /// Inserts or replaces a cached lyrics entry keyed by [CachedLyricsEntry.trackId].
+  Future<void> upsertLyricsCache(CachedLyricsEntry entry) async {
+    await _db.execute(
+      '''
+      INSERT INTO lyrics_cache(track_id, status, sync_type, cache_file, source, fetched_at_ms)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(track_id) DO UPDATE SET
+        status = excluded.status,
+        sync_type = excluded.sync_type,
+        cache_file = excluded.cache_file,
+        source = excluded.source,
+        fetched_at_ms = excluded.fetched_at_ms
+      ''',
+      [
+        entry.trackId,
+        entry.status.dbValue,
+        entry.syncType,
+        entry.cacheFile,
+        entry.source,
+        entry.fetchedAtMs,
+      ],
+    );
+  }
+
+  /// Removes any cached lyrics entry for [trackId].
+  Future<void> deleteLyricsCache(int trackId) async {
+    await _db.execute('DELETE FROM lyrics_cache WHERE track_id = ?', [trackId]);
+  }
+
+  /// Clears all rows from `lyrics_cache`.
+  Future<void> clearLyricsCache() async {
+    await _db.execute('DELETE FROM lyrics_cache');
+  }
+
+  /// Returns `true` if any `lyrics_cache` row still references [cacheFile].
+  Future<bool> isLyricsCacheFileReferenced(String cacheFile) async {
+    final row = await _db.getOptional('SELECT 1 FROM lyrics_cache WHERE cache_file = ? LIMIT 1', [
+      cacheFile,
+    ]);
+    return row != null;
+  }
+
+  /// Loads all persisted manual lyrics sync offsets keyed by `track_id`.
+  Future<Map<int, int>> loadAllLyricsOffsets() async {
+    final rows = await _db.getAll('SELECT track_id, offset_ms FROM lyrics_offsets');
+    return {for (final row in rows) row['track_id'] as int: row['offset_ms'] as int};
+  }
+
+  /// Persists the manual sync offset for [trackId], deleting the row when [offsetMs] is zero.
+  Future<void> setLyricsOffset(int trackId, int offsetMs) async {
+    if (offsetMs == 0) {
+      await _db.execute('DELETE FROM lyrics_offsets WHERE track_id = ?', [trackId]);
+      return;
+    }
+    await _db.execute(
+      '''
+      INSERT INTO lyrics_offsets(track_id, offset_ms)
+      VALUES (?, ?)
+      ON CONFLICT(track_id) DO UPDATE SET offset_ms = excluded.offset_ms
+      ''',
+      [trackId, offsetMs],
+    );
+  }
+
   // ====== Upsert Helpers =========================================================================
 
   Future<int> _resolveArtistId(

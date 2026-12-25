@@ -70,5 +70,24 @@ final SqliteMigrations appMigrations = SqliteMigrations()
           album
         );
       ''');
+
+      await tx.execute('''
+        CREATE TABLE lyrics_cache (
+          track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+          status TEXT NOT NULL,
+          sync_type TEXT NOT NULL,
+          cache_file TEXT,
+          source TEXT,
+          fetched_at_ms INTEGER NOT NULL
+        );
+      ''');
+      await tx.execute('CREATE INDEX idx_lyrics_cache_file ON lyrics_cache(cache_file);');
+
+      await tx.execute('''
+        CREATE TABLE lyrics_offsets (
+          track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+          offset_ms INTEGER NOT NULL
+        );
+      ''');
     }),
   );

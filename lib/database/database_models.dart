@@ -133,3 +133,44 @@ final class const TrackUpsert({
   final int? year,
   final String? artworkHash,
 });
+
+/// Resolution status stored in `lyrics_cache.status`.
+enum LyricsCacheStatus {
+  found('found'),
+  instrumental('instrumental'),
+  noUpgrade('no_upgrade'),
+  notFound('not_found');
+
+  const LyricsCacheStatus(this.dbValue);
+
+  final String dbValue;
+
+  static LyricsCacheStatus fromDb(String raw) => switch (raw) {
+    'found' => LyricsCacheStatus.found,
+    'instrumental' => LyricsCacheStatus.instrumental,
+    'no_upgrade' => LyricsCacheStatus.noUpgrade,
+    _ => LyricsCacheStatus.notFound,
+  };
+}
+
+/// Cached online lyrics lookup metadata persisted in `lyrics_cache`.
+@immutable
+final class const CachedLyricsEntry({
+  required final int trackId,
+  required final LyricsCacheStatus status,
+  required final String syncType,
+  final String? cacheFile,
+  final String? source,
+  required final int fetchedAtMs,
+}) {
+  factory fromRow(sqlite.Row row) {
+    return CachedLyricsEntry(
+      trackId: row['track_id'] as int,
+      status: LyricsCacheStatus.fromDb(row['status'] as String),
+      syncType: row['sync_type'] as String,
+      cacheFile: row['cache_file'] as String?,
+      source: row['source'] as String?,
+      fetchedAtMs: row['fetched_at_ms'] as int,
+    );
+  }
+}

@@ -214,6 +214,7 @@ final class AudioConfig(super.builder) extends ConfigGroup {
 
 final class NowPlayingConfig(super.builder) extends ConfigGroup {
   final ConfigEntry<bool> showLyrics = builder.define('showLyrics', true);
+  final ConfigEntry<bool> fetchOnlineLyrics = builder.define('fetchOnlineLyrics', true);
   final ConfigEntry<bool> lyricsBlur = builder.define('lyricsBlur', true);
   final ConfigEntry<LyricsAlignment> lyricsAlignment = builder.defineEnum(
     'lyricsAlignment',

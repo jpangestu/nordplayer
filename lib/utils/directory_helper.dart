@@ -77,3 +77,14 @@ Future<Directory> getAlbumArtCacheDirectory() async {
   }
   return dir;
 }
+
+/// Get the cached online lyrics directory inside the platform cache directory.
+Future<Directory> getLyricsCacheDirectory() async {
+  final cacheDir = await getApplicationCacheDirectory();
+  final dir = Directory(p.join(cacheDir.path, 'lyrics'));
+
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir;
+}

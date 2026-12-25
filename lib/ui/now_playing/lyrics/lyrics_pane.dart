@@ -27,6 +27,7 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
   @override
   Widget build(BuildContext context) {
     final previewOnly = widget.previewOnly;
+    final trackId = ref.watch(currentTrackProvider.select((track) => track?.id));
     final trackUri = ref.watch(currentTrackProvider.select((track) => track?.uri));
     final lyricsAsync = ref.watch(currentLyricsProvider);
     final nowPlayingConfig = ref.watch(appConfigProvider).nowPlaying;
@@ -93,15 +94,15 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
                     setState(() => _openPopovers = math.max(0, _openPopovers + (isOpen ? 1 : -1))),
                 onAdjustOffset: hasSyncedContent
                     ? (delta) {
-                        if (trackUri != null) {
-                          ref.read(lyricsOffsetsProvider.notifier).adjust(trackUri, delta);
+                        if (trackId != null) {
+                          ref.read(lyricsOffsetsProvider.notifier).adjust(trackId, delta);
                         }
                       }
                     : null,
                 onResetOffset: hasSyncedContent
                     ? () {
-                        if (trackUri != null) {
-                          ref.read(lyricsOffsetsProvider.notifier).reset(trackUri);
+                        if (trackId != null) {
+                          ref.read(lyricsOffsetsProvider.notifier).reset(trackId);
                         }
                       }
                     : null,

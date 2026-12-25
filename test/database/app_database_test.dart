@@ -238,4 +238,77 @@ void main() {
     expect((await db.searchTracks('dark')).single.title, 'Time');
     expect(await db.searchTracks('nonexistent'), isEmpty);
   });
+
+  test('persists lyrics_cache and lyrics_offsets across reopen', () async {
+    await db.upsertTracksBatch([
+      TrackUpsert(
+        file: _fakeFile(p.join(tempDir.path, 'track_a.flac'), contentHash: 'la'),
+        title: 'Track A',
+        artistNames: const ['Artist A'],
+        albumTitle: 'Album A',
+        albumArtist: 'Artist A',
+      ),
+      TrackUpsert(
+        file: _fakeFile(p.join(tempDir.path, 'track_b.flac'), contentHash: 'lb'),
+        title: 'Track B',
+        artistNames: const ['Artist B'],
+        albumTitle: 'Album B',
+        albumArtist: 'Artist B',
+      ),
+    ]);
+    final tracks = await db.watchTracks().first;
+    final idA = tracks.firstWhere((t) => t.title == 'Track A').id;
+    final idB = tracks.firstWhere((t) => t.title == 'Track B').id;
+
+    await db.upsertLyricsCache(
+      CachedLyricsEntry(
+        trackId: idA,
+        status: LyricsCacheStatus.found,
+        syncType: 'word',
+        cacheFile: 'abc_123.lyricsfile.yaml',
+        source: 'LRCLIB',
+        fetchedAtMs: 1000,
+      ),
+    );
+    await db.upsertLyricsCache(
+      CachedLyricsEntry(
+        trackId: idB,
+        status: LyricsCacheStatus.noUpgrade,
+        syncType: 'line',
+        source: 'LRCLIB',
+        fetchedAtMs: 2000,
+      ),
+    );
+    await db.setLyricsOffset(idA, 500);
+    await db.setLyricsOffset(idB, -300);
+    await db.setLyricsOffset(idB, 0);
+
+    await db.close();
+    db = await AppDatabase.open(path: dbPath);
+
+    final cachedA = await db.loadLyricsCache(idA);
+    expect(cachedA?.status, LyricsCacheStatus.found);
+    expect(cachedA?.syncType, 'word');
+    expect(cachedA?.cacheFile, 'abc_123.lyricsfile.yaml');
+    expect(cachedA?.source, 'LRCLIB');
+    expect(cachedA?.fetchedAtMs, 1000);
+    expect(await db.isLyricsCacheFileReferenced('abc_123.lyricsfile.yaml'), isTrue);
+    expect(await db.isLyricsCacheFileReferenced('other.lrc'), isFalse);
+
+    final cachedB = await db.loadLyricsCache(idB);
+    expect(cachedB?.status, LyricsCacheStatus.noUpgrade);
+    expect(cachedB?.syncType, 'line');
+    expect(cachedB?.cacheFile, isNull);
+
+    expect(await db.loadAllLyricsOffsets(), {idA: 500});
+
+    await db.deleteLyricsCache(idA);
+    expect(await db.loadLyricsCache(idA), isNull);
+    expect(await db.isLyricsCacheFileReferenced('abc_123.lyricsfile.yaml'), isFalse);
+    expect(await db.loadLyricsCache(idB), isNotNull);
+
+    await db.clearLyricsCache();
+    expect(await db.loadLyricsCache(idB), isNull);
+    expect(await db.loadAllLyricsOffsets(), {idA: 500});
+  });
 }

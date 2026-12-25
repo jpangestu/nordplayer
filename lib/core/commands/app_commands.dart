@@ -8,6 +8,7 @@ import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/commands/command_models.dart';
 import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/library/library.dart';
+import 'package:nordplayer/core/lyrics/lyrics.dart';
 import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/theme/theme.dart';
@@ -22,6 +23,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
   final staticTheme = ref.read(staticThemeProvider);
   final trackedDirs = ref.watch(appConfig.library.directories.provider);
   final ignoredDirs = ref.watch(appConfig.library.ignoredDirectories.provider);
+  final currentTrack = ref.watch(currentTrackProvider);
 
   return [
     // ====== Backdrop =============================================================================
@@ -212,6 +214,69 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       execution: CommandAction(
         onRun: () =>
             appConfig.library.watchDirectories.value = !appConfig.library.watchDirectories.value,
+      ),
+    ),
+
+    // ====== Lyrics ===============================================================================
+    PaletteCommand(
+      id: 'lyrics.fetchOnline.toggle',
+      category: 'Lyrics',
+      title: 'Toggle Online Lyrics',
+      currentValue: ref.watch(appConfig.nowPlaying.fetchOnlineLyrics.provider) ? 'On' : 'Off',
+      keywords: const ['lrclib', 'online', 'fetch', 'download', 'network', 'synced'],
+      execution: CommandAction(
+        onRun: () => appConfig.nowPlaying.fetchOnlineLyrics.value =
+            !appConfig.nowPlaying.fetchOnlineLyrics.value,
+      ),
+    ),
+    if (currentTrack != null) ...[
+      PaletteCommand(
+        id: 'lyrics.fetchFromLrclib',
+        category: 'Lyrics',
+        title: 'Fetch from LRCLIB',
+        keywords: const ['lrclib', 'online', 'word', 'upgrade', 'download', 'fetch'],
+        execution: CommandAction(
+          onRun: () async {
+            final container = ProviderScope.containerOf(ref.context, listen: false);
+            final repo = ref.read(lyricsRepositoryProvider);
+            await repo.fetchOnline(currentTrack);
+            container.invalidate(currentLyricsProvider);
+          },
+        ),
+      ),
+      PaletteCommand(
+        id: 'lyrics.reload',
+        category: 'Lyrics',
+        title: 'Reload Lyrics',
+        keywords: const ['lrclib', 'refresh', 'reload', 'retry', 'cache'],
+        execution: CommandAction(
+          onRun: () async {
+            final container = ProviderScope.containerOf(ref.context, listen: false);
+            final repo = ref.read(lyricsRepositoryProvider);
+            final lrclib = ref.read(lrclibLyricsSourceProvider);
+            if (int.tryParse(currentTrack.id) case final dbId?) {
+              await lrclib.clearTrackCache(dbId);
+            }
+            repo.invalidate(currentTrack.uri);
+            container.invalidate(currentLyricsProvider);
+          },
+        ),
+      ),
+    ],
+    PaletteCommand(
+      id: 'lyrics.cache.clear',
+      category: 'Lyrics',
+      title: 'Clear Cached Lyrics',
+      keywords: const ['lrclib', 'cache', 'delete', 'reset', 'database'],
+      execution: CommandAction(
+        onRun: () async {
+          final container = ProviderScope.containerOf(ref.context, listen: false);
+          final repo = ref.read(lyricsRepositoryProvider);
+          final lrclib = ref.read(lrclibLyricsSourceProvider);
+          await lrclib.clearAllCache();
+          repo.clearCache();
+          container.invalidate(currentLyricsProvider);
+        },
       ),
     ),
 
