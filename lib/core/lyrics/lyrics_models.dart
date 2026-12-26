@@ -44,7 +44,11 @@ final class const LyricsDocument({
   bool get isEmpty => lines.isEmpty && !isInstrumental;
   bool get isNotEmpty => !isEmpty;
   bool get isSynced => syncType != LyricsSyncType.none;
-  bool get hasDuet => lines.any((line) => line.voice == LyricsVoice.opposite);
+  bool get hasDuet => lines.any(
+    (line) =>
+        line.voice == LyricsVoice.opposite ||
+        line.backgroundLines.any((b) => b.voice == LyricsVoice.opposite),
+  );
 
   /// Resolves the currently active line indices, the last started line index, and any qualifying
   /// instrumental gap at [position].
@@ -95,7 +99,7 @@ final class const LyricsDocument({
       final line = lines[i];
       final start = line.startTime;
       if (start == null) continue;
-      final end = line.endTime;
+      final end = line.groupEndTime;
       if (end != null) {
         if (end > maxEnd) maxEnd = end;
         if (position < end) active.add(i);
@@ -138,7 +142,7 @@ final class const LyricsDocument({
       if (i > 0 && start > maxEnd && (start - maxEnd) >= minGap) {
         gaps[i] = (beforeLineIndex: i, startTime: maxEnd, endTime: start);
       }
-      final end = line.endTime ?? start;
+      final end = line.groupEndTime ?? start;
       if (end > maxEnd) maxEnd = end;
     }
     return gaps;
@@ -163,7 +167,8 @@ final class const LyricsDocument({
       'source: $source, lines: ${lines.length})';
 }
 
-/// A single line of lyrics, optionally carrying line-level and word-level timing.
+/// A single line of lyrics, optionally carrying line-level timing, word-level timing, and
+/// nested background vocal lines (`x-bg` in TTML).
 @immutable
 final class const LyricsLine({
   final Duration? startTime,
@@ -172,9 +177,22 @@ final class const LyricsLine({
   final List<LyricsWord> words = const [],
   final LyricsVoice voice = LyricsVoice.primary,
   final bool isBackground = false,
+  final List<LyricsLine> backgroundLines = const [],
 }) {
-  bool get isEmpty => text.trim().isEmpty;
+  bool get isEmpty => text.trim().isEmpty && backgroundLines.isEmpty;
   bool get hasWordTiming => words.isNotEmpty;
+
+  /// Latest non-null end timestamp across this line and any nested [backgroundLines].
+  Duration? get groupEndTime {
+    var latest = endTime;
+    for (final bg in backgroundLines) {
+      final bgEnd = bg.endTime;
+      if (bgEnd != null && (latest == null || bgEnd > latest)) {
+        latest = bgEnd;
+      }
+    }
+    return latest;
+  }
 
   LyricsLine copyWith({
     Duration? startTime,
@@ -183,6 +201,7 @@ final class const LyricsLine({
     List<LyricsWord>? words,
     LyricsVoice? voice,
     bool? isBackground,
+    List<LyricsLine>? backgroundLines,
   }) {
     return LyricsLine(
       startTime: startTime ?? this.startTime,
@@ -191,6 +210,7 @@ final class const LyricsLine({
       words: words ?? this.words,
       voice: voice ?? this.voice,
       isBackground: isBackground ?? this.isBackground,
+      backgroundLines: backgroundLines ?? this.backgroundLines,
     );
   }
 
@@ -204,16 +224,25 @@ final class const LyricsLine({
           text == other.text &&
           listEquals(words, other.words) &&
           voice == other.voice &&
-          isBackground == other.isBackground;
+          isBackground == other.isBackground &&
+          listEquals(backgroundLines, other.backgroundLines);
 
   @override
-  int get hashCode =>
-      Object.hash(startTime, endTime, text, Object.hashAll(words), voice, isBackground);
+  int get hashCode => Object.hash(
+    startTime,
+    endTime,
+    text,
+    Object.hashAll(words),
+    voice,
+    isBackground,
+    Object.hashAll(backgroundLines),
+  );
 
   @override
   String toString() =>
       'LyricsLine(startTime: $startTime, endTime: $endTime, text: "$text", '
-      'words: ${words.length}, voice: $voice, isBackground: $isBackground)';
+      'words: ${words.length}, voice: $voice, isBackground: $isBackground, '
+      'backgroundLines: ${backgroundLines.length})';
 }
 
 /// A single timed word or syllable within a [LyricsLine].

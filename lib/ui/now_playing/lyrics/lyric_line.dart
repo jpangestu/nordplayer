@@ -20,7 +20,7 @@ class const LyricLine({
   required final ValueListenable<Duration> positionListenable,
   required final Duration offset,
   required final bool previewOnly,
-  required final VoidCallback onTap,
+  required final ValueChanged<Duration> onSeek,
 }) extends StatefulWidget {
   @override
   State<LyricLine> createState() => _LyricLineState();
@@ -64,12 +64,15 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
     LyricLineState.upcoming => 0.50,
   };
 
+  bool get _hasAnyWordTiming =>
+      widget.line.hasWordTiming || widget.line.backgroundLines.any((b) => b.hasWordTiming);
+
   double get _targetBlur => _hovered ? 0.0 : widget.blurSigma;
 
   @override
   void initState() {
     super.initState();
-    _showingWordTiming = widget.state == LyricLineState.active && widget.line.hasWordTiming;
+    _showingWordTiming = widget.state == LyricLineState.active && _hasAnyWordTiming;
     _controller = AnimationController(vsync: this, duration: _transitionDuration, value: 1.0)
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed &&
@@ -89,7 +92,7 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
   void didUpdateWidget(LyricLine oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.line != oldWidget.line) {
-      _showingWordTiming = widget.state == LyricLineState.active && widget.line.hasWordTiming;
+      _showingWordTiming = widget.state == LyricLineState.active && _hasAnyWordTiming;
       _frozenPosition = null;
       _snapTweensToTargets();
       _controller.value = 1.0;
@@ -109,95 +112,122 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final onSurface = theme.colorScheme.onSurface;
-    final isBackground = widget.line.isBackground;
-    final style = (isBackground ? theme.textTheme.titleMedium : theme.textTheme.titleLarge)
-        ?.copyWith(height: 1.35, fontWeight: FontWeight.w700, color: onSurface);
     final effectiveTextAlign = resolveVoiceAlign(widget.textAlign, widget.line.voice);
 
-    final child = Padding(
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: isBackground ? 4 : 8),
-      child: AnimatedBuilder(
-        animation: _curve,
-        builder: (_, _) {
-          final litAlpha = _litAlphaTween.evaluate(_curve);
-          final dimmedAlpha = _dimmedAlphaTween.evaluate(_curve);
-          final sigma = _blurTween.evaluate(_curve);
+    Widget buildCard(LyricsLine target) {
+      final textStyle =
+          (target.isBackground ? theme.textTheme.titleMedium : theme.textTheme.titleLarge)
+              ?.copyWith(height: 1.35, fontWeight: FontWeight.w700, color: onSurface);
+      final align = resolveVoiceAlign(widget.textAlign, target.voice);
+      final content = Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: target.isBackground ? 4 : 8),
+        child: AnimatedBuilder(
+          animation: _curve,
+          builder: (_, _) {
+            final litAlpha = _litAlphaTween.evaluate(_curve);
+            final dimmedAlpha = _dimmedAlphaTween.evaluate(_curve);
+            final sigma = _blurTween.evaluate(_curve);
 
-          if (_showingWordTiming && style != null) {
-            return ImageFiltered(
-              enabled: sigma > 0.01,
-              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
-              child: _WordTimedText(
-                line: widget.line,
-                style: style,
-                textAlign: effectiveTextAlign,
-                positionListenable: widget.positionListenable,
-                offset: widget.offset,
-                previewOnly: widget.previewOnly,
-                litAlpha: litAlpha,
-                dimmedAlpha: dimmedAlpha,
-                frozenPosition: _frozenPosition,
-              ),
-            );
-          }
-
-          Text buildText(double alpha) => Text(
-            widget.line.text,
-            textAlign: effectiveTextAlign,
-            style: style?.copyWith(color: onSurface.withValues(alpha: alpha)),
-          );
-
-          if (sigma <= 0.001) return buildText(litAlpha);
-          if (sigma >= _blurCrossfadeSigma) {
-            return ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
-              child: buildText(litAlpha),
-            );
-          }
-
-          final blurWeight = sigma / _blurCrossfadeSigma;
-          return Stack(
-            fit: StackFit.passthrough,
-            clipBehavior: Clip.none,
-            children: [
-              ImageFiltered(
-                imageFilter: ImageFilter.blur(
-                  sigmaX: _blurCrossfadeSigma,
-                  sigmaY: _blurCrossfadeSigma,
-                  tileMode: TileMode.decal,
+            if (_showingWordTiming && target.hasWordTiming && textStyle != null) {
+              return ImageFiltered(
+                enabled: sigma > 0.01,
+                imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+                child: _WordTimedText(
+                  line: target,
+                  style: textStyle,
+                  textAlign: align,
+                  positionListenable: widget.positionListenable,
+                  offset: widget.offset,
+                  previewOnly: widget.previewOnly,
+                  litAlpha: litAlpha,
+                  dimmedAlpha: dimmedAlpha,
+                  frozenPosition: _frozenPosition,
                 ),
-                child: buildText(_splitAlpha(litAlpha, blurWeight)),
-              ),
-              buildText(_splitAlpha(litAlpha, 1.0 - blurWeight)),
+              );
+            }
+
+            Text buildText(double alpha) => Text(
+              target.text,
+              textAlign: align,
+              style: textStyle?.copyWith(color: onSurface.withValues(alpha: alpha)),
+            );
+
+            if (sigma <= 0.001) return buildText(litAlpha);
+            if (sigma >= _blurCrossfadeSigma) {
+              return ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+                child: buildText(litAlpha),
+              );
+            }
+
+            final blurWeight = sigma / _blurCrossfadeSigma;
+            return Stack(
+              fit: StackFit.passthrough,
+              clipBehavior: Clip.none,
+              children: [
+                ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: _blurCrossfadeSigma,
+                    sigmaY: _blurCrossfadeSigma,
+                    tileMode: TileMode.decal,
+                  ),
+                  child: buildText(_splitAlpha(litAlpha, blurWeight)),
+                ),
+                buildText(_splitAlpha(litAlpha, 1.0 - blurWeight)),
+              ],
+            );
+          },
+        ),
+      );
+      if (!widget.interactive || target.startTime == null) return content;
+
+      return Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => widget.onSeek(target.startTime!),
+          hoverColor: onSurface.withValues(alpha: 0.06),
+          highlightColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+          child: content,
+        ),
+      );
+    }
+
+    final bgLines = widget.line.backgroundLines;
+    final mainCard = buildCard(widget.line);
+    final Widget group = bgLines.isEmpty
+        ? mainCard
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              mainCard,
+              for (final bg in bgLines) buildCard(bg),
             ],
           );
-        },
-      ),
-    );
 
-    final lineCard = Material(
-      type: MaterialType.transparency,
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      child: widget.interactive
-          ? InkWell(
-              onTap: widget.onTap,
-              onHover: (hovered) {
-                if (_hovered != hovered) {
-                  _hovered = hovered;
-                  _animateToCurrentTargets();
-                }
-              },
-              hoverColor: onSurface.withValues(alpha: 0.06),
-              highlightColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              child: child,
-            )
-          : child,
-    );
+    final interactiveGroup = widget.interactive
+        ? MouseRegion(
+            onEnter: (_) {
+              if (!_hovered) {
+                _hovered = true;
+                _animateToCurrentTargets();
+              }
+            },
+            onExit: (_) {
+              if (_hovered) {
+                _hovered = false;
+                _animateToCurrentTargets();
+              }
+            },
+            child: group,
+          )
+        : group;
 
     return wrapDuetLane(
-      child: lineCard,
+      child: interactiveGroup,
       hasDuet: widget.hasDuet,
       baseAlign: widget.textAlign,
       effectiveAlign: effectiveTextAlign,
@@ -221,11 +251,11 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
     final currentBlur = _blurTween.evaluate(_curve);
 
     final enteringWordTiming =
-        widget.line.hasWordTiming &&
+        _hasAnyWordTiming &&
         widget.state == LyricLineState.active &&
         prev != LyricLineState.active;
     final leavingWordTiming =
-        widget.line.hasWordTiming &&
+        _hasAnyWordTiming &&
         widget.state != LyricLineState.active &&
         prev == LyricLineState.active;
 
@@ -242,7 +272,10 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
     final targetBlur = _targetBlur;
 
     var litBegin = currentLit;
-    if (enteringWordTiming && prev == LyricLineState.upcoming && !widget.previewOnly) {
+    if (enteringWordTiming &&
+        widget.line.hasWordTiming &&
+        prev == LyricLineState.upcoming &&
+        !widget.previewOnly) {
       final linePosition = widget.positionListenable.value - widget.offset;
       if (linePosition <= widget.line.words.first.startTime + const Duration(milliseconds: 120)) {
         litBegin = targetLit;
@@ -378,6 +411,24 @@ class _WordTimedPainter extends CustomPainter {
 
     final now = (fixedPosition ?? positionListenable?.value ?? Duration.zero) - offset;
     final bounds = Offset.zero & size;
+
+    var allDimmed = true;
+    var allLit = true;
+    for (final word in layout.words) {
+      if (now > word.startTime) allDimmed = false;
+      if (now < word.endTime) allLit = false;
+    }
+    if (allDimmed || allLit) {
+      final uniformColor = allDimmed ? dimmedColor : litColor;
+      canvas.saveLayer(
+        bounds,
+        Paint()..colorFilter = ColorFilter.mode(uniformColor, BlendMode.srcIn),
+      );
+      layout.textPainter.paint(canvas, Offset.zero);
+      canvas.restore();
+      return;
+    }
+
     final dimPaint = Paint()..color = dimmedColor;
     final litPaint = Paint()
       ..color = litColor

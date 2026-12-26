@@ -8,8 +8,8 @@ final RegExp _ttmlUnitTimeRegex = RegExp(r'^(\d+(?:\.\d+)?)(ms|s)$');
 ///
 /// Supports `<p>` line timing, `<span begin="..." end="...">` word or syllable timing (preserving
 /// exact inter-span spacing), `<ttm:agent>` duet voice classification, and `ttm:role="x-bg"`
-/// background vocal lines (with enclosing parentheses stripped). Skips `x-translation` and
-/// `x-roman` spans.
+/// background vocal lines nested inside their parent [LyricsLine] (with enclosing parentheses
+/// stripped). Skips `x-translation` and `x-roman` spans.
 LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
   final withoutBom = raw.startsWith('\uFEFF') ? raw.substring(1) : raw;
   if (withoutBom.trim().isEmpty) return LyricsDocument.empty;
@@ -56,6 +56,47 @@ LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
     final bgSpans = <XmlElement>[];
     final parsedMain = _parseContainerWords(p, fallbackEnd: pEnd, collectBgSpans: bgSpans);
 
+    final bgLines = <LyricsLine>[];
+    for (final bg in bgSpans) {
+      final bgBegin = _parseTtmlTime(_attr(bg, 'begin')) ?? pBegin;
+      final bgEnd = _parseTtmlTime(_attr(bg, 'end')) ?? pEnd;
+      final bgAgent = _attr(bg, 'agent');
+      final bgVoice = bgAgent != null ? resolveVoice(bgAgent) : pVoice;
+      final parsedBgRaw = _parseContainerWords(bg, fallbackEnd: bgEnd);
+      final parsedBg = parsedBgRaw != null ? _stripOuterParensFromWords(parsedBgRaw) : null;
+      if (parsedBg != null) {
+        final lineStart = bgBegin ?? parsedBg.words.first.startTime;
+        final lineEnd = bgEnd ?? parsedBg.words.last.endTime;
+        bgLines.add(
+          LyricsLine(
+            startTime: lineStart,
+            endTime: lineEnd != null && lineEnd > lineStart ? lineEnd : null,
+            text: parsedBg.text,
+            words: parsedBg.words,
+            voice: bgVoice,
+            isBackground: true,
+          ),
+        );
+      } else {
+        final rawText = _extractPlainText(bg);
+        final text = _isWrappedInParens(rawText)
+            ? rawText.substring(1, rawText.length - 1).trim()
+            : rawText;
+        if (text.isNotEmpty && bgBegin != null) {
+          bgLines.add(
+            LyricsLine(
+              startTime: bgBegin,
+              endTime: bgEnd != null && bgEnd > bgBegin ? bgEnd : null,
+              text: text,
+              voice: bgVoice,
+              isBackground: true,
+            ),
+          );
+        }
+      }
+    }
+
+    final nestedBg = bgLines.isEmpty ? const <LyricsLine>[] : List<LyricsLine>.unmodifiable(bgLines);
     if (parsedMain != null) {
       final lineStart = pBegin ?? parsedMain.words.first.startTime;
       final lineEnd = pEnd ?? parsedMain.words.last.endTime;
@@ -66,6 +107,7 @@ LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
           text: parsedMain.text,
           words: parsedMain.words,
           voice: pVoice,
+          backgroundLines: nestedBg,
         ),
         order: order++,
       ));
@@ -78,49 +120,13 @@ LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
             endTime: pBegin != null && pEnd != null && pEnd > pBegin ? pEnd : null,
             text: text,
             voice: pVoice,
-          ),
-          order: order++,
-        ));
-      }
-    }
-
-    for (final bg in bgSpans) {
-      final bgBegin = _parseTtmlTime(_attr(bg, 'begin')) ?? pBegin;
-      final bgEnd = _parseTtmlTime(_attr(bg, 'end')) ?? pEnd;
-      final bgAgent = _attr(bg, 'agent');
-      final bgVoice = bgAgent != null ? resolveVoice(bgAgent) : pVoice;
-      final parsedBgRaw = _parseContainerWords(bg, fallbackEnd: bgEnd);
-      final parsedBg = parsedBgRaw != null ? _stripOuterParensFromWords(parsedBgRaw) : null;
-      if (parsedBg != null) {
-        final lineStart = bgBegin ?? parsedBg.words.first.startTime;
-        final lineEnd = bgEnd ?? parsedBg.words.last.endTime;
-        entries.add((
-          line: LyricsLine(
-            startTime: lineStart,
-            endTime: lineEnd != null && lineEnd > lineStart ? lineEnd : null,
-            text: parsedBg.text,
-            words: parsedBg.words,
-            voice: bgVoice,
-            isBackground: true,
+            backgroundLines: nestedBg,
           ),
           order: order++,
         ));
       } else {
-        final rawText = _extractPlainText(bg);
-        final text = _isWrappedInParens(rawText)
-            ? rawText.substring(1, rawText.length - 1).trim()
-            : rawText;
-        if (text.isNotEmpty && bgBegin != null) {
-          entries.add((
-            line: LyricsLine(
-              startTime: bgBegin,
-              endTime: bgEnd != null && bgEnd > bgBegin ? bgEnd : null,
-              text: text,
-              voice: bgVoice,
-              isBackground: true,
-            ),
-            order: order++,
-          ));
+        for (final bgLine in bgLines) {
+          entries.add((line: bgLine, order: order++));
         }
       }
     }
@@ -147,7 +153,9 @@ LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
 
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
-    if (line.hasWordTiming) hasWordTiming = true;
+    if (line.hasWordTiming || line.backgroundLines.any((b) => b.hasWordTiming)) {
+      hasWordTiming = true;
+    }
     final start = line.startTime;
     if (start == null) continue;
     hasLineTiming = true;

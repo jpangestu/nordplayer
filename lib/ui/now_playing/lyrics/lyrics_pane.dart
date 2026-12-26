@@ -316,46 +316,55 @@ class _SyncedLyricsViewState extends ConsumerState<_SyncedLyricsView>
           }
           return false;
         },
-        child: LyricsEdgeFade(
-          builder: (fadeHeight) => ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: fadeHeight),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < lines.length; i++) ...[
-                    if (_gaps[i] case final gap?)
-                      InstrumentalDotsSlot(
-                        key: _gapKeys[i],
-                        gap: gap,
-                        visible: _activeGap?.beforeLineIndex == i,
-                        positionListenable: _smoothPosition,
-                        offset: widget.offset,
-                        textAlign: widget.textAlign,
-                        upcomingLine: lines[i],
-                        hasDuet: hasDuet,
+        child: RepaintBoundary(
+          child: LyricsEdgeFade(
+            builder: (fadeHeight) => ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: fadeHeight),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < lines.length; i++) ...[
+                      if (_gaps[i] case final gap?)
+                        RepaintBoundary(
+                          child: InstrumentalDotsSlot(
+                            key: _gapKeys[i],
+                            gap: gap,
+                            visible: _activeGap?.beforeLineIndex == i,
+                            positionListenable: _smoothPosition,
+                            offset: widget.offset,
+                            textAlign: widget.textAlign,
+                            upcomingLine: lines[i],
+                            hasDuet: hasDuet,
+                          ),
+                        ),
+                      RepaintBoundary(
+                        child: LyricLine(
+                          key: _lineKeys[i],
+                          line: lines[i],
+                          state: _activeIndices.contains(i)
+                              ? LyricLineState.active
+                              : i <= _lastStartedIndex
+                              ? LyricLineState.passed
+                              : LyricLineState.upcoming,
+                          blurSigma: _blurForLine(i, focusStart: focusStart, focusEnd: focusEnd),
+                          interactive:
+                              !widget.previewOnly &&
+                              (lines[i].startTime != null ||
+                                  lines[i].backgroundLines.any((b) => b.startTime != null)),
+                          textAlign: widget.textAlign,
+                          hasDuet: hasDuet,
+                          positionListenable: _smoothPosition,
+                          offset: widget.offset,
+                          previewOnly: widget.previewOnly,
+                          onSeek: (startTime) => _handleLineSeek(i, startTime),
+                        ),
                       ),
-                    LyricLine(
-                      key: _lineKeys[i],
-                      line: lines[i],
-                      state: _activeIndices.contains(i)
-                          ? LyricLineState.active
-                          : i <= _lastStartedIndex
-                          ? LyricLineState.passed
-                          : LyricLineState.upcoming,
-                      blurSigma: _blurForLine(i, focusStart: focusStart, focusEnd: focusEnd),
-                      interactive: !widget.previewOnly && lines[i].startTime != null,
-                      textAlign: widget.textAlign,
-                      hasDuet: hasDuet,
-                      positionListenable: _smoothPosition,
-                      offset: widget.offset,
-                      previewOnly: widget.previewOnly,
-                      onTap: () => _handleLineTap(i),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -543,9 +552,8 @@ class _SyncedLyricsViewState extends ConsumerState<_SyncedLyricsView>
     });
   }
 
-  void _handleLineTap(int index) {
-    final startTime = widget.document.lines[index].startTime;
-    if (widget.previewOnly || startTime == null) return;
+  void _handleLineSeek(int index, Duration startTime) {
+    if (widget.previewOnly) return;
 
     _resumeAutoScrollTimer?.cancel();
     _resumeAutoScrollTimer = null;
