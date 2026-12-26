@@ -23,34 +23,36 @@ final lyricsSourcesProvider = Provider<List<LyricsSource>>(
   (ref) => const [LocalFileLyricsSource(), EmbeddedTagLyricsSource()],
 );
 
-/// Shared [LrclibLyricsSource] backed by SQLite metadata, the lyrics cache folder, and a shared
+/// Long-lived [LyricsRepository] backed by offline sources, LRCLIB, SQLite metadata, and a shared
 /// `http.Client`.
-final lrclibLyricsSourceProvider = Provider((ref) {
+///
+/// Reads `fetchOnlineLyrics` lazily so toggling it never tears down the client or reloads the
+/// active track. Clears only the in-memory LRU when auto-fetch flips back on so previously skipped
+/// tracks can fetch online on revisit.
+final lyricsRepositoryProvider = Provider((ref) {
   final db = ref.watch(appDatabaseProvider);
-  final allowNetwork = ref.watch(ref.read(appConfigProvider).nowPlaying.fetchOnlineLyrics.provider);
+  final fetchOnline = ref.read(appConfigProvider).nowPlaying.fetchOnlineLyrics;
   final client = http.Client();
   ref.onDispose(client.close);
-  return LrclibLyricsSource(database: db, client: client, allowNetwork: allowNetwork);
-});
 
-/// Shared [LyricsRepository] backed by [lyricsSourcesProvider] and [lrclibLyricsSourceProvider].
-final lyricsRepositoryProvider = Provider(
-  (ref) => LyricsRepository(
+  final repo = LyricsRepository(
     sources: ref.watch(lyricsSourcesProvider),
-    onlineSource: ref.watch(lrclibLyricsSourceProvider),
-  ),
-);
-
-/// Lazily loads lyrics for the active track, reloading only when the track URI changes.
-final currentLyricsProvider = FutureProvider<LyricsDocument?>((ref) async {
-  final uri = ref.watch(currentTrackProvider.select((track) => track?.uri));
-  if (uri == null) return null;
-
-  final track = ref.read(currentTrackProvider);
-  if (track == null) return null;
-
-  return ref.watch(lyricsRepositoryProvider).load(track);
+    onlineSource: LrclibLyricsSource(
+      database: db,
+      client: client,
+      allowNetwork: () => fetchOnline.value,
+    ),
+  );
+  ref.listen(fetchOnline.provider, (previous, next) {
+    if (previous == false && next) repo.clearMemoryCache();
+  });
+  return repo;
 });
+
+/// Lazily loads lyrics for the active track and coordinates manual source/cache actions.
+final currentLyricsProvider = AsyncNotifierProvider<CurrentLyricsNotifier, LyricsDocument?>(
+  CurrentLyricsNotifier.new,
+);
 
 /// Manual sync offset (in milliseconds) for the active track.
 final currentLyricsOffsetProvider = Provider((ref) {
@@ -67,6 +69,70 @@ final lyricsOffsetsProvider = NotifierProvider<LyricsOffsetsNotifier, Map<String
 );
 
 // ====== Notifiers ================================================================================
+
+class CurrentLyricsNotifier extends AsyncNotifier<LyricsDocument?> {
+  @override
+  Future<LyricsDocument?> build() async {
+    final uri = ref.watch(currentTrackProvider.select((track) => track?.uri));
+    if (uri == null) return null;
+
+    final track = ref.read(currentTrackProvider);
+    if (track == null) return null;
+
+    return ref.read(lyricsRepositoryProvider).load(track);
+  }
+
+  void selectSource(AudioTrack track, LyricsDocument doc) {
+    ref.read(lyricsRepositoryProvider).selectSource(track.uri, doc);
+    if (ref.read(currentTrackProvider)?.uri == track.uri) {
+      state = AsyncData(doc);
+    }
+  }
+
+  Future<LyricsDocument?> applySearchResult(AudioTrack track, LrclibSearchResult result) async {
+    final doc = await ref.read(lyricsRepositoryProvider).applySearchResult(track, result);
+    if (!ref.mounted) return doc;
+    if (doc != null && ref.read(currentTrackProvider)?.uri == track.uri) {
+      state = AsyncData(doc);
+    }
+    return doc;
+  }
+
+  Future<bool> saveToTrackFolder(AudioTrack track) async {
+    final saved = await ref.read(lyricsRepositoryProvider).saveToTrackFolder(track);
+    if (!ref.mounted) return saved;
+    if (saved && ref.read(currentTrackProvider)?.uri == track.uri) {
+      ref.invalidateSelf();
+    }
+    return saved;
+  }
+
+  Future<void> fetchOnline() async {
+    final track = ref.read(currentTrackProvider);
+    if (track == null) return;
+    final doc = await ref.read(lyricsRepositoryProvider).fetchOnline(track);
+    if (!ref.mounted) return;
+    if (ref.read(currentTrackProvider)?.uri == track.uri) {
+      state = AsyncData(doc);
+    }
+  }
+
+  Future<void> reload() async {
+    final track = ref.read(currentTrackProvider);
+    if (track == null) return;
+    await ref.read(lyricsRepositoryProvider).reloadTrack(track);
+    if (!ref.mounted) return;
+    if (ref.read(currentTrackProvider)?.uri == track.uri) {
+      ref.invalidateSelf();
+    }
+  }
+
+  Future<void> clearAllCache() async {
+    await ref.read(lyricsRepositoryProvider).clearAllCache();
+    if (!ref.mounted) return;
+    ref.invalidateSelf();
+  }
+}
 
 class LyricsOffsetsNotifier extends Notifier<Map<String, int>> {
   static const int maxOffsetMs = 30000;

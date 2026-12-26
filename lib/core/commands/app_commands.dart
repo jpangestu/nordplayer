@@ -236,12 +236,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
         title: 'Fetch from LRCLIB',
         keywords: const ['lrclib', 'online', 'word', 'upgrade', 'download', 'fetch'],
         execution: CommandAction(
-          onRun: () async {
-            final container = ProviderScope.containerOf(ref.context, listen: false);
-            final repo = ref.read(lyricsRepositoryProvider);
-            await repo.fetchOnline(currentTrack);
-            container.invalidate(currentLyricsProvider);
-          },
+          onRun: () => ref.read(currentLyricsProvider.notifier).fetchOnline(),
         ),
       ),
       PaletteCommand(
@@ -250,16 +245,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
         title: 'Reload Lyrics',
         keywords: const ['lrclib', 'refresh', 'reload', 'retry', 'cache'],
         execution: CommandAction(
-          onRun: () async {
-            final container = ProviderScope.containerOf(ref.context, listen: false);
-            final repo = ref.read(lyricsRepositoryProvider);
-            final lrclib = ref.read(lrclibLyricsSourceProvider);
-            if (int.tryParse(currentTrack.id) case final dbId?) {
-              await lrclib.clearTrackCache(dbId);
-            }
-            repo.invalidate(currentTrack.uri);
-            container.invalidate(currentLyricsProvider);
-          },
+          onRun: () => ref.read(currentLyricsProvider.notifier).reload(),
         ),
       ),
     ],
@@ -269,14 +255,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       title: 'Clear Cached Lyrics',
       keywords: const ['lrclib', 'cache', 'delete', 'reset', 'database'],
       execution: CommandAction(
-        onRun: () async {
-          final container = ProviderScope.containerOf(ref.context, listen: false);
-          final repo = ref.read(lyricsRepositoryProvider);
-          final lrclib = ref.read(lrclibLyricsSourceProvider);
-          await lrclib.clearAllCache();
-          repo.clearCache();
-          container.invalidate(currentLyricsProvider);
-        },
+        onRun: () => ref.read(currentLyricsProvider.notifier).clearAllCache(),
       ),
     ),
 

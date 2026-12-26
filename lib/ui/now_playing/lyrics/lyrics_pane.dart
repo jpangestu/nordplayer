@@ -11,7 +11,9 @@ import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/lyrics/lyrics.dart';
 import 'package:nordplayer/ui/now_playing/lyrics/lyric_line.dart';
+import 'package:nordplayer/ui/now_playing/lyrics/lyrics_source_ui.dart';
 import 'package:nordplayer/ui/now_playing/lyrics/lyrics_widgets.dart';
+import 'package:nordplayer/ui/shared/popover.dart';
 
 /// Displays plain, line-synced, or word-synced lyrics for the active track inside Now Playing.
 class const LyricsPane({super.key, final bool previewOnly = false}) extends ConsumerStatefulWidget {
@@ -21,14 +23,29 @@ class const LyricsPane({super.key, final bool previewOnly = false}) extends Cons
 
 class _LyricsPaneState extends ConsumerState<LyricsPane> {
   final GlobalKey<_SyncedLyricsViewState> _syncedKey = GlobalKey();
+  final PopoverController _offsetPopoverController = PopoverController();
+  final PopoverController _sourcePopoverController = PopoverController();
   bool _paneHovered = false;
   int _openPopovers = 0;
+  bool _isSearching = false;
 
   @override
   Widget build(BuildContext context) {
     final previewOnly = widget.previewOnly;
-    final trackId = ref.watch(currentTrackProvider.select((track) => track?.id));
-    final trackUri = ref.watch(currentTrackProvider.select((track) => track?.uri));
+    ref.listen(currentTrackProvider.select((track) => track?.uri), (previous, next) {
+      if (previous == next) return;
+      _sourcePopoverController.hide();
+      _offsetPopoverController.hide();
+      if (_isSearching) {
+        setState(() => _isSearching = false);
+      }
+    });
+
+    final track = ref.watch(currentTrackProvider);
+    final trackId = track?.id;
+    final trackUri = track?.uri;
+
+    final isSearching = _isSearching && !previewOnly && track != null;
     final lyricsAsync = ref.watch(currentLyricsProvider);
     final nowPlayingConfig = ref.watch(appConfigProvider).nowPlaying;
     final blurEnabled = ref.watch(nowPlayingConfig.lyricsBlur.provider);
@@ -47,7 +64,12 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
         : (trackUri != null && !lyricsAsync.isLoading && hasLiveLyrics ? liveLyrics : null);
 
     final Widget content;
-    if (document != null) {
+    if (isSearching) {
+      content = LyricsSearchView(
+        track: track,
+        onClose: () => setState(() => _isSearching = false),
+      );
+    } else if (document != null) {
       content = document.isInstrumental
           ? const LyricsMessageState(message: 'Instrumental')
           : document.isSynced
@@ -67,11 +89,15 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
         child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
       );
     } else {
-      content = const LyricsMessageState(message: 'No lyrics available');
+      content = LyricsMessageState(
+        message: 'No lyrics available',
+        actionLabel: (!previewOnly && track != null) ? 'Search online' : null,
+        onAction: (!previewOnly && track != null) ? () => setState(() => _isSearching = true) : null,
+      );
     }
 
     final hasSyncedContent = document?.isSynced ?? false;
-    final showBar = previewOnly || _paneHovered || _openPopovers > 0;
+    final showBar = !isSearching && (previewOnly || _paneHovered || _openPopovers > 0);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _paneHovered = true),
@@ -111,6 +137,15 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
                     : null,
                 onAlignmentChanged: (next) => nowPlayingConfig.lyricsAlignment.value = next,
                 onToggleBlur: () => nowPlayingConfig.lyricsBlur.value = !blurEnabled,
+                offsetPopoverController: _offsetPopoverController,
+                sourcePopoverController: _sourcePopoverController,
+                sourcePopoverBuilder: (!previewOnly && track != null)
+                    ? (_, controller) => LyricsSourceMenu(
+                        track: track,
+                        onClose: controller.hide,
+                        onOpenSearch: () => setState(() => _isSearching = true),
+                      )
+                    : null,
               ),
             ),
           ),

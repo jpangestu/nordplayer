@@ -161,12 +161,20 @@ class const LyricsBottomBar({
   required final VoidCallback? onScrollToActive,
   required final ValueChanged<LyricsAlignment> onAlignmentChanged,
   required final VoidCallback onToggleBlur,
+  final PopoverController? offsetPopoverController,
+  final PopoverController? sourcePopoverController,
+  required final Widget Function(BuildContext context, PopoverController controller)?
+  sourcePopoverBuilder,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final disabledColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.35);
+    final popoverButtonStyle = IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    const popoverButtonConstraints = BoxConstraints.tightFor(width: 28, height: 28);
     final offsetLabel = offsetMs == 0
         ? '0.0s'
         : offsetMs > 0
@@ -227,7 +235,7 @@ class const LyricsBottomBar({
           Popover(
             preferredAlignment: .center,
             preferAbove: true,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            padding: const EdgeInsets.all(4),
             onVisibilityChanged: onPopoverVisibilityChanged,
             anchorBuilder: (_, controller, _) => IconButton(
               onPressed: controller.toggle,
@@ -237,8 +245,9 @@ class const LyricsBottomBar({
               tooltip: 'Lyrics alignment',
               visualDensity: .compact,
             ),
-            popoverBuilder: (_, controller) => Row(
+            popoverBuilder: (_, _) => Row(
               mainAxisSize: MainAxisSize.min,
+              spacing: 2,
               children: [
                 for (final (value, icon, tooltip) in const [
                   (LyricsAlignment.left, LucideIcons.alignLeft, 'Align left'),
@@ -246,23 +255,23 @@ class const LyricsBottomBar({
                   (LyricsAlignment.right, LucideIcons.alignRight, 'Align right'),
                 ])
                   IconButton(
-                    onPressed: () {
-                      onAlignmentChanged(value);
-                      controller.hide();
-                    },
+                    onPressed: () => onAlignmentChanged(value),
                     color: alignment == value ? colorScheme.primary : colorScheme.onSurfaceVariant,
                     icon: Icon(icon),
                     iconSize: 16,
                     tooltip: tooltip,
-                    visualDensity: .compact,
+                    padding: EdgeInsets.zero,
+                    constraints: popoverButtonConstraints,
+                    style: popoverButtonStyle,
                   ),
               ],
             ),
           ),
           Popover(
+            controller: offsetPopoverController,
             preferredAlignment: .center,
             preferAbove: true,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            padding: const EdgeInsets.all(4),
             onVisibilityChanged: onPopoverVisibilityChanged,
             anchorBuilder: (_, controller, _) => IconButton(
               onPressed: onAdjustOffset == null ? null : controller.toggle,
@@ -277,6 +286,7 @@ class const LyricsBottomBar({
             ),
             popoverBuilder: (_, _) => Row(
               mainAxisSize: MainAxisSize.min,
+              spacing: 2,
               children: [
                 IconButton(
                   onPressed: onAdjustOffset == null ? null : () => onAdjustOffset!(-100),
@@ -285,7 +295,9 @@ class const LyricsBottomBar({
                   icon: const Icon(LucideIcons.minus),
                   iconSize: 14,
                   tooltip: 'Show 0.1s earlier',
-                  visualDensity: .compact,
+                  padding: EdgeInsets.zero,
+                  constraints: popoverButtonConstraints,
+                  style: popoverButtonStyle,
                 ),
                 offsetReadout,
                 IconButton(
@@ -295,7 +307,9 @@ class const LyricsBottomBar({
                   icon: const Icon(LucideIcons.plus),
                   iconSize: 14,
                   tooltip: 'Delay by 0.1s',
-                  visualDensity: .compact,
+                  padding: EdgeInsets.zero,
+                  constraints: popoverButtonConstraints,
+                  style: popoverButtonStyle,
                 ),
               ],
             ),
@@ -308,6 +322,23 @@ class const LyricsBottomBar({
             tooltip: blurEnabled ? 'Disable lyrics blur' : 'Enable lyrics blur',
             visualDensity: .compact,
           ),
+          Popover(
+            controller: sourcePopoverController,
+            preferredAlignment: .center,
+            preferAbove: true,
+            padding: const EdgeInsets.all(8),
+            onVisibilityChanged: onPopoverVisibilityChanged,
+            anchorBuilder: (_, controller, _) => IconButton(
+              onPressed: sourcePopoverBuilder == null ? null : controller.toggle,
+              color: controller.isShowing ? colorScheme.primary : colorScheme.onSurfaceVariant,
+              disabledColor: disabledColor,
+              icon: const Icon(LucideIcons.fileText),
+              iconSize: 16,
+              tooltip: 'Lyrics source',
+              visualDensity: .compact,
+            ),
+            popoverBuilder: sourcePopoverBuilder ?? (_, _) => const SizedBox.shrink(),
+          ),
         ],
       ),
     );
@@ -316,7 +347,12 @@ class const LyricsBottomBar({
 
 // ====== Empty / Status State =====================================================================
 
-class const LyricsMessageState({super.key, required final String message}) extends StatelessWidget {
+class const LyricsMessageState({
+  super.key,
+  required final String message,
+  final String? actionLabel,
+  final VoidCallback? onAction,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -332,6 +368,15 @@ class const LyricsMessageState({super.key, required final String message}) exten
             message,
             style: theme.textTheme.titleMedium?.copyWith(color: muted.withValues(alpha: 0.72)),
           ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: onAction,
+              icon: const Icon(LucideIcons.search, size: 15),
+              label: Text(actionLabel!),
+              style: TextButton.styleFrom(visualDensity: .compact),
+            ),
+          ],
         ],
       ),
     );

@@ -38,7 +38,7 @@ final class const LocalFileLyricsSource() implements LyricsSource {
 
   @override
   Future<LyricsDocument?> fetch(AudioTrack track) async {
-    final filePath = _resolveLocalFilePath(track.uri);
+    final filePath = resolveLocalFilePath(track.uri);
     if (filePath == null) return null;
 
     LyricsDocument? bestFallback;
@@ -51,6 +51,23 @@ final class const LocalFileLyricsSource() implements LyricsSource {
       }
     }
     return bestFallback;
+  }
+
+  /// Returns all valid local sidecar lyrics files found alongside [track], in priority order.
+  Future<List<LyricsDocument>> fetchAll(AudioTrack track) async {
+    final filePath = resolveLocalFilePath(track.uri);
+    if (filePath == null) return const [];
+
+    final results = <LyricsDocument>[];
+    for (final (ext, parse) in _formats) {
+      final doc = await _readLocalFile(
+        p.setExtension(filePath, ext),
+        parse,
+        source: 'Local $ext',
+      );
+      if (doc != null) results.add(doc);
+    }
+    return results;
   }
 
   Future<LyricsDocument?> _readLocalFile(
@@ -79,7 +96,7 @@ final class const EmbeddedTagLyricsSource() implements LyricsSource {
 
   @override
   Future<LyricsDocument?> fetch(AudioTrack track) async {
-    final filePath = _resolveLocalFilePath(track.uri);
+    final filePath = resolveLocalFilePath(track.uri);
     if (filePath == null) return null;
 
     try {
@@ -119,7 +136,8 @@ final class const EmbeddedTagLyricsSource() implements LyricsSource {
   }
 }
 
-String? _resolveLocalFilePath(String uri) {
+/// Resolves a local file path from a raw path or `file://` URI, returning `null` for remote URIs.
+String? resolveLocalFilePath(String uri) {
   if (uri.isEmpty) return null;
   if (uri.startsWith('file://')) {
     final parsed = Uri.tryParse(uri);

@@ -103,7 +103,6 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
           name: 'Progress Section',
           size: FlexSize(1.0),
           bounds: LayoutBounds(minHeight: 20.0),
-          crossAlignment: LayoutCrossAlign.start,
           items: [LayoutWidgetItem(id: 'pb_w_progress', type: 'progressBar')],
         ),
       ],

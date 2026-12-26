@@ -1,15 +1,32 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:http/http.dart' as http;
 import 'package:nordplayer/core/audio/audio.dart';
 import 'package:nordplayer/core/library/library_scanner.dart' show hashBytesHex64;
 import 'package:nordplayer/core/lyrics/lyrics_models.dart';
+import 'package:nordplayer/core/lyrics/lyrics_sources.dart' show resolveLocalFilePath;
 import 'package:nordplayer/core/lyrics/parser/lrc_parser.dart';
 import 'package:nordplayer/core/lyrics/parser/lyricsfile_parser.dart';
 import 'package:nordplayer/database/database.dart';
 import 'package:nordplayer/utils/directory_helper.dart';
 import 'package:path/path.dart' as p;
+
+/// A single candidate returned by LRCLIB's `/api/search` endpoint.
+@immutable
+final class const LrclibSearchResult({
+  required final int id,
+  required final String trackName,
+  required final String artistName,
+  final String? albumName,
+  final double? durationSec,
+  required final bool instrumental,
+  required final LyricsSyncType syncType,
+  required final Map<String, dynamic> rawRecord,
+});
+
+bool _alwaysAllowNetwork() => true;
 
 /// Fetches lyrics from the LRCLIB API, storing raw lyrics files in the app cache directory and
 /// lightweight lookup metadata (`status`, `sync_type`, `cache_file`, `fetched_at_ms`) in SQLite.
@@ -21,8 +38,8 @@ final class const LrclibLyricsSource({
   required final AppDatabase database,
   required final http.Client client,
   final Future<Directory> Function() getCacheDir = getLyricsCacheDirectory,
-  final bool allowNetwork = true,
-  final String userAgent = 'Nordplayer/0.2.0 (https://github.com/jpangestu/nordplayer)',
+  final bool Function() allowNetwork = _alwaysAllowNetwork,
+  final String userAgent = 'Nordplayer v0.2.0 (https://github.com/jpangestu/nordplayer)',
   final Duration requestTimeout = const Duration(seconds: 8),
   final Duration upgradeTimeout = const Duration(seconds: 4),
   final Duration retryTtl = const Duration(days: 7),
@@ -42,12 +59,13 @@ final class const LrclibLyricsSource({
   }) async {
     final trackId = int.tryParse(track.id);
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final networkAllowed = allowNetwork();
     final existing = trackId != null ? await database.loadLyricsCache(trackId) : null;
     LyricsDocument? cachedFallback;
 
     if (existing != null && !forceNetwork) {
       final isFresh = nowMs - existing.fetchedAtMs < retryTtl.inMilliseconds;
-      final skipNetwork = isFresh || !allowNetwork;
+      final skipNetwork = isFresh || !networkAllowed;
       final cachedSync =
           LyricsSyncType.values.asNameMap()[existing.syncType] ?? LyricsSyncType.none;
 
@@ -84,7 +102,7 @@ final class const LrclibLyricsSource({
       }
     }
 
-    if (!allowNetwork && !forceNetwork) return cachedFallback ?? local;
+    if (!networkAllowed && !forceNetwork) return cachedFallback ?? local;
 
     final title = track.title?.trim() ?? '';
     final artist = track.artist?.trim() ?? '';
@@ -173,6 +191,101 @@ final class const LrclibLyricsSource({
       }
     } on FileSystemException {
       // Cache directory is optional and safe to leave behind on IO failure.
+    }
+  }
+
+  /// Loads cached LRCLIB lyrics for [track] without touching the network.
+  Future<LyricsDocument?> loadCached(AudioTrack track) async {
+    final trackId = int.tryParse(track.id);
+    if (trackId == null) return null;
+    final existing = await database.loadLyricsCache(trackId);
+    if (existing == null) return null;
+    if (existing.status == LyricsCacheStatus.found && existing.cacheFile != null) {
+      return _readCachedFile(existing.cacheFile!, source: existing.source ?? name);
+    }
+    if (existing.status == LyricsCacheStatus.instrumental) {
+      return LyricsDocument(
+        lines: const [],
+        syncType: LyricsSyncType.none,
+        isInstrumental: true,
+        source: existing.source ?? name,
+      );
+    }
+    return null;
+  }
+
+  /// Queries LRCLIB `/api/search` with a single freeform [query] string.
+  Future<({List<LrclibSearchResult> results, String? error})> search(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return (results: const <LrclibSearchResult>[], error: null);
+
+    final response = await _getJson(
+      Uri.https(_host, '/api/search', {'q': trimmed}),
+      timeout: requestTimeout,
+    );
+    if (response.statusCode != HttpStatus.ok || response.body is! List<dynamic>) {
+      return (results: const <LrclibSearchResult>[], error: 'Could not reach LRCLIB');
+    }
+
+    final results = <LrclibSearchResult>[];
+    for (final item in response.body as List<dynamic>) {
+      if (item is! Map<String, dynamic> || _recordRank(item) < 0) continue;
+      final albumRaw = (item['albumName'] as String?)?.trim();
+      final syncType = (item['hasWordSync'] == true && _hasText(item['lyricsfile']))
+          ? LyricsSyncType.word
+          : (_hasText(item['syncedLyrics']) ? LyricsSyncType.line : LyricsSyncType.none);
+      results.add(
+        LrclibSearchResult(
+          id: (item['id'] as num?)?.toInt() ?? 0,
+          trackName: (item['trackName'] as String?)?.trim() ?? '',
+          artistName: (item['artistName'] as String?)?.trim() ?? '',
+          albumName: (albumRaw != null && albumRaw.isNotEmpty) ? albumRaw : null,
+          durationSec: (item['duration'] as num?)?.toDouble(),
+          instrumental: item['instrumental'] == true,
+          syncType: syncType,
+          rawRecord: item,
+        ),
+      );
+    }
+    return (results: results, error: null);
+  }
+
+  /// Persists a user-selected [LrclibSearchResult] as the cached LRCLIB lyrics for [track].
+  Future<LyricsDocument?> applySearchResult(AudioTrack track, LrclibSearchResult result) async {
+    final trackId = int.tryParse(track.id);
+    try {
+      final existing = trackId != null ? await database.loadLyricsCache(trackId) : null;
+      return await _persistRecord(
+        trackId: trackId,
+        oldCacheFile: existing?.cacheFile,
+        record: result.rawRecord,
+        local: null,
+        nowMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Inspects the sidecar path where cached LRCLIB lyrics for [track] would be saved.
+  Future<({String targetPath, bool alreadyExists})?> inspectSaveTarget(AudioTrack track) async {
+    final paths = await _resolveSavePaths(track);
+    if (paths == null) return null;
+    return (targetPath: paths.targetPath, alreadyExists: await File(paths.targetPath).exists());
+  }
+
+  /// Copies cached LRCLIB lyrics for [track] alongside the local audio file, returning `true` on
+  /// success.
+  Future<bool> saveToTrackFolder(AudioTrack track) async {
+    final paths = await _resolveSavePaths(track);
+    if (paths == null) return false;
+    try {
+      final bytes = await paths.cacheFile.readAsBytes();
+      if (bytes.isEmpty) return false;
+      await File(paths.targetPath).writeAsBytes(bytes, flush: true);
+      return true;
+    } on FileSystemException {
+      return false;
     }
   }
 
@@ -358,6 +471,27 @@ final class const LrclibLyricsSource({
     }
 
     return (null, null, null);
+  }
+
+  Future<({File cacheFile, String targetPath})?> _resolveSavePaths(AudioTrack track) async {
+    final audioPath = resolveLocalFilePath(track.uri);
+    final trackId = int.tryParse(track.id);
+    if (audioPath == null || trackId == null) return null;
+
+    final existing = await database.loadLyricsCache(trackId);
+    if (existing == null ||
+        existing.status != LyricsCacheStatus.found ||
+        existing.cacheFile == null) {
+      return null;
+    }
+
+    final cacheDir = await getCacheDir();
+    final cacheFile = File(p.join(cacheDir.path, existing.cacheFile!));
+    if (!await cacheFile.exists()) return null;
+
+    // Plain `.txt` saves as `.lrc` so LocalFileLyricsSource picks it up automatically.
+    final ext = existing.cacheFile!.endsWith('.lyricsfile.yaml') ? '.lyricsfile.yaml' : '.lrc';
+    return (cacheFile: cacheFile, targetPath: p.setExtension(audioPath, ext));
   }
 
   Future<LyricsDocument?> _readCachedFile(String fileName, {required String source}) async {
