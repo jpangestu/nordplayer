@@ -164,10 +164,7 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
         );
       case NowPlayingWidgetType.performanceIndicator:
         return _wrapFlexibleHorizontal(
-          IgnorePointer(
-            ignoring: !ctx.isEditing,
-            child: TitleBarPerformanceIndicator(showPlaceholderWhenEmpty: ctx.isEditing),
-          ),
+          IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarPerformanceIndicator()),
           ctx,
         );
     }

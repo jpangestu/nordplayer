@@ -60,11 +60,7 @@ final class const LocalFileLyricsSource() implements LyricsSource {
 
     final results = <LyricsDocument>[];
     for (final (ext, parse) in _formats) {
-      final doc = await _readLocalFile(
-        p.setExtension(filePath, ext),
-        parse,
-        source: 'Local $ext',
-      );
+      final doc = await _readLocalFile(p.setExtension(filePath, ext), parse, source: 'Local $ext');
       if (doc != null) results.add(doc);
     }
     return results;

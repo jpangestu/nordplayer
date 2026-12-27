@@ -131,7 +131,11 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
             if (_showingWordTiming && target.hasWordTiming && textStyle != null) {
               return ImageFiltered(
                 enabled: sigma > 0.01,
-                imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+                imageFilter: ImageFilter.blur(
+                  sigmaX: sigma,
+                  sigmaY: sigma,
+                  tileMode: TileMode.decal,
+                ),
                 child: _WordTimedText(
                   line: target,
                   style: textStyle,
@@ -155,7 +159,11 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
             if (sigma <= 0.001) return buildText(litAlpha);
             if (sigma >= _blurCrossfadeSigma) {
               return ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+                imageFilter: ImageFilter.blur(
+                  sigmaX: sigma,
+                  sigmaY: sigma,
+                  tileMode: TileMode.decal,
+                ),
                 child: buildText(litAlpha),
               );
             }
@@ -202,10 +210,7 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              mainCard,
-              for (final bg in bgLines) buildCard(bg),
-            ],
+            children: [mainCard, for (final bg in bgLines) buildCard(bg)],
           );
 
     final interactiveGroup = widget.interactive
@@ -251,13 +256,9 @@ class _LyricLineState extends State<LyricLine> with SingleTickerProviderStateMix
     final currentBlur = _blurTween.evaluate(_curve);
 
     final enteringWordTiming =
-        _hasAnyWordTiming &&
-        widget.state == LyricLineState.active &&
-        prev != LyricLineState.active;
+        _hasAnyWordTiming && widget.state == LyricLineState.active && prev != LyricLineState.active;
     final leavingWordTiming =
-        _hasAnyWordTiming &&
-        widget.state != LyricLineState.active &&
-        prev == LyricLineState.active;
+        _hasAnyWordTiming && widget.state != LyricLineState.active && prev == LyricLineState.active;
 
     if (enteringWordTiming) {
       _showingWordTiming = true;

@@ -65,10 +65,7 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
 
     final Widget content;
     if (isSearching) {
-      content = LyricsSearchView(
-        track: track,
-        onClose: () => setState(() => _isSearching = false),
-      );
+      content = LyricsSearchView(track: track, onClose: () => setState(() => _isSearching = false));
     } else if (document != null) {
       content = document.isInstrumental
           ? const LyricsMessageState(message: 'Instrumental')
@@ -92,7 +89,9 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
       content = LyricsMessageState(
         message: 'No lyrics available',
         actionLabel: (!previewOnly && track != null) ? 'Search online' : null,
-        onAction: (!previewOnly && track != null) ? () => setState(() => _isSearching = true) : null,
+        onAction: (!previewOnly && track != null)
+            ? () => setState(() => _isSearching = true)
+            : null,
       );
     }
 

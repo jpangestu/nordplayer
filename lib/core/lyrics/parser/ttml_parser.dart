@@ -96,7 +96,9 @@ LyricsDocument parseTtmlLyrics(String raw, {String? source}) {
       }
     }
 
-    final nestedBg = bgLines.isEmpty ? const <LyricsLine>[] : List<LyricsLine>.unmodifiable(bgLines);
+    final nestedBg = bgLines.isEmpty
+        ? const <LyricsLine>[]
+        : List<LyricsLine>.unmodifiable(bgLines);
     if (parsedMain != null) {
       final lineStart = pBegin ?? parsedMain.words.first.startTime;
       final lineEnd = pEnd ?? parsedMain.words.last.endTime;

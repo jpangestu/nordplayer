@@ -1,294 +1,173 @@
-import 'dart:async';
-
-import 'package:app_resource_monitor/app_resource_monitor.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart' show FrameTiming;
+import 'package:app_performance_monitor/app_performance_monitor.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
-enum PerformanceMetric {
-  frameRate(key: 'frameRate', label: 'Frame Rate', defaultVisible: true),
-  frameTime(key: 'frameTime', label: 'Frame Latency', defaultVisible: true),
-  uiTime(key: 'uiTime', label: 'UI Build', isSubRow: true),
-  rasterTime(key: 'rasterTime', label: 'GPU Raster', isSubRow: true),
-  averageFrameTime(key: 'averageFrameTime', label: 'Avg Frame Time'),
-  minFrameTime(key: 'minFrameTime', label: 'Fastest Frame'),
-  maxFrameTime(key: 'maxFrameTime', label: 'Slowest Frame'),
-  cpuUsage(key: 'cpuUsage', label: 'CPU Usage', defaultVisible: true),
-  gpuUsage(key: 'gpuUsage', label: 'GPU Usage'),
-  gpuVram(key: 'gpuVram', label: 'GPU VRAM'),
-  gpuShared(key: 'gpuShared', label: 'GPU Shared'),
-  ramPrivate(key: 'ramPrivate', label: 'RAM (Private)'),
-  ramRss(key: 'ramRss', label: 'RAM (RSS)'),
-  ramCommitted(key: 'ramCommitted', label: 'RAM (Committed)'),
-  ramTotal(key: 'ramTotal', label: 'System RAM Total');
+export 'package:app_performance_monitor/app_performance_monitor.dart'
+    show FrameSample, PerformanceMetrics;
 
-  const PerformanceMetric({
-    required this.key,
-    required this.label,
-    this.defaultVisible = false,
-    this.isSubRow = false,
-  });
+/// Individual metrics surfaced in the title bar readout and performance panel.
+enum const PerformanceMetric(
+  final String label, {
+  final bool defaultVisible = false,
+  final bool isSubRow = false,
+}) {
+  frameRate('Frame Rate', defaultVisible: true),
+  frameTime('Frame Latency', defaultVisible: true),
+  uiTime('UI Build', isSubRow: true),
+  rasterTime('GPU Raster', isSubRow: true),
+  averageFrameTime('Avg Frame Time'),
+  p95FrameTime('P95 Frame Time'),
+  p99FrameTime('P99 Frame Time'),
+  maxFrameTime('Slowest Frame'),
+  jankFrames('Jank Frames'),
+  cpuUsage('CPU Usage', defaultVisible: true),
+  gpuUsage('GPU Usage', defaultVisible: true),
+  gpuVram('GPU VRAM'),
+  gpuShared('GPU Shared'),
+  ramPrivate('RAM (Private)'),
+  ramRss('RAM (RSS)', defaultVisible: true),
+  ramPeakRss('RAM (Peak RSS)'),
+  ramCommitted('RAM (Committed)'),
+  ramTotal('System RAM Total'),
+  ioRead('I/O Read'),
+  ioWrite('I/O Write'),
+  imageCache('Image Cache'),
+  timeToFirstFrame('First Frame'),
+  uptime('Uptime');
 
-  final String key;
-  final String label;
-  final bool defaultVisible;
-  final bool isSubRow;
+  /// Formats this metric for display.
+  ///
+  /// When [compact] is `true`, uses concise self-labeling values suited for the
+  /// title bar readout; otherwise formats for a labeled panel row.
+  String format(PerformanceMetrics metrics, {bool compact = false}) {
+    final frames = metrics.frames;
+    final resources = metrics.resources;
+    final gpu = resources?.gpu;
+    final memory = resources?.memory;
+    final io = resources?.io;
+    final cache = metrics.imageCache;
+    final startup = metrics.startup;
 
-  /// Retrieves the formatted string for this metric
-  String format(PerformanceMetricsState state) => switch (this) {
-    PerformanceMetric.frameRate => state.formattedFrameRate,
-    PerformanceMetric.frameTime => '${state.formattedFrameTime} (${state.formattedFps})',
-    PerformanceMetric.uiTime => state.formattedUiTime,
-    PerformanceMetric.rasterTime => state.formattedRasterTime,
-    PerformanceMetric.averageFrameTime => state.formattedAverageFrameTime,
-    PerformanceMetric.minFrameTime => state.formattedMinFrameTime,
-    PerformanceMetric.maxFrameTime => state.formattedMaxFrameTime,
-    PerformanceMetric.cpuUsage => state.formattedCpuUsage,
-    PerformanceMetric.gpuUsage => state.formattedGpuUsage,
-    PerformanceMetric.gpuVram => state.formattedGpuVram,
-    PerformanceMetric.gpuShared => state.formattedGpuShared,
-    PerformanceMetric.ramPrivate => state.formattedRamPrivate,
-    PerformanceMetric.ramRss => state.formattedRamRss,
-    PerformanceMetric.ramCommitted => state.formattedRamCommitted,
-    PerformanceMetric.ramTotal => state.formattedRamTotal,
+    return switch (this) {
+      frameRate =>
+        frames == null
+            ? '-'
+            : compact
+            ? '${frames.fps.round()} FPS'
+            : '${frames.fps.round()} / ${frames.refreshRateHz.round()} Hz',
+      frameTime =>
+        frames == null ? '-' : '${(frames.latest?.totalMs ?? 0.0).toStringAsFixed(1)} ms',
+      uiTime => frames == null ? '-' : '${(frames.latest?.uiMs ?? 0.0).toStringAsFixed(1)} ms',
+      rasterTime =>
+        frames == null ? '-' : '${(frames.latest?.rasterMs ?? 0.0).toStringAsFixed(1)} ms',
+      averageFrameTime => frames == null ? '-' : '${frames.avgTotalMs.toStringAsFixed(1)} ms',
+      p95FrameTime => frames == null ? '-' : '${frames.p95TotalMs.toStringAsFixed(1)} ms',
+      p99FrameTime => frames == null ? '-' : '${frames.p99TotalMs.toStringAsFixed(1)} ms',
+      maxFrameTime => frames == null ? '-' : '${frames.maxTotalMs.toStringAsFixed(1)} ms',
+      jankFrames =>
+        frames == null
+            ? '-'
+            : (compact ? '${frames.jankFrameCount} jank' : '${frames.jankFrameCount}'),
+      cpuUsage => resources == null ? '-' : '${resources.cpuUsagePercent.toStringAsFixed(1)}%',
+      gpuUsage => gpu == null ? '-' : '${gpu.usagePercent.toStringAsFixed(1)}%',
+      gpuVram => gpu?.vram.format() ?? '-',
+      gpuShared => gpu?.shared.format() ?? '-',
+      ramPrivate => memory?.private.format() ?? '-',
+      ramRss => memory?.rss.format() ?? '-',
+      ramPeakRss => memory?.peakRss.format() ?? '-',
+      ramCommitted => memory?.committed.format() ?? '-',
+      ramTotal => memory?.totalSystem.format() ?? '-',
+      ioRead =>
+        io == null
+            ? '-'
+            : compact
+            ? 'R ${io.readPerSec.format()}/s'
+            : '${io.readPerSec.format()}/s (${io.totalRead.format()})',
+      ioWrite =>
+        io == null
+            ? '-'
+            : compact
+            ? 'W ${io.writePerSec.format()}/s'
+            : '${io.writePerSec.format()}/s (${io.totalWrite.format()})',
+      imageCache =>
+        cache == null
+            ? '-'
+            : '${cache.usedMemory.format()} (${cache.imageCount}/${cache.maxImageCount})',
+      timeToFirstFrame => switch (startup?.timeToFirstFrameMs) {
+        final ms? => '${ms.toStringAsFixed(0)} ms',
+        null => '-',
+      },
+      uptime => startup == null ? '-' : _formatUptime(startup.uptimeMs),
+    };
+  }
+
+  /// Whether this metric has data available on the current platform and snapshot.
+  bool isAvailable(PerformanceMetrics metrics) => switch (this) {
+    frameRate ||
+    frameTime ||
+    uiTime ||
+    rasterTime ||
+    averageFrameTime ||
+    p95FrameTime ||
+    p99FrameTime ||
+    maxFrameTime ||
+    jankFrames => metrics.frames != null,
+    cpuUsage ||
+    ramPrivate ||
+    ramRss ||
+    ramPeakRss ||
+    ramCommitted ||
+    ramTotal => metrics.resources != null,
+    gpuUsage || gpuVram || gpuShared => metrics.resources?.gpu != null,
+    ioRead || ioWrite => metrics.resources?.io != null,
+    imageCache => metrics.imageCache != null,
+    timeToFirstFrame => metrics.startup?.timeToFirstFrameMs != null,
+    uptime => metrics.startup != null,
   };
 
-  /// Check whether the metric is available (e.g. GPU metrics require GPU support)
-  bool isAvailable(PerformanceMetricsState state) {
-    if (this == gpuUsage || this == gpuVram || this == gpuShared) {
-      return state.gpu != null;
+  static String _formatUptime(double uptimeMs) {
+    if (uptimeMs < 59_950.0) {
+      return '${(uptimeMs / 1000.0).toStringAsFixed(1)} s';
     }
-    return true;
+    final totalSeconds = (uptimeMs / 1000.0).round();
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    if (hours > 0) {
+      return '${hours}h ${minutes.toString().padLeft(2, '0')}m';
+    }
+    return '${minutes}m ${seconds.toString().padLeft(2, '0')}s';
   }
 }
 
-// To get informations about rendering perfomance (frame time), we need either
-// [WidgetBinding.instance.addTimingsCallback], or [dart:ui.PlatformDispatcher.onReportTimings].
-// The documentation recommends to use the former instead of the later due to the later only allows
-// one callback, which prevents multiple libraries from registering listeners simultaneously.
-
+/// Live performance and OS resource metrics streamed from [AppPerformanceMonitor].
 final performanceMetricsProvider =
-    NotifierProvider<PerformanceMetricsNotifier, PerformanceMetricsState>(
+    NotifierProvider.autoDispose<PerformanceMetricsNotifier, PerformanceMetrics>(
       PerformanceMetricsNotifier.new,
     );
 
-class PerformanceMetricsNotifier extends Notifier<PerformanceMetricsState> {
+/// Manages the [AppPerformanceMonitor] stream subscription and reset actions.
+class PerformanceMetricsNotifier extends Notifier<PerformanceMetrics> {
   static const Duration _interval = Duration(milliseconds: kDebugMode || kProfileMode ? 500 : 1000);
 
-  final List<DateTime> _frameHistory = [];
-  int _frameRate = 0;
-  final List<double> _recentFrameTimes = [];
-  double _minFrameTime = 0;
-  double _maxFrameTime = 0;
-
-  /// The timestamp when performance metrics were last emitted to Riverpod's [state].
-  DateTime _lastStateUpdate = DateTime.now();
-
-  StreamSubscription<ResourceMetrics>? _resourceMetricsSub;
-
   @override
-  PerformanceMetricsState build() {
-    WidgetsBinding.instance.addTimingsCallback(timingsCallback);
+  PerformanceMetrics build() {
+    final monitor = AppPerformanceMonitor.instance;
+    // Subscribe before taking the initial snapshot so frame collection is owned by the stream
+    // lifecycle and automatically stops when all listeners cancel.
+    final subscription = monitor
+        .stream(interval: _interval, emitImmediately: false)
+        .listen((metrics) => state = metrics);
 
-    _resourceMetricsSub = AppResourceMonitor.instance
-        .stream(interval: _interval, emitImmediately: true)
-        .listen(_onListenResourceMetrics);
+    ref.onDispose(subscription.cancel);
 
-    ref.onDispose(() {
-      WidgetsBinding.instance.removeTimingsCallback(timingsCallback);
-      _resourceMetricsSub?.cancel();
-    });
-
-    return const PerformanceMetricsState.initial();
+    return monitor.snapshot();
   }
 
-  void timingsCallback(List<FrameTiming> timings) {
-    if (timings.isEmpty) return;
-
-    final now = DateTime.now();
-    for (final timing in timings) {
-      _frameHistory.add(now);
-      final totalMs = timing.totalSpan.inMicroseconds / 1000.0;
-      if (totalMs > 0.0) {
-        _recentFrameTimes.add(totalMs);
-        if (_recentFrameTimes.length > 60) {
-          _recentFrameTimes.removeAt(0);
-        }
-        if (_minFrameTime == 0.0 || totalMs < _minFrameTime) {
-          _minFrameTime = totalMs;
-        }
-        if (totalMs > _maxFrameTime) {
-          _maxFrameTime = totalMs;
-        }
-      }
-    }
-
-    _frameHistory.removeWhere((t) => now.difference(t) > const Duration(seconds: 1));
-    _frameRate = _frameHistory.length;
-
-    if (now.difference(_lastStateUpdate) >= _interval) {
-      _lastStateUpdate = now;
-
-      final lastTiming = timings.last;
-
-      // We use .inMicroseconds / 1.000 to preserce floating point precision
-      final uiTimeMs = lastTiming.buildDuration.inMicroseconds / 1000.0;
-      final rasterTimeMs = lastTiming.rasterDuration.inMicroseconds / 1000.0;
-      final frameTimeMs = lastTiming.totalSpan.inMicroseconds / 1000.0;
-      final fps = frameTimeMs > 0 ? (1000.0 / frameTimeMs) : 0.0;
-      final avgFrameTimeMs = _recentFrameTimes.isEmpty
-          ? 0.0
-          : _recentFrameTimes.reduce((a, b) => a + b) / _recentFrameTimes.length;
-
-      state = state.copyWith(
-        fps: fps,
-        frameTimeMs: frameTimeMs,
-        uiTimeMs: uiTimeMs,
-        rasterTimeMs: rasterTimeMs,
-        frameRate: _frameRate,
-        averageFrameTimeMs: avgFrameTimeMs,
-        minFrameTimeMs: _minFrameTime,
-        maxFrameTimeMs: _maxFrameTime,
-      );
-    }
-  }
-
-  void _onListenResourceMetrics(ResourceMetrics resourceMetrics) {
-    // Since [timingsCallback] only runs when Flutter produces a frame, a static UI leaves the
-    // frame history untouched. Pruning here ensures the sliding 1-second window empties and
-    // [frameRate] correctly reflects 0 Hz when rendering pauses.
-    _frameHistory.removeWhere((t) => DateTime.now().difference(t) > const Duration(seconds: 1));
-
-    state = state.copyWith(
-      frameRate: _frameHistory.length,
-      cpuPercent: resourceMetrics.cpuUsagePercent,
-      gpu: resourceMetrics.gpu,
-      memory: resourceMetrics.memory,
-    );
-  }
-
-  /// Resets min, max, and rolling average performance stats.
+  /// Resets frame history and OS resource sampling baselines.
   void resetStats() {
-    _recentFrameTimes.clear();
-    _minFrameTime = 0.0;
-    _maxFrameTime = 0.0;
-    state = state.copyWith(averageFrameTimeMs: 0.0, minFrameTimeMs: 0.0, maxFrameTimeMs: 0.0);
+    final monitor = AppPerformanceMonitor.instance;
+    monitor.reset();
+    state = monitor.snapshot();
   }
-}
-
-@immutable
-class PerformanceMetricsState {
-  // Rendering metrics
-  final double fps;
-  final double frameTimeMs;
-  final double uiTimeMs;
-  final double rasterTimeMs;
-  final int frameRate;
-
-  // Aggregate / Rolling stats
-  final double averageFrameTimeMs;
-  final double minFrameTimeMs;
-  final double maxFrameTimeMs;
-
-  // System resource metrics
-  final double cpuPercent;
-  final MemorySnapshot? memory;
-  final GpuSnapshot? gpu;
-
-  const PerformanceMetricsState({
-    this.fps = 0.0,
-    this.frameTimeMs = 0.0,
-    this.uiTimeMs = 0.0,
-    this.rasterTimeMs = 0.0,
-    this.frameRate = 0,
-    this.averageFrameTimeMs = 0.0,
-    this.minFrameTimeMs = 0.0,
-    this.maxFrameTimeMs = 0.0,
-    this.cpuPercent = 0.0,
-    this.memory,
-    this.gpu,
-  });
-
-  const PerformanceMetricsState.initial() : this();
-
-  PerformanceMetricsState copyWith({
-    double? fps,
-    double? frameTimeMs,
-    double? uiTimeMs,
-    double? rasterTimeMs,
-    int? frameRate,
-    double? averageFrameTimeMs,
-    double? minFrameTimeMs,
-    double? maxFrameTimeMs,
-    double? cpuPercent,
-    MemorySnapshot? memory,
-    GpuSnapshot? gpu,
-  }) {
-    return PerformanceMetricsState(
-      fps: fps ?? this.fps,
-      frameTimeMs: frameTimeMs ?? this.frameTimeMs,
-      uiTimeMs: uiTimeMs ?? this.uiTimeMs,
-      rasterTimeMs: rasterTimeMs ?? this.rasterTimeMs,
-      frameRate: frameRate ?? this.frameRate,
-      averageFrameTimeMs: averageFrameTimeMs ?? this.averageFrameTimeMs,
-      minFrameTimeMs: minFrameTimeMs ?? this.minFrameTimeMs,
-      maxFrameTimeMs: maxFrameTimeMs ?? this.maxFrameTimeMs,
-      cpuPercent: cpuPercent ?? this.cpuPercent,
-      memory: memory ?? this.memory,
-      gpu: gpu ?? this.gpu,
-    );
-  }
-
-  // Formatters
-  String get formattedFps => '${fps.round()} FPS';
-  String get formattedFrameTime => '${frameTimeMs.toStringAsFixed(1)} ms';
-  String get formattedUiTime => '${uiTimeMs.toStringAsFixed(1)} ms';
-  String get formattedRasterTime => '${rasterTimeMs.toStringAsFixed(1)} ms';
-  String get formattedFrameRate => '$frameRate Hz';
-
-  String get formattedAverageFrameTime => '${averageFrameTimeMs.toStringAsFixed(1)} ms';
-  String get formattedMinFrameTime => '${minFrameTimeMs.toStringAsFixed(1)} ms';
-  String get formattedMaxFrameTime => '${maxFrameTimeMs.toStringAsFixed(1)} ms';
-
-  String get formattedCpuUsage => '${cpuPercent.toStringAsFixed(1)}%';
-  String get formattedGpuUsage => gpu != null ? '${gpu!.usagePercent.toStringAsFixed(1)}%' : '-';
-  String get formattedGpuVram => gpu != null ? gpu!.vram.format() : '-';
-  String get formattedGpuShared => gpu != null ? gpu!.shared.format() : '-';
-  String get formattedRamPrivate => memory != null ? memory!.private.format() : '0 B';
-  String get formattedRamRss => memory != null ? memory!.rss.format() : '0 B';
-  String get formattedRamCommitted => memory != null ? memory!.committed.format() : '0 B';
-  String get formattedRamTotal => memory != null ? memory!.totalSystem.format() : '0 B';
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PerformanceMetricsState &&
-          runtimeType == other.runtimeType &&
-          fps == other.fps &&
-          frameTimeMs == other.frameTimeMs &&
-          uiTimeMs == other.uiTimeMs &&
-          rasterTimeMs == other.rasterTimeMs &&
-          frameRate == other.frameRate &&
-          averageFrameTimeMs == other.averageFrameTimeMs &&
-          minFrameTimeMs == other.minFrameTimeMs &&
-          maxFrameTimeMs == other.maxFrameTimeMs &&
-          cpuPercent == other.cpuPercent &&
-          memory == other.memory &&
-          gpu == other.gpu;
-
-  @override
-  int get hashCode => Object.hash(
-    fps,
-    frameTimeMs,
-    uiTimeMs,
-    rasterTimeMs,
-    frameRate,
-    averageFrameTimeMs,
-    minFrameTimeMs,
-    maxFrameTimeMs,
-    cpuPercent,
-    memory,
-    gpu,
-  );
 }

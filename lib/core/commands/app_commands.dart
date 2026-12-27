@@ -244,9 +244,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
         category: 'Lyrics',
         title: 'Reload Lyrics',
         keywords: const ['lrclib', 'refresh', 'reload', 'retry', 'cache'],
-        execution: CommandAction(
-          onRun: () => ref.read(currentLyricsProvider.notifier).reload(),
-        ),
+        execution: CommandAction(onRun: () => ref.read(currentLyricsProvider.notifier).reload()),
       ),
     ],
     PaletteCommand(
@@ -316,6 +314,12 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
         'vram',
         'memory',
         'frame time',
+        'jank',
+        'p95',
+        'p99',
+        'io',
+        'image cache',
+        'uptime',
         'stats',
         'monitor',
         'overlay',
@@ -326,20 +330,20 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
           return [
             for (final metric in PerformanceMetric.values)
               PaletteCommand(
-                id: 'performancePanel.metric.${metric.key}',
+                id: 'performancePanel.metric.${metric.name}',
                 category: '',
                 title: metric.label,
-                currentValue: (visibility[metric.key] ?? metric.defaultVisible) ? 'On' : 'Off',
+                currentValue: (visibility[metric.name] ?? metric.defaultVisible) ? 'On' : 'Off',
                 execution: CommandAction(
                   closeOnRun: false,
                   onRun: () {
                     final current = ref.read(
                       appConfig.performanceMetrics.metricsVisibility.provider,
                     );
-                    final isShown = current[metric.key] ?? metric.defaultVisible;
+                    final isShown = current[metric.name] ?? metric.defaultVisible;
                     appConfig.performanceMetrics.metricsVisibility.value = {
                       ...current,
-                      metric.key: !isShown,
+                      metric.name: !isShown,
                     };
                   },
                 ),
@@ -352,7 +356,7 @@ List<PaletteCommand> buildAppCommands(WidgetRef ref) {
       id: 'performancePanel.reset',
       category: 'Performance Panel',
       title: 'Reset Stats',
-      keywords: const ['fps', 'frame time', 'metrics', 'min', 'max', 'clear'],
+      keywords: const ['fps', 'frame time', 'metrics', 'jank', 'max', 'clear'],
       execution: CommandAction(
         onRun: () => ref.read(performanceMetricsProvider.notifier).resetStats(),
       ),

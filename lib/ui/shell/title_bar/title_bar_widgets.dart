@@ -4,13 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/core/tasks/background_tasks.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 import 'package:nordplayer/ui/shell/title_bar/background_tasks/background_tasks_panel.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_indicator.dart';
-import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_metrics.dart';
 import 'package:nordplayer/ui/shell/title_bar/performance_metrics/performance_panel.dart';
 import 'package:nordplayer/ui/shell/title_bar/window_control/breeze.dart';
 import 'package:nordplayer/ui/shell/title_bar/window_control/windows11.dart';
@@ -49,25 +47,11 @@ class const TitleBarAppTitle({super.key}) extends ConsumerWidget {
   }
 }
 
-class const TitleBarPerformanceIndicator({super.key, final bool showPlaceholderWhenEmpty = false})
-    extends ConsumerWidget {
+/// Title bar slot wrapping [PerformanceIndicator] in its own repaint boundary.
+class const TitleBarPerformanceIndicator({super.key}) extends StatelessWidget {
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!showPlaceholderWhenEmpty) {
-      return const RepaintBoundary(child: PerformanceIndicator());
-    }
-
-    final appConfig = ref.watch(appConfigProvider);
-    final metricsVisibility = ref.watch(appConfig.performanceMetrics.metricsVisibility.provider);
-    final perfMetrics = ref.watch(performanceMetricsProvider);
-    final hasVisibleMetrics = PerformanceMetric.values.any((metric) {
-      final isVisible = metricsVisibility[metric.key] ?? metric.defaultVisible;
-      return isVisible && metric.isAvailable(perfMetrics);
-    });
-
-    return hasVisibleMetrics
-        ? const RepaintBoundary(child: PerformanceIndicator())
-        : const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    return const RepaintBoundary(child: PerformanceIndicator());
   }
 }
 

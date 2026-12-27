@@ -1,3 +1,5 @@
+// ignore_for_file: type_init_formals
+
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
@@ -6,8 +8,8 @@ import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
-final class LayoutConfig(super.builder) extends TypedConfig {
-  static const int schemaVersion = 1;
+final class LayoutConfig(ConfigBuilder super.builder) extends TypedConfig {
+  static const schemaVersion = 1;
 
   final shellLayout = builder.define<LayoutNode>(
     'shellLayout',

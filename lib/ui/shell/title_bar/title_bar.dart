@@ -56,10 +56,7 @@ class const TitleBarWidgetBuilder({final bool previewOnly = false}) {
         ctx,
       ),
       TitleBarWidgetType.performanceIndicator => _wrapFlexibleHorizontal(
-        IgnorePointer(
-          ignoring: !ctx.isEditing,
-          child: TitleBarPerformanceIndicator(showPlaceholderWhenEmpty: ctx.isEditing),
-        ),
+        IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarPerformanceIndicator()),
         ctx,
       ),
       TitleBarWidgetType.backgroundTasksButton => TitleBarBackgroundTasksButton(

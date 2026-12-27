@@ -24,9 +24,9 @@ dependencies:
   path_provider: ^2.1.6
 
   # Mine
-  typed_config: ^0.2.0
-  app_resource_monitor:
-    git: https://github.com/jpangestu/app_resource_monitor
+  app_performance_monitor:
+    path: ../app_resperf_monitor/packages/app_performance_monitor
+  typed_config: ^0.3.0
 
   # Third parties
   flutter_riverpod: ^3.4.3
@@ -39,6 +39,8 @@ dependencies:
   xml: ^7.2.0
 
 dependency_overrides:
+  app_resource_monitor:
+    path: ../app_resperf_monitor/packages/app_resource_monitor
   typed_config:
     path: ../typed_config
 

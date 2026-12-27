@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:app_performance_monitor/app_performance_monitor.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,8 @@ import 'routing/router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Initialize early so first-frame startup timing is captured before frame 1 rasterizes.
+  AppPerformanceMonitor.instance;
   // Cap decoded image cache tightly (each cached texture multiplies ~4-6x in Windows GPU/WDDM RAM).
   PaintingBinding.instance.imageCache
     ..maximumSize = 12
@@ -171,6 +174,7 @@ class _NordplayerAppState extends ConsumerState<NordplayerApp> with WidgetsBindi
       runSafe(() => ref.read(appConfigProvider).flush()),
       runSafe(() => ref.read(layoutConfigProvider).flush()),
     ]);
+    await runSafe(() async => AppPerformanceMonitor.instance.dispose());
   }
 
   @override

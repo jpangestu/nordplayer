@@ -41,14 +41,19 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.14.21"
-  app_resource_monitor:
+  app_performance_monitor:
     dependency: "direct main"
     description:
-      path: "."
-      ref: HEAD
-      resolved-ref: "1235bdf3b1da7998d5f5567e13aeb964664d1363"
-      url: "https://github.com/jpangestu/app_resource_monitor"
-    source: git
+      path: "../app_resperf_monitor/packages/app_performance_monitor"
+      relative: true
+    source: path
+    version: "0.1.0"
+  app_resource_monitor:
+    dependency: "direct overridden"
+    description:
+      path: "../app_resperf_monitor/packages/app_resource_monitor"
+      relative: true
+    source: path
     version: "0.1.0"
   args:
     dependency: transitive
@@ -801,7 +806,7 @@ packages:
       path: "../typed_config"
       relative: true
     source: path
-    version: "0.3.0"
+    version: "0.3.1"
   typed_data:
     dependency: transitive
     description:
