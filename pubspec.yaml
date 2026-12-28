@@ -4,7 +4,7 @@ publish_to: "none"
 version: 0.2.0-alpha+4
 
 environment:
-  sdk: ^3.13.4
+  sdk: ^3.14.0
 
 dependencies:
   ffi: ^2.2.0
@@ -20,7 +20,7 @@ dependencies:
   flutter_svg: ^2.3.0
   go_router: ^18.0.2
   material_color_utilities: ^0.13.0
-  material_ui: ^1.5.0
+  material_ui: ^1.14.0
   path_provider: ^2.1.6
 
   # Mine

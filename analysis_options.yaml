@@ -1,5 +1,3 @@
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
@@ -10,13 +8,13 @@ analyzer:
     - scratch/**
 
 linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
   rules:
     - directives_ordering
+    - future_sync_value
     - prefer_const_constructors
+    - simple_directive_paths
+    - unnecessary_const_in_enum_constructor
+    - use_declaring_parameters
 
 formatter:
   page_width: 100
