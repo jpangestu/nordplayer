@@ -17,11 +17,9 @@ bool isEditableTextFocused() {
 /// Returns the icon representing a container of the given kind and [axis].
 IconData editorContainerAxisIcon({required bool isSplit, required LayoutAxis axis}) {
   if (isSplit) {
-    return axis == LayoutAxis.horizontal ? LucideIcons.columns2 : LucideIcons.rows2;
+    return axis == .horizontal ? LucideIcons.columns2 : LucideIcons.rows2;
   }
-  return axis == LayoutAxis.horizontal
-      ? LucideIcons.rectangleHorizontal
-      : LucideIcons.rectangleVertical;
+  return axis == .horizontal ? LucideIcons.rectangleHorizontal : LucideIcons.rectangleVertical;
 }
 
 extension LayoutNodeEditorIconX on LayoutNode {
@@ -38,13 +36,13 @@ class const EditorPanelHeader({super.key, required final String title, final Wid
 
     return Container(
       height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const .symmetric(horizontal: 12),
       child: Row(
         children: [
           Text(
             title,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+              fontWeight: .w600,
               letterSpacing: 0.7,
               color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
             ),
@@ -52,7 +50,7 @@ class const EditorPanelHeader({super.key, required final String title, final Wid
           if (trailing != null) ...[
             const SizedBox(width: 8),
             Expanded(
-              child: Align(alignment: Alignment.centerRight, child: trailing!),
+              child: Align(alignment: .centerRight, child: trailing!),
             ),
           ],
         ],
@@ -67,33 +65,41 @@ class const EditorIconButton({
   required final String tooltip,
   required final VoidCallback? onPressed,
   final bool active = false,
+  final bool muted = false,
+  final Color? color,
   final double iconSize = 13.0,
+  final Size? size,
+  final double borderRadius = 4.0,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
+    final foreground = color ?? (active ? colorScheme.primary : colorScheme.onSurfaceVariant);
+    final hoverBase = color ?? colorScheme.onSurface;
+    final iconColor = !enabled
+        ? colorScheme.onSurface.withValues(alpha: 0.32)
+        : muted
+        ? foreground.withValues(alpha: 0.45)
+        : foreground;
+
+    final iconWidget = Icon(icon, size: iconSize, color: iconColor);
 
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 400),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(4),
-        hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Icon(
-            icon,
-            size: iconSize,
-            color: !enabled
-                ? colorScheme.onSurfaceVariant.withValues(alpha: 0.35)
-                : active
-                ? colorScheme.primary
-                : colorScheme.onSurfaceVariant,
-          ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: .circular(borderRadius),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: .circular(borderRadius),
+          hoverColor: hoverBase.withValues(alpha: 0.08),
+          splashColor: hoverBase.withValues(alpha: 0.12),
+          highlightColor: Colors.transparent,
+          child: size != null
+              ? SizedBox(width: size!.width, height: size!.height, child: iconWidget)
+              : Padding(padding: const .all(3), child: iconWidget),
         ),
       ),
     );
@@ -109,11 +115,11 @@ class const EditorWidgetDragFeedback({super.key, required final String label})
     return Material(
       color: Colors.transparent,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const .symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.7)),
+          borderRadius: .circular(6),
+          border: .all(color: colorScheme.tertiary.withValues(alpha: 0.7)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.2),
@@ -123,14 +129,14 @@ class const EditorWidgetDragFeedback({super.key, required final String label})
           ],
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Icon(editorWidgetIcon, size: 14, color: colorScheme.tertiary),
             const SizedBox(width: 6),
             Text(
               label,
               style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurface),
+                  ?.copyWith(fontWeight: .w600, color: colorScheme.onSurface),
             ),
           ],
         ),
@@ -152,14 +158,12 @@ class const InspectorSection({
     final colorScheme = Theme.of(context).colorScheme;
     final titleWidget = Text(
       title,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: colorScheme.onSurface.withValues(alpha: 0.85),
-      ),
+      style: Theme.of(context).textTheme.labelMedium
+          ?.copyWith(fontWeight: .w600, color: colorScheme.onSurface.withValues(alpha: 0.85)),
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         const SizedBox(height: 16),
         SizedBox(height: 20, child: Row(children: [titleWidget, const Spacer(), ?trailing])),
@@ -206,11 +210,11 @@ class const InspectorSegmentedControl<T>({
 
     return Container(
       height: 26,
-      padding: const EdgeInsets.all(2),
+      padding: const .all(2),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        borderRadius: .circular(5),
+        border: .all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: options.map((option) {
@@ -225,10 +229,10 @@ class const InspectorSegmentedControl<T>({
             color: selected
                 ? colorScheme.primaryContainer.withValues(alpha: enabled ? 1.0 : 0.45)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(3.5),
+            borderRadius: .circular(3.5),
             child: InkWell(
               onTap: enabled ? () => onChanged(option.value) : null,
-              borderRadius: BorderRadius.circular(3.5),
+              borderRadius: .circular(3.5),
               hoverColor: selected
                   ? Colors.transparent
                   : colorScheme.onSurface.withValues(alpha: 0.06),
@@ -236,17 +240,15 @@ class const InspectorSegmentedControl<T>({
               highlightColor: Colors.transparent,
               child: Center(
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     if (option.icon != null) Icon(option.icon, size: 12.5, color: foreground),
                     if (option.icon != null && option.label != null) const SizedBox(width: 4),
                     if (option.label != null)
                       Text(
                         option.label!,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                          color: foreground,
-                        ),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(fontWeight: selected ? .w600 : .w500, color: foreground),
                       ),
                   ],
                 ),
@@ -286,19 +288,19 @@ class const InspectorActionButton({
 
     Widget button = Material(
       color: colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: .circular(5),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: .circular(5),
         hoverColor: baseColor.withValues(alpha: 0.08),
         splashColor: baseColor.withValues(alpha: 0.12),
         child: Container(
           height: 28,
           width: label == null ? 28 : null,
-          padding: label == null ? null : const EdgeInsets.symmetric(horizontal: 8),
+          padding: label == null ? null : const .symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
+            borderRadius: .circular(5),
+            border: .all(
               color: destructive && enabled
                   ? colorScheme.error.withValues(alpha: 0.35)
                   : colorScheme.outlineVariant.withValues(alpha: 0.6),
@@ -307,14 +309,14 @@ class const InspectorActionButton({
           child: label == null
               ? Center(child: Icon(icon, size: 13, color: foreground))
               : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: .center,
                   children: [
                     Icon(icon, size: 12.5, color: foreground),
                     const SizedBox(width: 5),
                     Flexible(
                       child: Text(
                         label!,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: Theme.of(context).textTheme.labelMedium?.copyWith(color: foreground),
                       ),
                     ),
@@ -373,11 +375,11 @@ class const InspectorNumberInput({
       suffix: unit,
       placeholder: placeholder,
       enabled: enabled,
-      textAlign: TextAlign.right,
+      textAlign: .right,
       fontFamily: 'jetbrains_mono',
       fontSize: 11,
       placeholderFontSize: 10,
-      keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+      keyboardType: .numberWithOptions(decimal: decimal),
       inputFormatters: [
         FilteringTextInputFormatter.allow(decimal ? RegExp(r'[0-9.]') : RegExp(r'[0-9]')),
       ],
@@ -387,7 +389,7 @@ class const InspectorNumberInput({
         final base = double.tryParse(controller.text.trim()) ?? value ?? min;
         final next = _normalize(base + delta);
         controller.text = _format(next);
-        controller.selection = TextSelection.collapsed(offset: controller.text.length);
+        controller.selection = .collapsed(offset: controller.text.length);
         if (next != value) onCommit(next, fieldKey);
       },
       onCommit: (text, controller) {
@@ -421,7 +423,7 @@ class const InspectorTextInput({
   final String? suffix,
   final String? placeholder,
   required final bool enabled,
-  final TextAlign textAlign = TextAlign.left,
+  final TextAlign textAlign = .left,
   final String? fontFamily,
   final double? fontSize,
   final double? placeholderFontSize,
@@ -447,23 +449,22 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
     _focusNode = FocusNode(
       debugLabel: 'inspector_field',
       onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) return .ignored;
         final key = event.logicalKey;
 
-        if (key == LogicalKeyboardKey.escape) {
+        if (key == .escape) {
           _skipBlurCommit = true;
           _controller.text = widget.value;
           _focusNode.unfocus();
-          return KeyEventResult.handled;
+          return .handled;
         }
 
-        if (widget.onNudge != null &&
-            (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown)) {
-          widget.onNudge!(key == LogicalKeyboardKey.arrowUp ? 1 : -1, _controller);
-          return KeyEventResult.handled;
+        if (widget.onNudge != null && (key == .arrowUp || key == .arrowDown)) {
+          widget.onNudge!(key == .arrowUp ? 1 : -1, _controller);
+          return .handled;
         }
 
-        return KeyEventResult.ignored;
+        return .ignored;
       },
     )..addListener(_onFocusChanged);
   }
@@ -477,7 +478,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
         (!_focusNode.hasFocus && widget.value != _controller.text)) {
       _controller.value = TextEditingValue(
         text: widget.value,
-        selection: TextSelection.collapsed(offset: widget.value.length),
+        selection: .collapsed(offset: widget.value.length),
       );
     }
   }
@@ -528,7 +529,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
         child: MouseRegion(
           cursor: widget.enabled ? SystemMouseCursors.text : SystemMouseCursors.basic,
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onTap: widget.enabled
                 ? () {
                     if (!_focusNode.hasFocus) _focusNode.requestFocus();
@@ -536,11 +537,11 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                 : null,
             child: Container(
               height: 26,
-              padding: widget.prefix == null ? const EdgeInsets.symmetric(horizontal: 8) : null,
+              padding: widget.prefix == null ? const .symmetric(horizontal: 8) : null,
               decoration: BoxDecoration(
                 color: focused ? colorScheme.surface : colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(
+                borderRadius: .circular(5),
+                border: .all(
                   color: focused
                       ? colorScheme.primary
                       : colorScheme.outlineVariant.withValues(alpha: 0.6),
@@ -550,7 +551,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                 children: [
                   if (widget.prefix != null)
                     Padding(
-                      padding: const EdgeInsets.only(left: 7, right: 5),
+                      padding: const .only(left: 7, right: 5),
                       child: Text(
                         widget.prefix!,
                         style: textTheme.labelSmall?.copyWith(
@@ -587,7 +588,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                       decoration: InputDecoration(
                         isDense: true,
                         isCollapsed: true,
-                        border: InputBorder.none,
+                        border: .none,
                         hintText: widget.placeholder,
                         hintStyle:
                             (widget.placeholderFontSize != null
@@ -603,7 +604,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                   ),
                   if (widget.suffix != null)
                     Padding(
-                      padding: EdgeInsets.only(left: 3, right: widget.onClear != null ? 2 : 7),
+                      padding: .only(left: 3, right: widget.onClear != null ? 2 : 7),
                       child: Text(
                         widget.suffix!,
                         style: TextStyle(
@@ -617,7 +618,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                     const SizedBox(width: 7),
                   if (widget.onClear != null)
                     Padding(
-                      padding: const EdgeInsets.only(right: 4),
+                      padding: const .only(right: 4),
                       child: Tooltip(
                         message: widget.placeholder != null
                             ? 'Reset to ${widget.placeholder}'
@@ -632,9 +633,9 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                             _controller.clear();
                             widget.onClear!();
                           },
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius: .circular(3),
                           child: Padding(
-                            padding: const EdgeInsets.all(2),
+                            padding: const .all(2),
                             child: Icon(
                               LucideIcons.x,
                               size: 11,

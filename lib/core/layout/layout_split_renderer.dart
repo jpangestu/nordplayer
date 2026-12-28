@@ -11,7 +11,7 @@ class SplitParentData extends ContainerBoxParentData<RenderBox> {
   bool isHandle = false;
   int index = 0;
   LayoutSize paneSize = const FlexSize(1.0);
-  LayoutBounds paneBounds = LayoutBounds.none;
+  LayoutBounds paneBounds = .none;
 }
 
 /// Marks a child of [SplitLayoutBox] as a layout pane at [index] with sizing spec [paneSize]
@@ -20,7 +20,7 @@ class const SplitPaneSlot({
   super.key,
   required final int index,
   required final LayoutSize paneSize,
-  final LayoutBounds paneBounds = LayoutBounds.none,
+  final LayoutBounds paneBounds = .none,
   required super.child,
 }) extends ParentDataWidget<SplitParentData> {
   @override
@@ -81,8 +81,8 @@ class const SplitHandleSlot({super.key, required final int dividerIndex, require
 class const SplitLayoutBox({
   super.key,
   required final LayoutAxis axis,
-  final LayoutAlign mainAlignment = LayoutAlign.start,
-  final LayoutCrossAlign crossAlignment = LayoutCrossAlign.stretch,
+  final LayoutAlign mainAlignment = .start,
+  final LayoutCrossAlign crossAlignment = .stretch,
   required final double spacing,
   final Color? dividerColor,
   final double dividerThickness = 1.0,
@@ -123,54 +123,48 @@ class const SplitLayoutBox({
 /// 4. Position panes sequentially with [spacing], [mainAlignment], and [crossAlignment].
 /// 5. Position overlaid resize handles centered on inter-pane seams.
 class RenderSplitLayout({
-  required LayoutAxis axis,
-  LayoutAlign mainAlignment = LayoutAlign.start,
-  LayoutCrossAlign crossAlignment = LayoutCrossAlign.stretch,
-  required double spacing,
-  Color? dividerColor,
-  double dividerThickness = 1.0,
+  required var LayoutAxis _axis,
+  var LayoutAlign _mainAlignment = .start,
+  var LayoutCrossAlign _crossAlignment = .stretch,
+  required var double _spacing,
+  var Color? _dividerColor,
+  var double _dividerThickness = 1.0,
 }) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, SplitParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, SplitParentData> {
   static const double _handleHitThickness = 10.0;
 
-  LayoutAxis _axis = axis;
   set axis(LayoutAxis value) {
     if (_axis == value) return;
     _axis = value;
     markNeedsLayout();
   }
 
-  LayoutAlign _mainAlignment = mainAlignment;
   set mainAlignment(LayoutAlign value) {
     if (_mainAlignment == value) return;
     _mainAlignment = value;
     markNeedsLayout();
   }
 
-  LayoutCrossAlign _crossAlignment = crossAlignment;
   set crossAlignment(LayoutCrossAlign value) {
     if (_crossAlignment == value) return;
     _crossAlignment = value;
     markNeedsLayout();
   }
 
-  double _spacing = spacing;
   set spacing(double value) {
     if (_spacing == value) return;
     _spacing = value;
     markNeedsLayout();
   }
 
-  Color? _dividerColor = dividerColor;
   set dividerColor(Color? value) {
     if (_dividerColor == value) return;
     _dividerColor = value;
     markNeedsPaint();
   }
 
-  double _dividerThickness = dividerThickness;
   set dividerThickness(double value) {
     if (_dividerThickness == value) return;
     _dividerThickness = value;
@@ -215,7 +209,7 @@ class RenderSplitLayout({
       return;
     }
 
-    final isHorizontal = _axis == LayoutAxis.horizontal;
+    final isHorizontal = _axis == .horizontal;
     final crossAxis = _axis.opposite;
     double mainOf(Size s) => isHorizontal ? s.width : s.height;
     double crossOf(Size s) => isHorizontal ? s.height : s.width;
@@ -227,7 +221,7 @@ class RenderSplitLayout({
 
     ({double min, double max}) resolvePaneCrossConstraints(LayoutBounds paneBounds) {
       final range = paneBounds.resolveAxisRange(crossAxis, limit: maxCross);
-      if (maxCross.isFinite && _crossAlignment == LayoutCrossAlign.stretch) {
+      if (maxCross.isFinite && _crossAlignment == .stretch) {
         return (min: range.max, max: range.max);
       }
       return range;
@@ -251,12 +245,10 @@ class RenderSplitLayout({
           );
 
     double resolveCrossExtent(double measuredCrossMax) {
-      if (maxCross.isFinite) {
-        return (_crossAlignment == LayoutCrossAlign.stretch || minCross >= maxCross)
-            ? maxCross
-            : math.max(minCross, math.min(maxCross, measuredCrossMax));
+      if (maxCross.isFinite && (_crossAlignment == .stretch || minCross >= maxCross)) {
+        return maxCross;
       }
-      return math.max(minCross, measuredCrossMax);
+      return measuredCrossMax.clamp(minCross, maxCross).toDouble();
     }
 
     late final List<double> extents;
@@ -344,7 +336,7 @@ class RenderSplitLayout({
       usedMain = extents.fold<double>(0.0, (a, b) => a + b) + totalSpacing;
       // Shrink-wrap nested FitContentSize splits when no child requests flex space.
       resolvedMain = (minMain < maxMain && !hasFlexChild)
-          ? math.max(minMain, math.min(maxMain, usedMain))
+          ? usedMain.clamp(minMain, maxMain).toDouble()
           : maxMain;
       resolvedCross = resolveCrossExtent(measuredCrossMax);
     }
@@ -383,15 +375,15 @@ class RenderSplitLayout({
       final pd = handle.parentData! as SplitParentData;
       final idx = pd.index;
       if (idx < 0 || idx >= panes.length - 1) {
-        handle.layout(BoxConstraints.tight(Size.zero), parentUsesSize: true);
-        pd.offset = Offset.zero;
+        handle.layout(BoxConstraints.tight(.zero), parentUsesSize: true);
+        pd.offset = .zero;
         continue;
       }
 
       final seam = paneOffsets[idx] + extents[idx] + (gap / 2);
-      final handleConstraints = isHorizontal
-          ? BoxConstraints.tightFor(width: _handleHitThickness, height: size.height)
-          : BoxConstraints.tightFor(width: size.width, height: _handleHitThickness);
+      final BoxConstraints handleConstraints = isHorizontal
+          ? .tightFor(width: _handleHitThickness, height: size.height)
+          : .tightFor(width: size.width, height: _handleHitThickness);
       handle.layout(handleConstraints, parentUsesSize: true);
 
       if (isHorizontal) {
@@ -408,10 +400,10 @@ class RenderSplitLayout({
     required double freeSpace,
     required int paneCount,
   }) => switch (_mainAlignment) {
-    LayoutAlign.start => (startOffset: 0.0, gap: _spacing),
-    LayoutAlign.center => (startOffset: freeSpace / 2, gap: _spacing),
-    LayoutAlign.end => (startOffset: freeSpace, gap: _spacing),
-    LayoutAlign.spaceBetween => (
+    .start => (startOffset: 0.0, gap: _spacing),
+    .center => (startOffset: freeSpace / 2, gap: _spacing),
+    .end => (startOffset: freeSpace, gap: _spacing),
+    .spaceBetween => (
       startOffset: 0.0,
       gap: paneCount > 1 ? _spacing + (freeSpace / (paneCount - 1)) : _spacing,
     ),
@@ -419,14 +411,15 @@ class RenderSplitLayout({
 
   double _resolveCrossOffset({required double resolvedCross, required double childCross}) =>
       switch (_crossAlignment) {
-        LayoutCrossAlign.start => 0.0,
-        LayoutCrossAlign.center ||
-        LayoutCrossAlign.stretch => math.max(0.0, (resolvedCross - childCross) / 2),
-        LayoutCrossAlign.end => math.max(0.0, resolvedCross - childCross),
+        .start => 0.0,
+        .center || .stretch => math.max(0.0, (resolvedCross - childCross) / 2),
+        .end => math.max(0.0, resolvedCross - childCross),
       };
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    // defaultHitTestChildren walks children back-to-front; this relies on SplitHandleSlot
+    // children being appended after SplitPaneSlot children so overlaid handles win hits.
     return defaultHitTestChildren(result, position: position);
   }
 
@@ -448,13 +441,13 @@ class RenderSplitLayout({
       final paint = Paint()
         ..color = color
         ..isAntiAlias = false;
-      final isHorizontal = _axis == LayoutAxis.horizontal;
+      final isHorizontal = _axis == .horizontal;
       final half = _dividerThickness / 2;
       for (final seam in _seamOffsets) {
         final pos = (seam - half).roundToDouble();
-        final rect = isHorizontal
-            ? Rect.fromLTWH(offset.dx + pos, offset.dy, _dividerThickness, size.height)
-            : Rect.fromLTWH(offset.dx, offset.dy + pos, size.width, _dividerThickness);
+        final Rect rect = isHorizontal
+            ? .fromLTWH(offset.dx + pos, offset.dy, _dividerThickness, size.height)
+            : .fromLTWH(offset.dx, offset.dy + pos, size.width, _dividerThickness);
         context.canvas.drawRect(rect, paint);
       }
     }

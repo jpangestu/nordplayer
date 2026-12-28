@@ -18,7 +18,7 @@ class const ContainerDragFeedback({super.key, required final String label})
         padding: const .symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: colorScheme.primary,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: .circular(6),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.3),
@@ -35,7 +35,7 @@ class const ContainerDragFeedback({super.key, required final String label})
             Text(
               label,
               style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onPrimary),
+                  ?.copyWith(fontWeight: .w600, color: colorScheme.onPrimary),
             ),
           ],
         ),
@@ -51,12 +51,12 @@ class const ContainerDropPreview({super.key, required final LayoutDropZone zone}
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final (alignment, widthFactor, heightFactor) = switch (zone) {
-      LayoutDropZone.left => (Alignment.centerLeft, 0.5, 1.0),
-      LayoutDropZone.right => (Alignment.centerRight, 0.5, 1.0),
-      LayoutDropZone.top => (Alignment.topCenter, 1.0, 0.5),
-      LayoutDropZone.bottom => (Alignment.bottomCenter, 1.0, 0.5),
-      LayoutDropZone.swap => (Alignment.center, 1.0, 1.0),
+    final (Alignment alignment, double widthFactor, double heightFactor) = switch (zone) {
+      .left => (.centerLeft, 0.5, 1.0),
+      .right => (.centerRight, 0.5, 1.0),
+      .top => (.topCenter, 1.0, 0.5),
+      .bottom => (.bottomCenter, 1.0, 0.5),
+      .swap => (.center, 1.0, 1.0),
     };
 
     return Positioned.fill(
@@ -70,20 +70,17 @@ class const ContainerDropPreview({super.key, required final LayoutDropZone zone}
               alignment: .center,
               decoration: BoxDecoration(
                 color: colorScheme.primary.withValues(alpha: 0.22),
-                border: Border.all(color: colorScheme.primary, width: 2),
+                border: .all(color: colorScheme.primary, width: 2),
               ),
               child: Container(
                 padding: const .symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+                decoration: BoxDecoration(color: colorScheme.primary, borderRadius: .circular(4)),
                 child: Text(
-                  zone == LayoutDropZone.swap ? 'SWAP' : 'DOCK ${zone.name.toUpperCase()}',
+                  zone == .swap ? 'SWAP' : 'DOCK ${zone.name.toUpperCase()}',
                   style: TextStyle(
                     fontFamily: 'jetbrains_mono',
                     fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: .w700,
                     color: colorScheme.onPrimary,
                   ),
                 ),
@@ -132,7 +129,7 @@ class const OutlineFramePainter({
     final fillPaint = Paint()..color = fillColor;
     final strokePaint = Paint()
       ..color = color
-      ..style = PaintingStyle.stroke
+      ..style = .stroke
       ..strokeWidth = strokeWidth;
 
     final double effectiveRadius;
@@ -145,7 +142,7 @@ class const OutlineFramePainter({
       }
     } else {
       effectiveRadius = math.min(radius, math.min(rect.width, rect.height) / 2);
-      final rrect = RRect.fromRectAndRadius(rect, Radius.circular(effectiveRadius));
+      final rrect = RRect.fromRectAndRadius(rect, .circular(effectiveRadius));
       canvas.drawRRect(rrect, fillPaint);
       if (!dashed) {
         canvas.drawRRect(rrect, strokePaint);
@@ -195,21 +192,21 @@ class const OutlineFramePainter({
     if (radius > 0.0) {
       final diameter = radius * 2;
       path
-        ..arcTo(Rect.fromLTWH(rect.left, rect.top, diameter, diameter), math.pi, math.pi / 2, true)
+        ..arcTo(.fromLTWH(rect.left, rect.top, diameter, diameter), math.pi, math.pi / 2, true)
         ..arcTo(
-          Rect.fromLTWH(rect.right - diameter, rect.top, diameter, diameter),
+          .fromLTWH(rect.right - diameter, rect.top, diameter, diameter),
           -math.pi / 2,
           math.pi / 2,
           true,
         )
         ..arcTo(
-          Rect.fromLTWH(rect.right - diameter, rect.bottom - diameter, diameter, diameter),
+          .fromLTWH(rect.right - diameter, rect.bottom - diameter, diameter, diameter),
           0.0,
           math.pi / 2,
           true,
         )
         ..arcTo(
-          Rect.fromLTWH(rect.left, rect.bottom - diameter, diameter, diameter),
+          .fromLTWH(rect.left, rect.bottom - diameter, diameter, diameter),
           math.pi / 2,
           math.pi / 2,
           true,
@@ -241,7 +238,7 @@ class const WidgetInsertionCaretPainter({
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 2 || size.height <= 2) return;
-    final isHorizontal = axis == LayoutAxis.horizontal;
+    final isHorizontal = axis == .horizontal;
     final mainExtent = isHorizontal ? size.width : size.height;
     final crossExtent = isHorizontal ? size.height : size.width;
 
@@ -257,15 +254,15 @@ class const WidgetInsertionCaretPainter({
       if (isHorizontal) {
         final left = before ? pos : math.max(0.0, pos - glowExtent);
         final width = before ? math.min(glowExtent, size.width - pos) : pos - left;
-        glowRect = Rect.fromLTWH(left, 0, width, size.height);
-        begin = before ? Alignment.centerLeft : Alignment.centerRight;
-        end = before ? Alignment.centerRight : Alignment.centerLeft;
+        glowRect = .fromLTWH(left, 0, width, size.height);
+        begin = before ? .centerLeft : .centerRight;
+        end = before ? .centerRight : .centerLeft;
       } else {
         final top = before ? pos : math.max(0.0, pos - glowExtent);
         final height = before ? math.min(glowExtent, size.height - pos) : pos - top;
-        glowRect = Rect.fromLTWH(0, top, size.width, height);
-        begin = before ? Alignment.topCenter : Alignment.bottomCenter;
-        end = before ? Alignment.bottomCenter : Alignment.topCenter;
+        glowRect = .fromLTWH(0, top, size.width, height);
+        begin = before ? .topCenter : .bottomCenter;
+        end = before ? .bottomCenter : .topCenter;
       }
       if (glowRect.width > 0 && glowRect.height > 0) {
         final glowPaint = Paint()
@@ -289,9 +286,9 @@ class const WidgetInsertionCaretPainter({
     // Contrast halo behind the caret so it reads cleanly over icons, art, and dark surfaces.
     final haloLinePaint = Paint()
       ..color = haloColor
-      ..style = PaintingStyle.stroke
+      ..style = .stroke
       ..strokeWidth = 4.5
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = .round;
     final haloDotPaint = Paint()..color = haloColor;
     canvas.drawLine(p1, p2, haloLinePaint);
     canvas.drawCircle(p1, capRadius + 1.2, haloDotPaint);
@@ -300,9 +297,9 @@ class const WidgetInsertionCaretPainter({
     // Barbell line + circular end-caps.
     final linePaint = Paint()
       ..color = color
-      ..style = PaintingStyle.stroke
+      ..style = .stroke
       ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = .round;
     final dotPaint = Paint()..color = color;
     canvas.drawLine(p1, p2, linePaint);
     canvas.drawCircle(p1, capRadius, dotPaint);
@@ -318,9 +315,10 @@ class const WidgetInsertionCaretPainter({
       haloColor != oldDelegate.haloColor;
 }
 
-/// Progressive top-left badge on a [GroupContainer] in edit mode:
-/// shows full `Row · fit`, short `Row`, or grip-only depending on [availableWidth],
-/// supports click-to-select, and serves as the container drag handle when [canDrag] is true.
+/// Progressive top-left badge on a [GroupContainer] in edit mode.
+///
+/// Shows full `Row · fit`, short `Row`, or grip-only depending on [availableWidth], supports
+/// click-to-select, and serves as the container drag handle when [canDrag] is `true`.
 class const ContainerTagBadge({
   super.key,
   required final GroupContainer group,
@@ -337,7 +335,7 @@ class const ContainerTagBadge({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isHorizontal = group.axis == LayoutAxis.horizontal;
+    final isHorizontal = group.axis == .horizontal;
     final shortTag = isHorizontal ? 'Row' : 'Col';
     final fullTag = '$shortTag · ${group.size.shortLabel}';
     final fullDescriptor = (group.name != null && group.name!.isNotEmpty)
@@ -375,7 +373,7 @@ class const ContainerTagBadge({
           : const .symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
         color: badgeBg,
-        borderRadius: const BorderRadius.only(bottomRight: Radius.circular(4)),
+        borderRadius: const .only(bottomRight: .circular(4)),
         border: isHovered && !isSelected
             ? Border(
                 right: BorderSide(color: colorScheme.primary.withValues(alpha: 0.75)),
@@ -400,7 +398,7 @@ class const ContainerTagBadge({
                 style: TextStyle(
                   fontFamily: 'jetbrains_mono',
                   fontSize: 9,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: .w600,
                   color: badgeFg,
                 ),
               ),
@@ -415,7 +413,7 @@ class const ContainerTagBadge({
           : (canDrag ? SystemMouseCursors.grab : SystemMouseCursors.click),
       onEnter: (_) => onHoverChanged(true),
       onExit: (_) => onHoverChanged(false),
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onSelect, child: badge),
+      child: GestureDetector(behavior: .opaque, onTap: onSelect, child: badge),
     );
 
     if (!canDrag) {

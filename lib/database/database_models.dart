@@ -135,21 +135,17 @@ final class const TrackUpsert({
 });
 
 /// Resolution status stored in `lyrics_cache.status`.
-enum LyricsCacheStatus {
+enum LyricsCacheStatus(final String dbValue) {
   found('found'),
   instrumental('instrumental'),
   noUpgrade('no_upgrade'),
   notFound('not_found');
 
-  const LyricsCacheStatus(this.dbValue);
-
-  final String dbValue;
-
   static LyricsCacheStatus fromDb(String raw) => switch (raw) {
-    'found' => LyricsCacheStatus.found,
-    'instrumental' => LyricsCacheStatus.instrumental,
-    'no_upgrade' => LyricsCacheStatus.noUpgrade,
-    _ => LyricsCacheStatus.notFound,
+    'found' => .found,
+    'instrumental' => .instrumental,
+    'no_upgrade' => .noUpgrade,
+    _ => .notFound,
   };
 }
 

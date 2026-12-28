@@ -6,7 +6,7 @@ export 'package:app_performance_monitor/app_performance_monitor.dart'
     show FrameSample, PerformanceMetrics;
 
 /// Individual metrics surfaced in the title bar readout and performance panel.
-enum const PerformanceMetric(
+enum PerformanceMetric(
   final String label, {
   final bool defaultVisible = false,
   final bool isSubRow = false,

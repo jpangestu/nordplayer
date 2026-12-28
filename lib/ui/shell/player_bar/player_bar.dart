@@ -18,16 +18,45 @@ class const PlayerBar({super.key}) extends ConsumerWidget {
 
     return AdaptiveSurface(
       elevation: .mid,
-      child: LayoutTreeView(
-        root: layoutRoot,
-        widgetBuilder: _widgetBuilder.build,
-        dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-      ),
+      child: LayoutTreeView(root: layoutRoot, widgetBuilder: _widgetBuilder.build),
     );
   }
 }
 
 // ====== Widget Builder ===========================================================================
+
+/// Builds the playback control, progress bar, and volume slider widgets shared between
+/// [PlayerBarWidgetBuilder] and Now Playing, or returns `null` for zone-specific widget types.
+Widget? buildSharedPlaybackWidget(
+  LayoutWidgetItem item,
+  LayoutWidgetRenderContext ctx, {
+  bool previewOnly = false,
+}) {
+  return switch (item.type) {
+    'favorite' => WiredFavoriteButton(previewOnly: previewOnly),
+    'shuffle' => WiredShuffleButton(previewOnly: previewOnly),
+    'previous' => WiredPreviousButton(previewOnly: previewOnly),
+    'playPause' => WiredPlayPauseButton(previewOnly: previewOnly),
+    'next' => WiredNextButton(previewOnly: previewOnly),
+    'repeat' => WiredRepeatButton(previewOnly: previewOnly),
+    'progressBar' => () {
+      final bar = WiredProgressBar(previewOnly: previewOnly);
+      if (ctx.isHorizontalGroup) {
+        if (item.size != null) return bar;
+        return ctx.hasBoundedWidth ? Expanded(child: bar) : SizedBox(width: 240.0, child: bar);
+      }
+      return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : 240.0, child: bar);
+    }(),
+    'volumeSlider' => () {
+      final expandTrack = ctx.isHorizontalGroup
+          ? item.size != null
+          : ctx.group.crossAlignment == .stretch;
+      final slider = WiredVolumeSlider(previewOnly: previewOnly, expandTrack: expandTrack);
+      return expandTrack ? slider : ctx.wrapFlexibleHorizontal(slider);
+    }(),
+    _ => null,
+  };
+}
 
 /// Builds layout-managed [PlayerBar] widgets.
 ///
@@ -38,55 +67,26 @@ class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
     final widgetType = PlayerBarWidgetType.tryFromName(item.type);
     if (widgetType == null) return const SizedBox.shrink();
 
-    switch (widgetType) {
-      case PlayerBarWidgetType.albumArt:
+    final shared = buildSharedPlaybackWidget(item, ctx, previewOnly: previewOnly);
+    if (shared != null) return shared;
+
+    return switch (widgetType) {
+      .albumArt => () {
         final art = WiredAlbumArt(
           previewOnly: previewOnly,
           onTap: previewOnly ? null : () => _openNowPlaying(context),
         );
-        final hasBoundedMain = ctx.isHorizontalGroup ? ctx.hasBoundedWidth : ctx.hasBoundedHeight;
-        return hasBoundedMain ? Flexible(child: art) : art;
-      case PlayerBarWidgetType.trackTitle:
-        return _wrapFlexibleHorizontal(WiredTrackTitle(previewOnly: previewOnly), ctx);
-      case PlayerBarWidgetType.trackArtist:
-        return _wrapFlexibleHorizontal(WiredTrackArtist(previewOnly: previewOnly), ctx);
-      case PlayerBarWidgetType.trackAlbum:
-        return _wrapFlexibleHorizontal(WiredTrackAlbum(previewOnly: previewOnly), ctx);
-      case PlayerBarWidgetType.favorite:
-        return WiredFavoriteButton(previewOnly: previewOnly);
-      case PlayerBarWidgetType.shuffle:
-        return WiredShuffleButton(previewOnly: previewOnly);
-      case PlayerBarWidgetType.previous:
-        return WiredPreviousButton(previewOnly: previewOnly);
-      case PlayerBarWidgetType.playPause:
-        return WiredPlayPauseButton(previewOnly: previewOnly);
-      case PlayerBarWidgetType.next:
-        return WiredNextButton(previewOnly: previewOnly);
-      case PlayerBarWidgetType.repeat:
-        return WiredRepeatButton(previewOnly: previewOnly);
-      case PlayerBarWidgetType.progressBar:
-        final bar = WiredProgressBar(previewOnly: previewOnly);
-        if (ctx.isHorizontalGroup) {
-          if (item.size != null) return bar;
-          return ctx.hasBoundedWidth ? Expanded(child: bar) : SizedBox(width: 240.0, child: bar);
-        }
-        return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : 240.0, child: bar);
-      case PlayerBarWidgetType.volumeSlider:
-        final expandTrack = ctx.isHorizontalGroup
-            ? item.size != null
-            : ctx.group.crossAlignment == LayoutCrossAlign.stretch;
-        final slider = WiredVolumeSlider(previewOnly: previewOnly, expandTrack: expandTrack);
-        return expandTrack ? slider : _wrapFlexibleHorizontal(slider, ctx);
-      case PlayerBarWidgetType.nowPlaying:
-        return NowPlayingToggleButton(
-          isExpanded: false,
-          onPressed: previewOnly ? () {} : () => _openNowPlaying(context),
-        );
-    }
-  }
-
-  Widget _wrapFlexibleHorizontal(Widget child, LayoutWidgetRenderContext ctx) {
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: child) : child;
+        return ctx.hasBoundedMain ? Flexible(child: art) : art;
+      }(),
+      .trackTitle => ctx.wrapFlexibleHorizontal(WiredTrackTitle(previewOnly: previewOnly)),
+      .trackArtist => ctx.wrapFlexibleHorizontal(WiredTrackArtist(previewOnly: previewOnly)),
+      .trackAlbum => ctx.wrapFlexibleHorizontal(WiredTrackAlbum(previewOnly: previewOnly)),
+      .nowPlaying => NowPlayingToggleButton(
+        isExpanded: false,
+        onPressed: previewOnly ? () {} : () => _openNowPlaying(context),
+      ),
+      _ => const SizedBox.shrink(),
+    };
   }
 }
 

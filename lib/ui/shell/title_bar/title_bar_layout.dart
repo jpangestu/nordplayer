@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart' show EdgeInsets;
+/// @docImport 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
+library;
+
 import 'package:nordplayer/core/layout/layout.dart';
 
 /// Fixed height of the [TitleBar].
 const double defaultTitleBarHeight = 34.0;
 
 /// Dockable widget types available inside the [TitleBar].
-enum const TitleBarWidgetType(final String label) {
+enum TitleBarWidgetType(final String label) {
   appLogo('App Logo'),
   appTitle('App Title'),
   performanceIndicator('Performance Readout'),
@@ -13,12 +15,8 @@ enum const TitleBarWidgetType(final String label) {
   performanceButton('Performance Panel'),
   windowControls('Window Controls');
 
-  static TitleBarWidgetType? tryFromName(String name) {
-    for (final value in values) {
-      if (value.name == name) return value;
-    }
-    return null;
-  }
+  static TitleBarWidgetType? tryFromName(String name) =>
+      values.where((v) => v.name == name).firstOrNull;
 }
 
 /// Widget types that must always remain present in the [TitleBar] layout.
@@ -32,14 +30,14 @@ const Set<String> requiredTitleBarWidgetTypes = {'windowControls'};
 const LayoutNode defaultTitleBarLayout = SplitContainer(
   id: 'tb_root',
   name: 'Title Bar',
-  axis: LayoutAxis.horizontal,
+  axis: .horizontal,
   spacing: 8.0,
   children: [
     GroupContainer(
       id: 'tb_brand',
       name: 'Brand',
       size: FitContentSize(),
-      padding: EdgeInsets.only(left: 12.0),
+      padding: .only(left: 12.0),
       spacing: 6.0,
       items: [
         LayoutWidgetItem(id: 'tb_w_logo', type: 'appLogo'),
@@ -50,7 +48,7 @@ const LayoutNode defaultTitleBarLayout = SplitContainer(
       id: 'tb_center',
       name: 'Center',
       size: FlexSize(1.0),
-      mainAlignment: LayoutAlign.end,
+      mainAlignment: .end,
       spacing: 4.0,
       items: [LayoutWidgetItem(id: 'tb_w_perf_indicator', type: 'performanceIndicator')],
     ),
@@ -58,7 +56,7 @@ const LayoutNode defaultTitleBarLayout = SplitContainer(
       id: 'tb_actions',
       name: 'Actions',
       size: FitContentSize(),
-      padding: EdgeInsets.only(right: 4.0),
+      padding: .only(right: 4.0),
       spacing: 4.0,
       items: [
         LayoutWidgetItem(id: 'tb_w_bg_tasks_button', type: 'backgroundTasksButton'),
@@ -69,7 +67,7 @@ const LayoutNode defaultTitleBarLayout = SplitContainer(
       id: 'tb_window_controls',
       name: 'Window Controls',
       size: FitContentSize(),
-      crossAlignment: LayoutCrossAlign.stretch,
+      crossAlignment: .stretch,
       items: [LayoutWidgetItem(id: 'tb_w_window_controls', type: 'windowControls')],
     ),
   ],

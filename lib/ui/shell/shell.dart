@@ -19,31 +19,6 @@ class _ShellState extends ConsumerState<Shell> {
   final GlobalKey _mainContentKey = GlobalKey(debugLabel: 'shell_content');
   final GlobalKey _playerBarKey = GlobalKey(debugLabel: 'shell_player_bar');
 
-  Widget _wrapFillPanel(
-    Widget panel,
-    LayoutWidgetRenderContext layoutContext, {
-    double fallbackWidth = 260.0,
-    double fallbackHeight = 220.0,
-  }) {
-    if (layoutContext.isHorizontalGroup) {
-      final sized = SizedBox(
-        height: layoutContext.hasBoundedHeight ? double.infinity : fallbackHeight,
-        child: panel,
-      );
-      return layoutContext.hasBoundedWidth
-          ? Expanded(child: sized)
-          : SizedBox(width: fallbackWidth, child: sized);
-    } else {
-      final sized = SizedBox(
-        width: layoutContext.hasBoundedWidth ? double.infinity : fallbackWidth,
-        child: panel,
-      );
-      return layoutContext.hasBoundedHeight
-          ? Expanded(child: sized)
-          : SizedBox(height: fallbackHeight, child: sized);
-    }
-  }
-
   Widget _buildShellWidget(
     BuildContext context,
     LayoutWidgetItem item,
@@ -52,29 +27,15 @@ class _ShellState extends ConsumerState<Shell> {
     final panelType = ShellPanelType.tryFromName(item.type);
     if (panelType == null) return const SizedBox.shrink();
 
-    return switch (panelType) {
-      ShellPanelType.sidebar => _wrapFillPanel(
-        Sidebar(key: _sidebarKey),
-        ctx,
-        fallbackWidth: defaultSidebarWidth,
-        fallbackHeight: 220.0,
+    final panel = switch (panelType) {
+      .sidebar => Sidebar(key: _sidebarKey),
+      .content => RepaintBoundary(
+        key: _mainContentKey,
+        child: ClipRect(child: widget.child),
       ),
-      ShellPanelType.content => _wrapFillPanel(
-        RepaintBoundary(
-          key: _mainContentKey,
-          child: ClipRect(child: widget.child),
-        ),
-        ctx,
-        fallbackWidth: 360.0,
-        fallbackHeight: 240.0,
-      ),
-      ShellPanelType.playerBar => _wrapFillPanel(
-        PlayerBar(key: _playerBarKey),
-        ctx,
-        fallbackWidth: 520.0,
-        fallbackHeight: defaultPlayerBarHeight,
-      ),
+      .playerBar => PlayerBar(key: _playerBarKey),
     };
+    return wrapShellPanel(panel, ctx, fallbackSize: panelType.fallbackSize);
   }
 
   @override
@@ -93,7 +54,6 @@ class _ShellState extends ConsumerState<Shell> {
             child: LayoutTreeView(
               root: layoutRoot,
               widgetBuilder: _buildShellWidget,
-              dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
               splitDividerColor: dividerColor,
             ),
           ),

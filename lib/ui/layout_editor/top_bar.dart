@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 
@@ -24,14 +25,12 @@ class const EditorTopBar({
   required final VoidCallback onClose,
   final double height = 44.0,
 }) extends StatelessWidget {
+  static const Size _toolbarButtonSize = Size(26, 24);
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final orderedDirty = [
-      for (final zone in LayoutZone.values)
-        if (dirtyZones.contains(zone)) zone,
-    ];
-    final hasAnyDirty = orderedDirty.isNotEmpty;
+    final hasAnyDirty = dirtyZones.isNotEmpty;
     final isActiveDirty = dirtyZones.contains(activeZone);
     final showSavedCheck = justSaved && !hasAnyDirty;
 
@@ -39,28 +38,34 @@ class const EditorTopBar({
         ? 'Saved'
         : !hasAnyDirty
         ? 'No unsaved changes'
-        : 'Save ${orderedDirty.map((z) => z.label).join(', ')} (Ctrl+S)';
+        : 'Save ${dirtyZones.map((z) => z.label).join(', ')} (Ctrl+S)';
 
     final leftControls = Container(
       height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const .symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colorScheme.outlineVariant),
+        borderRadius: .circular(999),
+        border: .all(color: colorScheme.outlineVariant),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
-          _ToolbarIconButton(
+          EditorIconButton(
             icon: LucideIcons.undo2,
             tooltip: isPreview ? 'Exit preview to undo' : 'Undo (Ctrl+Z)',
+            color: colorScheme.onSurface,
+            iconSize: 15,
+            size: _toolbarButtonSize,
             onPressed: !isPreview && controller.canUndo ? controller.undo : null,
           ),
           const SizedBox(width: 2),
-          _ToolbarIconButton(
+          EditorIconButton(
             icon: LucideIcons.redo2,
             tooltip: isPreview ? 'Exit preview to redo' : 'Redo (Ctrl+Y)',
+            color: colorScheme.onSurface,
+            iconSize: 15,
+            size: _toolbarButtonSize,
             onPressed: !isPreview && controller.canRedo ? controller.redo : null,
           ),
           const _ToolbarDivider(),
@@ -70,20 +75,25 @@ class const EditorTopBar({
             onPressed: hasAnyDirty ? onSave : null,
           ),
           const SizedBox(width: 2),
-          _ToolbarIconButton(
+          EditorIconButton(
             icon: LucideIcons.rotateCcw,
             tooltip: isPreview
                 ? 'Exit preview to revert'
                 : isActiveDirty
                 ? 'Revert ${activeZone.label} changes'
                 : 'No unsaved changes in ${activeZone.label}',
+            color: colorScheme.onSurface,
+            iconSize: 15,
+            size: _toolbarButtonSize,
             onPressed: !isPreview && isActiveDirty ? onRevert : null,
           ),
           const _ToolbarDivider(),
-          _ToolbarIconButton(
+          EditorIconButton(
             icon: isPreview ? LucideIcons.eyeOff : LucideIcons.eye,
             tooltip: isPreview ? 'Exit preview (Ctrl+P)' : 'Preview layout (Ctrl+P)',
-            color: isPreview ? colorScheme.primary : null,
+            color: isPreview ? colorScheme.primary : colorScheme.onSurface,
+            iconSize: 15,
+            size: _toolbarButtonSize,
             onPressed: onTogglePreview,
           ),
         ],
@@ -91,28 +101,35 @@ class const EditorTopBar({
     );
 
     final rightControls = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
-        _ToolbarIconButton(
+        EditorIconButton(
           icon: LucideIcons.panelLeft,
           tooltip: showLeftBar ? 'Hide left sidebar (Ctrl+B)' : 'Show left sidebar (Ctrl+B)',
+          color: colorScheme.onSurface,
           muted: !showLeftBar,
+          iconSize: 15,
+          size: _toolbarButtonSize,
           onPressed: onToggleLeftBar,
         ),
         const SizedBox(width: 2),
-        _ToolbarIconButton(
+        EditorIconButton(
           icon: LucideIcons.panelRight,
           tooltip: showRightBar
               ? 'Hide right sidebar (Ctrl+Shift+B)'
               : 'Show right sidebar (Ctrl+Shift+B)',
+          color: colorScheme.onSurface,
           muted: !showRightBar,
+          iconSize: 15,
+          size: _toolbarButtonSize,
           onPressed: onToggleRightBar,
         ),
         const _ToolbarDivider(),
-        _ToolbarIconButton(
+        EditorIconButton(
           icon: LucideIcons.x,
           tooltip: 'Close editor',
-          color: colorScheme.onSurfaceVariant,
+          iconSize: 15,
+          size: _toolbarButtonSize,
           onPressed: onClose,
         ),
       ],
@@ -120,7 +137,7 @@ class const EditorTopBar({
 
     return Container(
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const .symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainer,
         border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
@@ -129,12 +146,8 @@ class const EditorTopBar({
         children: [
           Expanded(
             child: Align(
-              alignment: Alignment.centerLeft,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: leftControls,
-              ),
+              alignment: .centerLeft,
+              child: FittedBox(fit: .scaleDown, alignment: .centerLeft, child: leftControls),
             ),
           ),
           const SizedBox(width: 8),
@@ -148,7 +161,7 @@ class const EditorTopBar({
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Align(alignment: Alignment.centerRight, child: rightControls),
+            child: Align(alignment: .centerRight, child: rightControls),
           ),
         ],
       ),
@@ -175,10 +188,10 @@ class const _SaveToolbarButton({
       waitDuration: const Duration(milliseconds: 400),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: .circular(4),
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: .circular(4),
           hoverColor: foreground.withValues(alpha: 0.10),
           splashColor: foreground.withValues(alpha: 0.14),
           child: SizedBox(
@@ -225,9 +238,9 @@ class const _ZoneSwitcher({
     final hasAnyDirty = dirtyZones.isNotEmpty;
 
     return Popover(
-      preferredAlignment: PopoverAlignment.center,
+      preferredAlignment: .center,
       offset: const Offset(0, 6),
-      padding: const EdgeInsets.all(6),
+      padding: const .all(6),
       anchorBuilder: (context, controller, _) {
         final isOpen = controller.isShowing;
         return Tooltip(
@@ -238,7 +251,7 @@ class const _ZoneSwitcher({
             shape: StadiumBorder(
               side: BorderSide(color: isOpen ? colorScheme.primary : colorScheme.outlineVariant),
             ),
-            clipBehavior: Clip.antiAlias,
+            clipBehavior: .antiAlias,
             child: InkWell(
               onTap: controller.toggle,
               hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
@@ -246,15 +259,15 @@ class const _ZoneSwitcher({
               child: SizedBox(
                 height: 30,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: 11, right: 9),
+                  padding: const .only(left: 11, right: 9),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       Icon(activeZone.icon, size: 13.5, color: colorScheme.primary),
                       const SizedBox(width: 7),
                       Text(
                         activeZone.label,
-                        style: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                        style: textTheme.labelLarge?.copyWith(fontWeight: .w600),
                       ),
                       if (hasAnyDirty) ...[const SizedBox(width: 6), const _DirtyDot()],
                       const SizedBox(width: 5),
@@ -275,15 +288,15 @@ class const _ZoneSwitcher({
         return SizedBox(
           width: 268,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                padding: const .fromLTRB(8, 4, 8, 6),
                 child: Text(
                   'LAYOUT ZONE',
                   style: textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: .w600,
                     letterSpacing: 0.7,
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                   ),
@@ -324,19 +337,19 @@ class const _ZoneOptionRow({
     final colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+      padding: const .symmetric(vertical: 1),
       child: Material(
         color: isSelected
             ? colorScheme.primaryContainer.withValues(alpha: 0.55)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        clipBehavior: Clip.antiAlias,
+        borderRadius: .circular(6),
+        clipBehavior: .antiAlias,
         child: InkWell(
           onTap: onTap,
           hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
           splashColor: colorScheme.onSurface.withValues(alpha: 0.10),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            padding: const .symmetric(horizontal: 8, vertical: 7),
             child: Row(
               children: [
                 Icon(
@@ -347,8 +360,8 @@ class const _ZoneOptionRow({
                 const SizedBox(width: 9),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: .start,
+                    mainAxisSize: .min,
                     children: [
                       Row(
                         children: [
@@ -356,10 +369,9 @@ class const _ZoneOptionRow({
                             child: Text(
                               zone.label,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                              ),
+                              overflow: .ellipsis,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(fontWeight: isSelected ? .w600 : .w500),
                             ),
                           ),
                           if (isDirty) ...[const SizedBox(width: 6), const _DirtyDot()],
@@ -369,7 +381,7 @@ class const _ZoneOptionRow({
                       Text(
                         zone.description,
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
                       ),
@@ -378,30 +390,13 @@ class const _ZoneOptionRow({
                 ),
                 if (isNonDefault) ...[
                   const SizedBox(width: 6),
-                  Tooltip(
-                    message: isPreview ? 'Exit preview to reset' : 'Reset ${zone.label} to default',
-                    waitDuration: const Duration(milliseconds: 400),
-                    child: Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(5),
-                      child: InkWell(
-                        onTap: isPreview ? null : onReset,
-                        borderRadius: BorderRadius.circular(5),
-                        hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-                        splashColor: colorScheme.onSurface.withValues(alpha: 0.12),
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Icon(
-                            LucideIcons.rotateCcwSquare,
-                            size: 13.5,
-                            color: isPreview
-                                ? colorScheme.onSurface.withValues(alpha: 0.28)
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
+                  EditorIconButton(
+                    icon: LucideIcons.rotateCcwSquare,
+                    tooltip: isPreview ? 'Exit preview to reset' : 'Reset ${zone.label} to default',
+                    iconSize: 13.5,
+                    size: const Size(24, 24),
+                    borderRadius: 5,
+                    onPressed: isPreview ? null : onReset,
                   ),
                 ],
                 const SizedBox(width: 6),
@@ -426,10 +421,7 @@ class const _DirtyDot() extends StatelessWidget {
     return Container(
       width: 6,
       height: 6,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: .circle),
     );
   }
 }
@@ -440,44 +432,8 @@ class const _ToolbarDivider() extends StatelessWidget {
     return Container(
       width: 1,
       height: 14,
-      margin: const EdgeInsets.symmetric(horizontal: 5),
+      margin: const .symmetric(horizontal: 5),
       color: Theme.of(context).colorScheme.outlineVariant,
-    );
-  }
-}
-
-class const _ToolbarIconButton({
-  required final IconData icon,
-  required final String tooltip,
-  required final VoidCallback? onPressed,
-  final Color? color,
-  final bool muted = false,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final enabled = onPressed != null;
-    final foreground = color ?? colorScheme.onSurface;
-    final iconColor = !enabled
-        ? colorScheme.onSurface.withValues(alpha: 0.32)
-        : muted
-        ? foreground.withValues(alpha: 0.45)
-        : foreground;
-
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 400),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(4),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(4),
-          hoverColor: foreground.withValues(alpha: 0.10),
-          splashColor: foreground.withValues(alpha: 0.14),
-          child: SizedBox(width: 26, height: 24, child: Icon(icon, size: 15, color: iconColor)),
-        ),
-      ),
     );
   }
 }

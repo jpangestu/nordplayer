@@ -18,8 +18,7 @@ class const LayoutNodeDragPayload({required final String nodeId, required final 
 /// Immutable editing state for any zone using the reusable layout system.
 @immutable
 class const LayoutEditState({
-  final bool isEditing = false,
-  final LayoutNode? draft,
+  required final LayoutNode draft,
   final String? selectedNodeId,
   final String? selectedWidgetId,
   final List<LayoutNode> undoStack = const [],
@@ -30,32 +29,31 @@ class const LayoutEditState({
 
   /// Currently selected container node, falling back to [draft] root if [selectedNodeId] is
   /// unset or no longer present in the tree.
-  LayoutNode? get selectedNode {
-    final root = draft;
-    if (root == null) return null;
+  LayoutNode get selectedNode {
     if (selectedNodeId != null) {
-      final found = LayoutOps.findNode(root, selectedNodeId!);
+      final found = LayoutOps.findNode(draft, selectedNodeId!);
       if (found != null) return found;
     }
-    return root;
+    return draft;
   }
 
   /// Currently selected widget item and its owning group, or `null` when a container is selected.
   LayoutWidgetLocation? get selectedWidget {
-    final root = draft;
     final id = selectedWidgetId;
-    if (root == null || id == null) return null;
-    return LayoutOps.findWidget(root, id);
+    return id != null ? LayoutOps.findWidget(draft, id) : null;
   }
 }
 
-/// Reusable [ValueNotifier] controller for editing a [LayoutNode] tree with draft/commit,
+/// Reusable [ValueNotifier] controller for editing a [LayoutNode] tree with draft state,
 /// undo/redo, live zero-spam divider resizing, and tree invariants.
 class LayoutEditController({
+  required LayoutNode initialRoot,
   final int maxNestingDepth = 3,
   final Set<String> requiredWidgetTypes = const {},
 }) extends ValueNotifier<LayoutEditState> {
-  this : super(const LayoutEditState());
+  this : super(LayoutEditState(draft: initialRoot, selectedNodeId: initialRoot.id)) {
+    syncLayoutIdCounter(initialRoot);
+  }
 
   static const Duration _coalesceWindow = Duration(milliseconds: 800);
 
@@ -68,9 +66,8 @@ class LayoutEditController({
     _lastCoalesceTime = null;
   }
 
-  bool get isEditing => value.isEditing;
-  LayoutNode? get draft => value.draft;
-  LayoutNode? get selectedNode => value.selectedNode;
+  LayoutNode get draft => value.draft;
+  LayoutNode get selectedNode => value.selectedNode;
   LayoutWidgetLocation? get selectedWidget => value.selectedWidget;
   bool get canUndo => value.canUndo;
   bool get canRedo => value.canRedo;
@@ -81,7 +78,6 @@ class LayoutEditController({
   /// Whether removing [widgetId] is allowed without violating [requiredWidgetTypes].
   bool canRemoveWidget(String widgetId) {
     final root = value.draft;
-    if (root == null) return false;
     final loc = LayoutOps.findWidget(root, widgetId);
     if (loc == null) return false;
     if (!requiredWidgetTypes.contains(loc.item.type)) return true;
@@ -92,7 +88,7 @@ class LayoutEditController({
   /// [requiredWidgetTypes]).
   bool canRemoveNode(String nodeId) {
     final root = value.draft;
-    if (root == null || root.id == nodeId) return false;
+    if (root.id == nodeId) return false;
     final node = LayoutOps.findNode(root, nodeId);
     if (node == null) return false;
     for (final requiredType in requiredWidgetTypes) {
@@ -105,33 +101,12 @@ class LayoutEditController({
     return true;
   }
 
-  /// Returns the live draft while editing, or [committed] otherwise.
-  LayoutNode activeRoot(LayoutNode committed) =>
-      (value.isEditing && value.draft != null) ? value.draft! : committed;
-
-  /// Enters edit mode with [initialRoot] as the draft, syncing the ID counter and selecting root.
-  void enter(LayoutNode initialRoot) {
-    _preResizeSnapshot = null;
-    _clearCoalesce();
-    syncLayoutIdCounter(initialRoot);
-    value = LayoutEditState(isEditing: true, draft: initialRoot, selectedNodeId: initialRoot.id);
-  }
-
-  /// Exits edit mode and discards the draft, selection, and undo/redo stacks.
-  void exit() {
-    _preResizeSnapshot = null;
-    _clearCoalesce();
-    value = const LayoutEditState();
-  }
-
   /// Selects the container [nodeId] and clears any active widget selection.
   void selectNode(String nodeId) {
     final current = value;
-    if (!current.isEditing || current.draft == null) return;
-    if (LayoutOps.findNode(current.draft!, nodeId) == null) return;
+    if (LayoutOps.findNode(current.draft, nodeId) == null) return;
     if (current.selectedNodeId == nodeId && current.selectedWidgetId == null) return;
     value = LayoutEditState(
-      isEditing: true,
       draft: current.draft,
       selectedNodeId: nodeId,
       undoStack: current.undoStack,
@@ -142,14 +117,11 @@ class LayoutEditController({
   /// Selects [widgetId] and sets [LayoutEditState.selectedNodeId] to its owning [GroupContainer].
   void selectWidget(String widgetId) {
     final current = value;
-    final root = current.draft;
-    if (!current.isEditing || root == null) return;
-    final loc = LayoutOps.findWidget(root, widgetId);
+    final loc = LayoutOps.findWidget(current.draft, widgetId);
     if (loc == null) return;
     if (current.selectedWidgetId == widgetId && current.selectedNodeId == loc.group.id) return;
     value = LayoutEditState(
-      isEditing: true,
-      draft: root,
+      draft: current.draft,
       selectedNodeId: loc.group.id,
       selectedWidgetId: widgetId,
       undoStack: current.undoStack,
@@ -175,7 +147,7 @@ class LayoutEditController({
     return (nodeId: validNodeId, widgetId: null);
   }
 
-  /// Commits [nextRoot] as the new draft and records the prior draft on the undo stack.
+  /// Records [nextRoot] as the new draft and pushes the prior draft onto the undo stack.
   ///
   /// Passing a non-null [coalesceKey] merges rapid repeated edits (such as typed numbers or
   /// stepped controls) within `800ms` into a single undo entry, popping the entry if the edit
@@ -187,8 +159,7 @@ class LayoutEditController({
     Object? coalesceKey,
   }) {
     final current = value;
-    final currentDraft = current.draft;
-    if (!current.isEditing || currentDraft == null || currentDraft == nextRoot) return;
+    if (current.draft == nextRoot) return;
 
     final desiredWidgetId =
         selectWidgetId ?? (selectNodeId != null ? null : current.selectedWidgetId);
@@ -215,13 +186,12 @@ class LayoutEditController({
       nextUndoStack = current.undoStack;
       _lastCoalesceTime = now;
     } else {
-      nextUndoStack = [...current.undoStack, currentDraft];
+      nextUndoStack = [...current.undoStack, current.draft];
       _lastCoalesceKey = coalesceKey;
       _lastCoalesceTime = coalesceKey != null ? now : null;
     }
 
     value = LayoutEditState(
-      isEditing: true,
       draft: nextRoot,
       selectedNodeId: resolved.nodeId,
       selectedWidgetId: resolved.widgetId,
@@ -233,7 +203,7 @@ class LayoutEditController({
   /// Reverts to the previous draft on the undo stack, preserving valid selection when possible.
   void undo() {
     final current = value;
-    if (!current.canUndo || current.draft == null) return;
+    if (!current.canUndo) return;
     _clearCoalesce();
     final prev = current.undoStack.last;
     final resolved = _resolveSelection(
@@ -242,19 +212,18 @@ class LayoutEditController({
       desiredWidgetId: current.selectedWidgetId,
     );
     value = LayoutEditState(
-      isEditing: true,
       draft: prev,
       selectedNodeId: resolved.nodeId,
       selectedWidgetId: resolved.widgetId,
       undoStack: current.undoStack.sublist(0, current.undoStack.length - 1),
-      redoStack: [...current.redoStack, current.draft!],
+      redoStack: [...current.redoStack, current.draft],
     );
   }
 
   /// Reapplies the most recently undone draft from the redo stack.
   void redo() {
     final current = value;
-    if (!current.canRedo || current.draft == null) return;
+    if (!current.canRedo) return;
     _clearCoalesce();
     final next = current.redoStack.last;
     final resolved = _resolveSelection(
@@ -263,11 +232,10 @@ class LayoutEditController({
       desiredWidgetId: current.selectedWidgetId,
     );
     value = LayoutEditState(
-      isEditing: true,
       draft: next,
       selectedNodeId: resolved.nodeId,
       selectedWidgetId: resolved.widgetId,
-      undoStack: [...current.undoStack, current.draft!],
+      undoStack: [...current.undoStack, current.draft],
       redoStack: current.redoStack.sublist(0, current.redoStack.length - 1),
     );
   }
@@ -278,7 +246,6 @@ class LayoutEditController({
   /// accounting for the depth of [nodeId]'s subtree.
   bool canSplit(String nodeId, LayoutAxis axis, {bool nest = false}) {
     final root = value.draft;
-    if (root == null) return false;
     final target = LayoutOps.findNode(root, nodeId);
     if (target == null) return false;
     if (!nest && target is SplitContainer && target.axis == axis) return true;
@@ -297,11 +264,10 @@ class LayoutEditController({
     bool insertBefore = false,
     bool nest = false,
   }) {
-    final root = value.draft;
-    if (root == null || !canSplit(nodeId, axis, nest: nest)) return;
+    if (!canSplit(nodeId, axis, nest: nest)) return;
 
     final result = LayoutOps.splitNode(
-      root,
+      value.draft,
       nodeId,
       axis: axis,
       insertBefore: insertBefore,
@@ -313,7 +279,6 @@ class LayoutEditController({
   /// Whether [nodeId] is a nested same-axis [SplitContainer] that can be unwrapped into its parent.
   bool canUnwrapNode(String nodeId) {
     final root = value.draft;
-    if (root == null) return false;
     final target = LayoutOps.findNode(root, nodeId);
     final parent = LayoutOps.parentOf(root, nodeId);
     return target is SplitContainer && parent != null && parent.axis == target.axis;
@@ -321,8 +286,8 @@ class LayoutEditController({
 
   /// Moves [nodeId]'s child panes directly into its same-axis parent split and selects the parent.
   void unwrapNode(String nodeId) {
+    if (!canUnwrapNode(nodeId)) return;
     final root = value.draft;
-    if (root == null || !canUnwrapNode(nodeId)) return;
     final parent = LayoutOps.parentOf(root, nodeId)!;
     push(LayoutOps.unwrapNode(root, nodeId), selectNodeId: parent.id);
   }
@@ -330,8 +295,8 @@ class LayoutEditController({
   /// Removes [nodeId] (unless it is the root or contains the last instance of a required widget)
   /// and selects its parent container.
   void removeNode(String nodeId) {
+    if (!canRemoveNode(nodeId)) return;
     final root = value.draft;
-    if (root == null || !canRemoveNode(nodeId)) return;
     final parent = LayoutOps.parentOf(root, nodeId);
     final next = LayoutOps.removeNode(root, nodeId);
     push(next, selectNodeId: parent?.id ?? next.id);
@@ -339,23 +304,13 @@ class LayoutEditController({
 
   /// Transforms [nodeId] via [transform], normalizes invariants, and pushes an undoable draft.
   void updateNode(String nodeId, LayoutNode Function(LayoutNode) transform, {Object? coalesceKey}) {
-    final root = value.draft;
-    if (root == null) return;
-    push(LayoutOps.updateNode(root, nodeId, transform), coalesceKey: coalesceKey);
+    push(LayoutOps.updateNode(value.draft, nodeId, transform), coalesceKey: coalesceKey);
   }
 
   /// Sets or clears the custom display name of [nodeId].
   ///
   /// Trims whitespace and clears the custom name when empty or equal to [LayoutNode.defaultLabel].
-  void renameNode(String nodeId, String? name) {
-    final trimmed = name?.trim();
-    updateNode(nodeId, (node) {
-      final next = (trimmed == null || trimmed.isEmpty || trimmed == node.defaultLabel)
-          ? null
-          : trimmed;
-      return node.withName(next);
-    });
-  }
+  void renameNode(String nodeId, String? name) => updateNode(nodeId, (node) => node.withName(name));
 
   /// Inserts or moves a widget from [payload] into [targetGroupId] at [targetIndex] and selects it.
   void placeWidget({
@@ -363,11 +318,9 @@ class LayoutEditController({
     required String targetGroupId,
     required int targetIndex,
   }) {
-    final root = value.draft;
-    if (root == null) return;
     final placedId = payload.sourceWidgetId ?? nextLayoutId('w');
     final next = LayoutOps.placeWidget(
-      root: root,
+      root: value.draft,
       widgetType: payload.widgetType,
       targetGroupId: targetGroupId,
       targetIndex: targetIndex,
@@ -381,8 +334,8 @@ class LayoutEditController({
   /// Removes [widgetId] from its owning [GroupContainer] (unless required) and falls back
   /// selection to that group.
   void removeWidget(String widgetId) {
+    if (!canRemoveWidget(widgetId)) return;
     final root = value.draft;
-    if (root == null || !canRemoveWidget(widgetId)) return;
     final ownerGroupId = LayoutOps.findWidget(root, widgetId)?.group.id;
     push(LayoutOps.removeWidget(root, widgetId), selectNodeId: ownerGroupId);
   }
@@ -393,10 +346,8 @@ class LayoutEditController({
     LayoutWidgetItem Function(LayoutWidgetItem) transform, {
     Object? coalesceKey,
   }) {
-    final root = value.draft;
-    if (root == null) return;
     push(
-      LayoutOps.updateWidget(root, widgetId, transform),
+      LayoutOps.updateWidget(value.draft, widgetId, transform),
       selectWidgetId: widgetId,
       coalesceKey: coalesceKey,
     );
@@ -404,29 +355,16 @@ class LayoutEditController({
 
   /// Reorders [widgetId] to [targetIndex] within its owning [GroupContainer].
   void reorderWidget(String widgetId, int targetIndex) {
-    final root = value.draft;
-    if (root == null) return;
-    push(LayoutOps.reorderWidget(root, widgetId, targetIndex), selectWidgetId: widgetId);
+    push(LayoutOps.reorderWidget(value.draft, widgetId, targetIndex), selectWidgetId: widgetId);
   }
 
-  /// Docks or swaps [sourceId] relative to [targetId] (or the root edge when [dockToRoot] is true).
+  /// Docks or swaps [sourceId] relative to [targetId], or docks to the root edge when [targetId]
+  /// is `null`.
   ///
   /// Rejects moves that increase tree depth beyond [maxNestingDepth].
-  void moveNode({
-    required String sourceId,
-    required String targetId,
-    required LayoutDropZone zone,
-    bool dockToRoot = false,
-  }) {
+  void moveNode({required String sourceId, String? targetId, required LayoutDropZone zone}) {
     final root = value.draft;
-    if (root == null) return;
-    final next = LayoutOps.moveNode(
-      root,
-      sourceId: sourceId,
-      targetId: targetId,
-      zone: zone,
-      dockToRoot: dockToRoot,
-    );
+    final next = LayoutOps.moveNode(root, sourceId: sourceId, targetId: targetId, zone: zone);
     final nextDepth = LayoutOps.maxDepth(next);
     if (nextDepth > maxNestingDepth && nextDepth > LayoutOps.maxDepth(root)) return;
     push(next, selectNodeId: sourceId);
@@ -445,15 +383,13 @@ class LayoutEditController({
     required LayoutAxis axis,
     required LayoutSize firstStartSize,
     required LayoutSize secondStartSize,
-    LayoutBounds firstBounds = LayoutBounds.none,
-    LayoutBounds secondBounds = LayoutBounds.none,
+    LayoutBounds firstBounds = .none,
+    LayoutBounds secondBounds = .none,
     required double firstStartExtent,
     required double secondStartExtent,
     required double deltaPixels,
   }) {
     final current = value;
-    final root = current.draft;
-    if (!current.isEditing || root == null) return;
     final resized = solveDividerResize(
       axis: axis,
       firstSize: firstStartSize,
@@ -465,15 +401,14 @@ class LayoutEditController({
       deltaPixels: deltaPixels,
     );
     final nextRoot = LayoutOps.updateChildSizes(
-      root,
+      current.draft,
       splitId: splitId,
       firstIndex: dividerIndex,
       firstSize: resized.first,
       secondSize: resized.second,
     );
-    if (nextRoot == root) return;
+    if (nextRoot == current.draft) return;
     value = LayoutEditState(
-      isEditing: true,
       draft: nextRoot,
       selectedNodeId: current.selectedNodeId,
       selectedWidgetId: current.selectedWidgetId,
@@ -488,9 +423,8 @@ class LayoutEditController({
     _preResizeSnapshot = null;
     _clearCoalesce();
     final current = value;
-    if (snapshot == null || current.draft == null || snapshot == current.draft) return;
+    if (snapshot == null || snapshot == current.draft) return;
     value = LayoutEditState(
-      isEditing: true,
       draft: current.draft,
       selectedNodeId: current.selectedNodeId,
       selectedWidgetId: current.selectedWidgetId,

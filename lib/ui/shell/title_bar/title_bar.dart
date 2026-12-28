@@ -22,11 +22,7 @@ class const TitleBar({super.key}) extends ConsumerWidget {
         children: [
           const Positioned.fill(child: DragToMoveArea(child: SizedBox.expand())),
           Positioned.fill(
-            child: LayoutTreeView(
-              root: layoutRoot,
-              widgetBuilder: _widgetBuilder.build,
-              dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-            ),
+            child: LayoutTreeView(root: layoutRoot, widgetBuilder: _widgetBuilder.build),
           ),
           const Positioned(top: 0, left: 0, right: 0, child: TopWindowResizeArea()),
         ],
@@ -47,27 +43,18 @@ class const TitleBarWidgetBuilder({final bool previewOnly = false}) {
     if (widgetType == null) return const SizedBox.shrink();
 
     return switch (widgetType) {
-      TitleBarWidgetType.appLogo => IgnorePointer(
-        ignoring: !ctx.isEditing,
-        child: const TitleBarAppLogo(),
-      ),
-      TitleBarWidgetType.appTitle => _wrapFlexibleHorizontal(
+      .appLogo => IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarAppLogo()),
+      .appTitle => ctx.wrapFlexibleHorizontal(
         IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarAppTitle()),
-        ctx,
       ),
-      TitleBarWidgetType.performanceIndicator => _wrapFlexibleHorizontal(
+      .performanceIndicator => ctx.wrapFlexibleHorizontal(
         IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarPerformanceIndicator()),
-        ctx,
       ),
-      TitleBarWidgetType.backgroundTasksButton => TitleBarBackgroundTasksButton(
+      .backgroundTasksButton => TitleBarBackgroundTasksButton(
         showWhenEmpty: previewOnly || ctx.isEditing,
       ),
-      TitleBarWidgetType.performanceButton => const TitleBarPerformanceButton(),
-      TitleBarWidgetType.windowControls => TitleBarWindowControls(interactive: !previewOnly),
+      .performanceButton => const TitleBarPerformanceButton(),
+      .windowControls => TitleBarWindowControls(interactive: !previewOnly),
     };
-  }
-
-  Widget _wrapFlexibleHorizontal(Widget child, LayoutWidgetRenderContext ctx) {
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: child) : child;
   }
 }

@@ -1,8 +1,20 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart'
+import 'package:flutter/rendering.dart'
     show BoxConstraints, CrossAxisAlignment, EdgeInsets, MainAxisAlignment;
+
+typedef _LayoutNodeBaseFields = ({
+  String id,
+  String? name,
+  LayoutSize size,
+  LayoutBounds bounds,
+  LayoutAxis axis,
+  LayoutAlign mainAlignment,
+  LayoutCrossAlign crossAlignment,
+  double spacing,
+  EdgeInsets padding,
+});
 
 /// Base class for all container nodes in a layout tree.
 @immutable
@@ -10,32 +22,40 @@ sealed class const LayoutNode({
   required final String id,
   final String? name,
   final LayoutSize size = const FlexSize(1.0),
-  final LayoutBounds bounds = LayoutBounds.none,
-  final LayoutAxis axis = LayoutAxis.horizontal,
-  final LayoutAlign mainAlignment = LayoutAlign.start,
-  final LayoutCrossAlign crossAlignment = LayoutCrossAlign.stretch,
+  final LayoutBounds bounds = .none,
+  final LayoutAxis axis = .horizontal,
+  final LayoutAlign mainAlignment = .start,
+  final LayoutCrossAlign crossAlignment = .stretch,
   final double spacing = 0.0,
-  final EdgeInsets padding = EdgeInsets.zero,
+  final EdgeInsets padding = .zero,
 }) {
   String get defaultLabel;
 
   String get displayName => (name != null && name!.isNotEmpty) ? name! : defaultLabel;
 
-  LayoutNode withSize(LayoutSize nextSize);
+  /// Returns a copy with the specified container properties replaced.
+  LayoutNode copyWith({
+    String? name,
+    bool clearName = false,
+    LayoutSize? size,
+    LayoutBounds? bounds,
+    LayoutAxis? axis,
+    LayoutAlign? mainAlignment,
+    LayoutCrossAlign? crossAlignment,
+    double? spacing,
+    EdgeInsets? padding,
+  });
 
-  LayoutNode withBounds(LayoutBounds nextBounds);
-
-  LayoutNode withName(String? nextName);
-
-  LayoutNode withAxis(LayoutAxis nextAxis);
-
-  LayoutNode withMainAlignment(LayoutAlign nextMainAlignment);
-
-  LayoutNode withCrossAlignment(LayoutCrossAlign nextCrossAlignment);
-
-  LayoutNode withSpacing(double nextSpacing);
-
-  LayoutNode withPadding(EdgeInsets nextPadding);
+  /// Returns a copy with [nextName] trimmed, or clears the custom name when empty or equal to
+  /// [defaultLabel].
+  LayoutNode withName(String? nextName) {
+    final trimmed = nextName?.trim();
+    final normalized = (trimmed == null || trimmed.isEmpty || trimmed == defaultLabel)
+        ? null
+        : trimmed;
+    if (normalized == name) return this;
+    return normalized == null ? copyWith(clearName: true) : copyWith(name: normalized);
+  }
 
   Map<String, dynamic> toJson();
 
@@ -47,39 +67,44 @@ sealed class const LayoutNode({
       _ => null,
     };
   }
-}
 
-/// Structural container that divides space along [axis] into resizable child panes,
-/// distributing leftover space with [mainAlignment] and aligning cross-axis-clamped panes with
-/// [crossAlignment].
-final class const SplitContainer({
-  required super.id,
-  super.name,
-  super.size = const FlexSize(1.0),
-  super.bounds = LayoutBounds.none,
-  super.axis = LayoutAxis.horizontal,
-  super.mainAlignment = LayoutAlign.start,
-  super.crossAlignment = LayoutCrossAlign.stretch,
-  super.spacing = 0.0,
-  super.padding = EdgeInsets.zero,
-  final List<LayoutNode> children = const [],
-}) extends LayoutNode {
-  @override
-  String get defaultLabel => axis == LayoutAxis.horizontal ? 'Row Split' : 'Col Split';
+  static _LayoutNodeBaseFields _parseBaseJson(
+    Map<dynamic, dynamic> json, {
+    required String idPrefix,
+    required LayoutAlign defaultMainAlignment,
+    required LayoutCrossAlign defaultCrossAlignment,
+    required double defaultSpacing,
+  }) {
+    final id = json['id'] is String && (json['id'] as String).isNotEmpty
+        ? json['id'] as String
+        : nextLayoutId(idPrefix);
+    _bumpLayoutIdCounter(id);
+    final rawName = json['name'];
+    final name = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : null;
+    final axis = LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? .horizontal;
+    final mainAlignment =
+        LayoutAlign.values.where((a) => a.name == json['mainAlignment']).firstOrNull ??
+        defaultMainAlignment;
+    final crossAlignment =
+        LayoutCrossAlign.values.where((a) => a.name == json['crossAlignment']).firstOrNull ??
+        defaultCrossAlignment;
+    final spacing = _readNum(json['spacing'])?.clamp(0.0, 64.0) ?? defaultSpacing;
+    final size = LayoutSize.fromJson(json['size']);
+    final bounds = LayoutBounds.fromJson(json['bounds']);
 
-  @override
-  SplitContainer withSize(LayoutSize nextSize) => copyWith(size: nextSize);
+    var padding = EdgeInsets.zero;
+    if (json['padding'] case [final l, final t, final r, final b]) {
+      padding = .fromLTRB(
+        _readNum(l) ?? 0.0,
+        _readNum(t) ?? 0.0,
+        _readNum(r) ?? 0.0,
+        _readNum(b) ?? 0.0,
+      );
+    }
 
-  @override
-  SplitContainer withBounds(LayoutBounds nextBounds) => copyWith(bounds: nextBounds);
-
-  @override
-  SplitContainer withName(String? nextName) {
-    final trimmed = nextName?.trim();
-    final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-    return SplitContainer(
+    return (
       id: id,
-      name: normalized,
+      name: name,
       size: size,
       bounds: bounds,
       axis: axis,
@@ -87,28 +112,33 @@ final class const SplitContainer({
       crossAlignment: crossAlignment,
       spacing: spacing,
       padding: padding,
-      children: children,
     );
   }
+}
+
+/// Structural container that divides space along [axis] into resizable child panes.
+///
+/// Distributes leftover space with [mainAlignment] and aligns cross-axis-clamped panes with
+/// [crossAlignment].
+final class const SplitContainer({
+  required super.id,
+  super.name,
+  super.size = const FlexSize(1.0),
+  super.bounds = .none,
+  super.axis = .horizontal,
+  super.mainAlignment = .start,
+  super.crossAlignment = .stretch,
+  super.spacing = 0.0,
+  super.padding = .zero,
+  final List<LayoutNode> children = const [],
+}) extends LayoutNode {
+  @override
+  String get defaultLabel => axis == .horizontal ? 'Row Split' : 'Col Split';
 
   @override
-  SplitContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
-
-  @override
-  SplitContainer withMainAlignment(LayoutAlign nextMainAlignment) =>
-      copyWith(mainAlignment: nextMainAlignment);
-
-  @override
-  SplitContainer withCrossAlignment(LayoutCrossAlign nextCrossAlignment) =>
-      copyWith(crossAlignment: nextCrossAlignment);
-
-  @override
-  SplitContainer withSpacing(double nextSpacing) => copyWith(spacing: nextSpacing);
-
-  @override
-  SplitContainer withPadding(EdgeInsets nextPadding) => copyWith(padding: nextPadding);
-
   SplitContainer copyWith({
+    String? name,
+    bool clearName = false,
     LayoutSize? size,
     LayoutBounds? bounds,
     LayoutAxis? axis,
@@ -120,7 +150,7 @@ final class const SplitContainer({
   }) {
     return SplitContainer(
       id: id,
-      name: name,
+      name: clearName ? null : (name ?? this.name),
       size: size ?? this.size,
       bounds: bounds ?? this.bounds,
       axis: axis ?? this.axis,
@@ -128,7 +158,7 @@ final class const SplitContainer({
       crossAlignment: crossAlignment ?? this.crossAlignment,
       spacing: spacing ?? this.spacing,
       padding: padding ?? this.padding,
-      children: children != null ? List.unmodifiable(children) : this.children,
+      children: children != null ? List.unmodifiableOf(children) : this.children,
     );
   }
 
@@ -140,42 +170,15 @@ final class const SplitContainer({
     'size': size.toJson(),
     if (!bounds.isEmpty) 'bounds': bounds.toJson(),
     'axis': axis.name,
-    if (mainAlignment != LayoutAlign.start) 'mainAlignment': mainAlignment.name,
-    if (crossAlignment != LayoutCrossAlign.stretch) 'crossAlignment': crossAlignment.name,
+    if (mainAlignment != .start) 'mainAlignment': mainAlignment.name,
+    if (crossAlignment != .stretch) 'crossAlignment': crossAlignment.name,
     if (spacing != 0.0) 'spacing': spacing,
-    if (padding != EdgeInsets.zero)
-      'padding': [padding.left, padding.top, padding.right, padding.bottom],
+    if (padding != .zero) 'padding': [padding.left, padding.top, padding.right, padding.bottom],
     'children': [for (final child in children) child.toJson()],
   };
 
   static SplitContainer? tryFromJson(dynamic json) {
     if (json is! Map) return null;
-    final id = json['id'] is String && (json['id'] as String).isNotEmpty
-        ? json['id'] as String
-        : nextLayoutId('s');
-    _bumpLayoutIdCounter(id);
-    final rawName = json['name'];
-    final name = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : null;
-    final axis =
-        LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
-    final mainAlignment =
-        LayoutAlign.values.where((a) => a.name == json['mainAlignment']).firstOrNull ??
-        LayoutAlign.start;
-    final crossAlignment =
-        LayoutCrossAlign.values.where((a) => a.name == json['crossAlignment']).firstOrNull ??
-        LayoutCrossAlign.stretch;
-    final spacing = (json['spacing'] is num)
-        ? (json['spacing'] as num).toDouble().clamp(0.0, 64.0)
-        : 0.0;
-    final size = LayoutSize.fromJson(json['size']);
-    final bounds = LayoutBounds.fromJson(json['bounds']);
-
-    var padding = EdgeInsets.zero;
-    if (json['padding'] is List && (json['padding'] as List).length == 4) {
-      final p = (json['padding'] as List).map((v) => v is num ? v.toDouble() : 0.0).toList();
-      padding = EdgeInsets.fromLTRB(p[0], p[1], p[2], p[3]);
-    }
-
     final parsedChildren = <LayoutNode>[];
     if (json['children'] is List) {
       for (final raw in json['children'] as List) {
@@ -185,17 +188,24 @@ final class const SplitContainer({
     }
     if (parsedChildren.isEmpty) return null;
 
+    final base = LayoutNode._parseBaseJson(
+      json,
+      idPrefix: 's',
+      defaultMainAlignment: .start,
+      defaultCrossAlignment: .stretch,
+      defaultSpacing: 0.0,
+    );
     return SplitContainer(
-      id: id,
-      name: name,
-      size: size,
-      bounds: bounds,
-      axis: axis,
-      mainAlignment: mainAlignment,
-      crossAlignment: crossAlignment,
-      spacing: spacing,
-      padding: padding,
-      children: List.unmodifiable(parsedChildren),
+      id: base.id,
+      name: base.name,
+      size: base.size,
+      bounds: base.bounds,
+      axis: base.axis,
+      mainAlignment: base.mainAlignment,
+      crossAlignment: base.crossAlignment,
+      spacing: base.spacing,
+      padding: base.padding,
+      children: List.unmodifiableOf(parsedChildren),
     );
   }
 
@@ -235,59 +245,21 @@ final class const GroupContainer({
   required super.id,
   super.name,
   super.size = const FlexSize(1.0),
-  super.bounds = LayoutBounds.none,
-  super.axis = LayoutAxis.horizontal,
-  super.mainAlignment = LayoutAlign.center,
-  super.crossAlignment = LayoutCrossAlign.center,
+  super.bounds = .none,
+  super.axis = .horizontal,
+  super.mainAlignment = .center,
+  super.crossAlignment = .center,
   super.spacing = 2.0,
-  super.padding = EdgeInsets.zero,
+  super.padding = .zero,
   final List<LayoutWidgetItem> items = const [],
 }) extends LayoutNode {
   @override
-  String get defaultLabel => axis == LayoutAxis.horizontal ? 'Row Group' : 'Col Group';
+  String get defaultLabel => axis == .horizontal ? 'Row Group' : 'Col Group';
 
   @override
-  GroupContainer withSize(LayoutSize nextSize) => copyWith(size: nextSize);
-
-  @override
-  GroupContainer withBounds(LayoutBounds nextBounds) => copyWith(bounds: nextBounds);
-
-  @override
-  GroupContainer withName(String? nextName) {
-    final trimmed = nextName?.trim();
-    final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-    return GroupContainer(
-      id: id,
-      name: normalized,
-      size: size,
-      bounds: bounds,
-      axis: axis,
-      mainAlignment: mainAlignment,
-      crossAlignment: crossAlignment,
-      spacing: spacing,
-      padding: padding,
-      items: items,
-    );
-  }
-
-  @override
-  GroupContainer withAxis(LayoutAxis nextAxis) => copyWith(axis: nextAxis);
-
-  @override
-  GroupContainer withMainAlignment(LayoutAlign nextMainAlignment) =>
-      copyWith(mainAlignment: nextMainAlignment);
-
-  @override
-  GroupContainer withCrossAlignment(LayoutCrossAlign nextCrossAlignment) =>
-      copyWith(crossAlignment: nextCrossAlignment);
-
-  @override
-  GroupContainer withSpacing(double nextSpacing) => copyWith(spacing: nextSpacing);
-
-  @override
-  GroupContainer withPadding(EdgeInsets nextPadding) => copyWith(padding: nextPadding);
-
   GroupContainer copyWith({
+    String? name,
+    bool clearName = false,
     LayoutSize? size,
     LayoutBounds? bounds,
     LayoutAxis? axis,
@@ -299,7 +271,7 @@ final class const GroupContainer({
   }) {
     return GroupContainer(
       id: id,
-      name: name,
+      name: clearName ? null : (name ?? this.name),
       size: size ?? this.size,
       bounds: bounds ?? this.bounds,
       axis: axis ?? this.axis,
@@ -307,7 +279,7 @@ final class const GroupContainer({
       crossAlignment: crossAlignment ?? this.crossAlignment,
       spacing: spacing ?? this.spacing,
       padding: padding ?? this.padding,
-      items: items != null ? List.unmodifiable(items) : this.items,
+      items: items != null ? List.unmodifiableOf(items) : this.items,
     );
   }
 
@@ -322,38 +294,19 @@ final class const GroupContainer({
     'mainAlignment': mainAlignment.name,
     'crossAlignment': crossAlignment.name,
     if (spacing != 2.0) 'spacing': spacing,
-    if (padding != EdgeInsets.zero)
-      'padding': [padding.left, padding.top, padding.right, padding.bottom],
+    if (padding != .zero) 'padding': [padding.left, padding.top, padding.right, padding.bottom],
     'items': [for (final item in items) item.toJson()],
   };
 
   static GroupContainer? tryFromJson(dynamic json) {
     if (json is! Map) return null;
-    final id = json['id'] is String && (json['id'] as String).isNotEmpty
-        ? json['id'] as String
-        : nextLayoutId('g');
-    _bumpLayoutIdCounter(id);
-    final rawName = json['name'];
-    final name = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : null;
-    final axis =
-        LayoutAxis.values.where((a) => a.name == json['axis']).firstOrNull ?? LayoutAxis.horizontal;
-    final mainAlignment =
-        LayoutAlign.values.where((a) => a.name == json['mainAlignment']).firstOrNull ??
-        LayoutAlign.center;
-    final crossAlignment =
-        LayoutCrossAlign.values.where((a) => a.name == json['crossAlignment']).firstOrNull ??
-        LayoutCrossAlign.center;
-    final spacing = (json['spacing'] is num)
-        ? (json['spacing'] as num).toDouble().clamp(0.0, 64.0)
-        : 2.0;
-    final size = LayoutSize.fromJson(json['size']);
-    final bounds = LayoutBounds.fromJson(json['bounds']);
-
-    var padding = EdgeInsets.zero;
-    if (json['padding'] is List && (json['padding'] as List).length == 4) {
-      final p = (json['padding'] as List).map((v) => v is num ? v.toDouble() : 0.0).toList();
-      padding = EdgeInsets.fromLTRB(p[0], p[1], p[2], p[3]);
-    }
+    final base = LayoutNode._parseBaseJson(
+      json,
+      idPrefix: 'g',
+      defaultMainAlignment: .center,
+      defaultCrossAlignment: .center,
+      defaultSpacing: 2.0,
+    );
 
     final parsedItems = <LayoutWidgetItem>[];
     if (json['items'] is List) {
@@ -364,16 +317,16 @@ final class const GroupContainer({
     }
 
     return GroupContainer(
-      id: id,
-      name: name,
-      size: size,
-      bounds: bounds,
-      axis: axis,
-      mainAlignment: mainAlignment,
-      crossAlignment: crossAlignment,
-      spacing: spacing,
-      padding: padding,
-      items: List.unmodifiable(parsedItems),
+      id: base.id,
+      name: base.name,
+      size: base.size,
+      bounds: base.bounds,
+      axis: base.axis,
+      mainAlignment: base.mainAlignment,
+      crossAlignment: base.crossAlignment,
+      spacing: base.spacing,
+      padding: base.padding,
+      items: List.unmodifiableOf(parsedItems),
     );
   }
 
@@ -408,42 +361,42 @@ final class const GroupContainer({
 }
 
 /// Direction along which a container lays out its children.
-enum const LayoutAxis(final String label) {
+enum LayoutAxis(final String label) {
   horizontal('Horizontal'),
   vertical('Vertical');
 
-  LayoutAxis get opposite =>
-      this == LayoutAxis.horizontal ? LayoutAxis.vertical : LayoutAxis.horizontal;
+  LayoutAxis get opposite => this == .horizontal ? .vertical : .horizontal;
 }
 
 /// Main-axis alignment for children inside a [LayoutNode] container.
-enum const LayoutAlign(final String label) {
+enum LayoutAlign(final String label) {
   start('Start'),
   center('Center'),
   end('End'),
   spaceBetween('Space Between');
 
   MainAxisAlignment get mainAxis => switch (this) {
-    LayoutAlign.start => MainAxisAlignment.start,
-    LayoutAlign.center => MainAxisAlignment.center,
-    LayoutAlign.end => MainAxisAlignment.end,
-    LayoutAlign.spaceBetween => MainAxisAlignment.spaceBetween,
+    .start => .start,
+    .center => .center,
+    .end => .end,
+    .spaceBetween => .spaceBetween,
   };
 }
 
-/// Cross-axis alignment for children inside a [LayoutNode] container
-/// (vertical alignment on a horizontal Row; horizontal alignment on a vertical Column).
-enum const LayoutCrossAlign(final String label) {
+/// Cross-axis alignment for children inside a [LayoutNode] container.
+///
+/// Controls vertical alignment on a horizontal row and horizontal alignment on a vertical column.
+enum LayoutCrossAlign(final String label) {
   start('Start'),
   center('Center'),
   end('End'),
   stretch('Stretch');
 
   CrossAxisAlignment get crossAxis => switch (this) {
-    LayoutCrossAlign.start => CrossAxisAlignment.start,
-    LayoutCrossAlign.center => CrossAxisAlignment.center,
-    LayoutCrossAlign.end => CrossAxisAlignment.end,
-    LayoutCrossAlign.stretch => CrossAxisAlignment.stretch,
+    .start => .start,
+    .center => .center,
+    .end => .end,
+    .stretch => .stretch,
   };
 }
 
@@ -461,12 +414,7 @@ class const LayoutBounds({
 
   /// Creates bounds with minimum values clamped to `0..2000`, maximum values clamped to `0..4000`,
   /// and `max >= min` enforced on each axis.
-  factory LayoutBounds.clamped({
-    double? minWidth,
-    double? maxWidth,
-    double? minHeight,
-    double? maxHeight,
-  }) {
+  factory clamped({double? minWidth, double? maxWidth, double? minHeight, double? maxHeight}) {
     ({double? min, double? max}) clampAxis(double? minVal, double? maxVal) {
       final cMin = minVal?.clamp(0.0, 2000.0);
       final cMax = maxVal == null ? null : math.max(cMin ?? 0.0, maxVal.clamp(0.0, 4000.0));
@@ -487,10 +435,10 @@ class const LayoutBounds({
       minWidth == null && maxWidth == null && minHeight == null && maxHeight == null;
 
   /// Minimum bound along [axis], or `null` if unset.
-  double? minFor(LayoutAxis axis) => axis == LayoutAxis.horizontal ? minWidth : minHeight;
+  double? minFor(LayoutAxis axis) => axis == .horizontal ? minWidth : minHeight;
 
   /// Maximum bound along [axis], or `null` if unset.
-  double? maxFor(LayoutAxis axis) => axis == LayoutAxis.horizontal ? maxWidth : maxHeight;
+  double? maxFor(LayoutAxis axis) => axis == .horizontal ? maxWidth : maxHeight;
 
   /// Clamps [extent] to this object's minimum/maximum along [axis], falling back to [defaultMin]
   /// when no explicit minimum is set.
@@ -514,9 +462,10 @@ class const LayoutBounds({
     return (min: rawMin, max: rawMax != null ? math.max(rawMin, rawMax) : double.infinity);
   }
 
-  /// Resolves effective [BoxConstraints] for a root node within [parentConstraints], clamping
-  /// bounds so the child never overflows [parentConstraints] and preserving tightness on axes
-  /// where [parentConstraints] is tight.
+  /// Resolves effective [BoxConstraints] for a root node within [parentConstraints].
+  ///
+  /// Clamps bounds so the child never overflows [parentConstraints] and preserves tightness on
+  /// axes where [parentConstraints] is tight.
   BoxConstraints resolveBoxConstraints(BoxConstraints parentConstraints) {
     ({double min, double max}) resolveAxis(LayoutAxis axis, double pMin, double pMax) {
       final range = resolveAxisRange(axis, limit: pMax);
@@ -527,16 +476,8 @@ class const LayoutBounds({
       return (min: minVal, max: math.max(minVal, range.max));
     }
 
-    final width = resolveAxis(
-      LayoutAxis.horizontal,
-      parentConstraints.minWidth,
-      parentConstraints.maxWidth,
-    );
-    final height = resolveAxis(
-      LayoutAxis.vertical,
-      parentConstraints.minHeight,
-      parentConstraints.maxHeight,
-    );
+    final width = resolveAxis(.horizontal, parentConstraints.minWidth, parentConstraints.maxWidth);
+    final height = resolveAxis(.vertical, parentConstraints.minHeight, parentConstraints.maxHeight);
     return BoxConstraints(
       minWidth: width.min,
       maxWidth: width.max,
@@ -546,20 +487,9 @@ class const LayoutBounds({
   }
 
   /// Returns a copy with [axis] bounds replaced and clamped so `max >= min`.
-  LayoutBounds withAxis(LayoutAxis axis, {double? min, double? max}) =>
-      axis == LayoutAxis.horizontal
-      ? LayoutBounds.clamped(
-          minWidth: min,
-          maxWidth: max,
-          minHeight: minHeight,
-          maxHeight: maxHeight,
-        )
-      : LayoutBounds.clamped(
-          minWidth: minWidth,
-          maxWidth: maxWidth,
-          minHeight: min,
-          maxHeight: max,
-        );
+  LayoutBounds withAxis(LayoutAxis axis, {double? min, double? max}) => axis == .horizontal
+      ? .clamped(minWidth: min, maxWidth: max, minHeight: minHeight, maxHeight: maxHeight)
+      : .clamped(minWidth: minWidth, maxWidth: maxWidth, minHeight: min, maxHeight: max);
 
   Map<String, dynamic> toJson() => {
     if (minWidth != null) 'minWidth': minWidth,
@@ -569,8 +499,8 @@ class const LayoutBounds({
   };
 
   static LayoutBounds fromJson(dynamic json) {
-    if (json is! Map) return LayoutBounds.none;
-    return LayoutBounds.clamped(
+    if (json is! Map) return .none;
+    return .clamped(
       minWidth: _readNum(json['minWidth']),
       maxWidth: _readNum(json['maxWidth']),
       minHeight: _readNum(json['minHeight']),
@@ -602,21 +532,15 @@ sealed class const LayoutSize() {
   static LayoutSize fromJson(dynamic json) {
     if (json is! Map) return const FlexSize(1.0);
     return switch (json['type']) {
-      'fixed' => FixedSize(
-        (json['pixels'] is num) ? (json['pixels'] as num).toDouble().clamp(16.0, 4000.0) : 160.0,
-      ),
+      'fixed' => FixedSize(_readNum(json['pixels'])?.clamp(16.0, 4000.0) ?? 160.0),
       'fit' => const FitContentSize(),
-      _ => FlexSize(
-        (json['weight'] is num) ? (json['weight'] as num).toDouble().clamp(0.01, 100.0) : 1.0,
-      ),
+      _ => FlexSize(_readNum(json['weight'])?.clamp(0.01, 100.0) ?? 1.0),
     };
   }
 }
 
 /// Proportional share of remaining space inside a [SplitContainer].
 final class const FlexSize(final double weight) extends LayoutSize {
-  FlexSize copyWith({double? weight}) => FlexSize(weight ?? this.weight);
-
   @override
   String get shortLabel => '${weight.toStringAsFixed(1)}fr';
 
@@ -632,8 +556,6 @@ final class const FlexSize(final double weight) extends LayoutSize {
 
 /// Fixed pixel size inside a [SplitContainer] (still resizable via drag handles).
 final class const FixedSize(final double pixels) extends LayoutSize {
-  FixedSize copyWith({double? pixels}) => FixedSize(pixels ?? this.pixels);
-
   @override
   String get shortLabel => '${pixels.round()}px';
 
@@ -672,12 +594,8 @@ sealed class const LayoutWidgetSize() {
   static LayoutWidgetSize? tryFromJson(dynamic json) {
     if (json is! Map) return null;
     return switch (json['type']) {
-      'fill' => WidgetFillSize(
-        (json['weight'] is num) ? (json['weight'] as num).toDouble().clamp(0.01, 100.0) : 1.0,
-      ),
-      'fixed' => WidgetFixedSize(
-        (json['pixels'] is num) ? (json['pixels'] as num).toDouble().clamp(16.0, 4000.0) : 120.0,
-      ),
+      'fill' => WidgetFillSize(_readNum(json['weight'])?.clamp(0.01, 100.0) ?? 1.0),
+      'fixed' => WidgetFixedSize(_readNum(json['pixels'])?.clamp(16.0, 4000.0) ?? 120.0),
       _ => null,
     };
   }

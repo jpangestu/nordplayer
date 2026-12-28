@@ -1,41 +1,38 @@
-import 'package:material_ui/material_ui.dart' hide LayoutWidgetBuilder;
+import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
 
-/// Renders a live, non-editable Title Bar strip pinned at the top of the Shell canvas preview
-/// (reflecting unsaved Title Bar edits in real time).
-class const ShellPinnedTitleBarPreview({
+/// Renders a live, non-editable embedded [LayoutTreeView] preview (such as the pinned Title Bar,
+/// Sidebar, or Player Bar inside the Shell canvas), reflecting unsaved drafts in real time.
+class const ShellEmbeddedPreview({
   super.key,
   required final LayoutNode root,
-  required final LayoutWidgetBuilder widgetBuilder,
+  required final LayoutItemBuilder widgetBuilder,
   required final bool interactive,
+  final BoxBorder? border,
+  final bool repaintBoundary = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-
-    return RepaintBoundary(
-      child: ClipRect(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainer,
-            border: Border(bottom: BorderSide(color: colorScheme.outlineVariant, width: 1)),
-          ),
-          child: IgnorePointer(
-            ignoring: !interactive,
-            child: Material(
-              type: MaterialType.transparency,
-              child: LayoutTreeView(
-                root: root,
-                widgetBuilder: widgetBuilder,
-                dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-              ),
-            ),
+    final content = ClipRect(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainer,
+          border: border ?? .all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
+        child: IgnorePointer(
+          ignoring: !interactive,
+          child: Material(
+            type: .transparency,
+            child: LayoutTreeView(root: root, widgetBuilder: widgetBuilder),
           ),
         ),
       ),
     );
+
+    return repaintBoundary ? RepaintBoundary(child: content) : content;
   }
 }
 
@@ -51,57 +48,26 @@ class const ShellPanelPreview({
   required final ShellPanelType? panelType,
   required final String fallbackLabel,
   required final LayoutNode sidebarRoot,
-  required final LayoutWidgetBuilder sidebarWidgetBuilder,
+  required final LayoutItemBuilder sidebarWidgetBuilder,
   required final LayoutNode playerBarRoot,
-  required final LayoutWidgetBuilder playerBarWidgetBuilder,
+  required final LayoutItemBuilder playerBarWidgetBuilder,
   required final bool isPreview,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (panelType) {
-      ShellPanelType.sidebar => _ShellEmbeddedLayoutPreview(
+      .sidebar => ShellEmbeddedPreview(
         root: sidebarRoot,
         widgetBuilder: sidebarWidgetBuilder,
         interactive: isPreview,
       ),
-      ShellPanelType.playerBar => _ShellEmbeddedLayoutPreview(
+      .playerBar => ShellEmbeddedPreview(
         root: playerBarRoot,
         widgetBuilder: playerBarWidgetBuilder,
         interactive: isPreview,
       ),
-      ShellPanelType.content || null => _ShellPlaceholderCard(label: fallbackLabel),
+      .content || null => _ShellPlaceholderCard(label: fallbackLabel),
     };
-  }
-}
-
-class const _ShellEmbeddedLayoutPreview({
-  required final LayoutNode root,
-  required final LayoutWidgetBuilder widgetBuilder,
-  required final bool interactive,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return ClipRect(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainer,
-          border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-        ),
-        child: IgnorePointer(
-          ignoring: !interactive,
-          child: Material(
-            type: MaterialType.transparency,
-            child: LayoutTreeView(
-              root: root,
-              widgetBuilder: widgetBuilder,
-              dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -113,14 +79,14 @@ class const _ShellPlaceholderCard({required final String label}) extends Statele
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
-        border: Border.all(color: colorScheme.outlineVariant),
+        border: .all(color: colorScheme.outlineVariant),
       ),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(12),
+      alignment: .center,
+      padding: const .all(12),
       child: FittedBox(
-        fit: BoxFit.scaleDown,
+        fit: .scaleDown,
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Icon(editorWidgetIcon, size: 15, color: colorScheme.onSurfaceVariant),
             const SizedBox(width: 8),

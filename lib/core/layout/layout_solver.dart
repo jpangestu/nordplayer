@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:nordplayer/core/layout/layout_node.dart';
 
-/// Pure Dart space solver for [SplitContainer].
+/// Solves pixel extents for every pane inside a [SplitContainer].
 ///
 /// Given [availableExtent] (already excluding inter-pane spacing), the [axis] of the split,
 /// each pane's [sizes] and [bounds], and the pre-measured [fitExtents] for any [FitContentSize]
@@ -135,8 +135,8 @@ bool canResizeDivider(LayoutSize first, LayoutSize second) {
   required LayoutAxis axis,
   required LayoutSize firstSize,
   required LayoutSize secondSize,
-  LayoutBounds firstBounds = LayoutBounds.none,
-  LayoutBounds secondBounds = LayoutBounds.none,
+  LayoutBounds firstBounds = .none,
+  LayoutBounds secondBounds = .none,
   required double firstExtent,
   required double secondExtent,
   required double deltaPixels,
@@ -171,22 +171,13 @@ bool canResizeDivider(LayoutSize first, LayoutSize second) {
         newW2 = minFlexWeight;
         newW1 = math.max(minFlexWeight, combinedWeight - newW2);
       }
-      return (
-        first: f1.copyWith(weight: _round2(newW1)),
-        second: f2.copyWith(weight: _round2(newW2)),
-      );
+      return (first: FlexSize(_round2(newW1)), second: FlexSize(_round2(newW2)));
     }(),
-    (FixedSize x1, FlexSize f2) => (
-      first: x1.copyWith(pixels: targetFirst.roundToDouble()),
-      second: f2,
-    ),
-    (FlexSize f1, FixedSize x2) => (
-      first: f1,
-      second: x2.copyWith(pixels: targetSecond.roundToDouble()),
-    ),
-    (FixedSize x1, FixedSize x2) => (
-      first: x1.copyWith(pixels: targetFirst.roundToDouble()),
-      second: x2.copyWith(pixels: targetSecond.roundToDouble()),
+    (FixedSize(), FlexSize f2) => (first: FixedSize(targetFirst.roundToDouble()), second: f2),
+    (FlexSize f1, FixedSize()) => (first: f1, second: FixedSize(targetSecond.roundToDouble())),
+    (FixedSize(), FixedSize()) => (
+      first: FixedSize(targetFirst.roundToDouble()),
+      second: FixedSize(targetSecond.roundToDouble()),
     ),
     _ => (first: firstSize, second: secondSize),
   };

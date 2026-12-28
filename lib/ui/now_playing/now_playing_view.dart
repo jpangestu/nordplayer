@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,6 +8,7 @@ import 'package:nordplayer/core/native_window/native_window.dart';
 import 'package:nordplayer/routing/router.dart';
 import 'package:nordplayer/ui/now_playing/lyrics/lyrics_pane.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
+import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_widgets.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_widgets.dart';
@@ -35,13 +35,13 @@ class const NowPlayingView({super.key, final String returnLocation = Routes.libr
     final widgetBuilder = NowPlayingWidgetBuilder(onClose: closeView);
 
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): closeView},
+      bindings: {const SingleActivator(.escape): closeView},
       child: Focus(
         autofocus: true,
         // Absorb hits on empty transparent areas so clicks do not fall through to ModalRoute's
         // non-dismissible ModalBarrier (which calls SystemSound.play(SystemSoundType.alert)).
         child: Listener(
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           child: Stack(
             children: [
               const Positioned.fill(child: DragToMoveArea(child: SizedBox.expand())),
@@ -49,7 +49,6 @@ class const NowPlayingView({super.key, final String returnLocation = Routes.libr
                 child: LayoutTreeView(
                   root: layoutRoot,
                   widgetBuilder: widgetBuilder.build,
-                  dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
                   hiddenWidgetTypes: showLyrics ? const {} : _hiddenLyricsSet,
                 ),
               ),
@@ -73,79 +72,49 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
     final widgetType = NowPlayingWidgetType.tryFromName(item.type);
     if (widgetType == null) return const SizedBox.shrink();
 
+    final shared = buildSharedPlaybackWidget(item, ctx, previewOnly: previewOnly);
+    if (shared != null) return shared;
+
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final textAlign = switch (ctx.group.crossAlignment) {
-      LayoutCrossAlign.center => TextAlign.center,
-      LayoutCrossAlign.end => TextAlign.right,
-      _ => TextAlign.left,
+    final TextAlign textAlign = switch (ctx.group.crossAlignment) {
+      .center => .center,
+      .end => .right,
+      _ => .left,
     };
 
-    switch (widgetType) {
-      case NowPlayingWidgetType.albumArt:
+    return switch (widgetType) {
+      .albumArt => () {
         final art = WiredAlbumArt(previewOnly: previewOnly, cornerRadius: 8.0, showShadow: true);
-        final hasBoundedMain = ctx.isHorizontalGroup ? ctx.hasBoundedWidth : ctx.hasBoundedHeight;
-        return hasBoundedMain ? Flexible(child: art) : art;
-      case NowPlayingWidgetType.trackTitle:
-        return _wrapFlexibleHorizontal(
-          WiredTrackTitle(
-            previewOnly: previewOnly,
-            idleTitle: 'Nothing Playing',
-            textAlign: textAlign,
-            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+        return ctx.hasBoundedMain ? Flexible(child: art) : art;
+      }(),
+      .trackTitle => ctx.wrapFlexibleHorizontal(
+        WiredTrackTitle(
+          previewOnly: previewOnly,
+          idleTitle: 'Nothing Playing',
+          textAlign: textAlign,
+          style: theme.textTheme.titleLarge?.copyWith(fontWeight: .w700, height: 1.2),
+        ),
+      ),
+      .trackArtist => ctx.wrapFlexibleHorizontal(
+        WiredTrackArtist(
+          previewOnly: previewOnly,
+          textAlign: textAlign,
+          style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+        ),
+      ),
+      .trackAlbum => ctx.wrapFlexibleHorizontal(
+        WiredTrackAlbum(
+          previewOnly: previewOnly,
+          textAlign: textAlign,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.72),
           ),
-          ctx,
-        );
-      case NowPlayingWidgetType.trackArtist:
-        return _wrapFlexibleHorizontal(
-          WiredTrackArtist(
-            previewOnly: previewOnly,
-            textAlign: textAlign,
-            style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-          ctx,
-        );
-      case NowPlayingWidgetType.trackAlbum:
-        return _wrapFlexibleHorizontal(
-          WiredTrackAlbum(
-            previewOnly: previewOnly,
-            textAlign: textAlign,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.72),
-            ),
-          ),
-          ctx,
-        );
-      case NowPlayingWidgetType.favorite:
-        return WiredFavoriteButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.shuffle:
-        return WiredShuffleButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.previous:
-        return WiredPreviousButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.playPause:
-        return WiredPlayPauseButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.next:
-        return WiredNextButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.repeat:
-        return WiredRepeatButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.progressBar:
-        final bar = WiredProgressBar(previewOnly: previewOnly);
-        if (ctx.isHorizontalGroup) {
-          if (item.size != null) return bar;
-          return ctx.hasBoundedWidth ? Expanded(child: bar) : SizedBox(width: 240.0, child: bar);
-        }
-        return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : 240.0, child: bar);
-      case NowPlayingWidgetType.volumeSlider:
-        final expandTrack = ctx.isHorizontalGroup
-            ? item.size != null
-            : ctx.group.crossAlignment == LayoutCrossAlign.stretch;
-        final slider = WiredVolumeSlider(previewOnly: previewOnly, expandTrack: expandTrack);
-        return expandTrack ? slider : _wrapFlexibleHorizontal(slider, ctx);
-      case NowPlayingWidgetType.hoverVolume:
-        return WiredHoverVolumeButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.lyricsToggle:
-        return _NowPlayingLyricsToggleButton(previewOnly: previewOnly);
-      case NowPlayingWidgetType.lyrics:
+        ),
+      ),
+      .hoverVolume => WiredHoverVolumeButton(previewOnly: previewOnly),
+      .lyricsToggle => _NowPlayingLyricsToggleButton(previewOnly: previewOnly),
+      .lyrics => () {
         final panel = LyricsPane(previewOnly: previewOnly);
         if (ctx.isHorizontalGroup) {
           return ctx.hasBoundedWidth
@@ -155,23 +124,20 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
         return ctx.hasBoundedHeight
             ? Expanded(child: panel)
             : SizedBox(height: 240.0, child: panel);
-      case NowPlayingWidgetType.closeNowPlaying:
-        return NowPlayingToggleButton(isExpanded: true, onPressed: previewOnly ? () {} : onClose);
-      case NowPlayingWidgetType.windowControls:
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: defaultTitleBarHeight),
-          child: TitleBarWindowControls(interactive: !previewOnly),
-        );
-      case NowPlayingWidgetType.performanceIndicator:
-        return _wrapFlexibleHorizontal(
-          IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarPerformanceIndicator()),
-          ctx,
-        );
-    }
-  }
-
-  Widget _wrapFlexibleHorizontal(Widget child, LayoutWidgetRenderContext ctx) {
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: child) : child;
+      }(),
+      .closeNowPlaying => NowPlayingToggleButton(
+        isExpanded: true,
+        onPressed: previewOnly ? () {} : onClose,
+      ),
+      .windowControls => ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: defaultTitleBarHeight),
+        child: TitleBarWindowControls(interactive: !previewOnly),
+      ),
+      .performanceIndicator => ctx.wrapFlexibleHorizontal(
+        IgnorePointer(ignoring: !ctx.isEditing, child: const TitleBarPerformanceIndicator()),
+      ),
+      _ => const SizedBox.shrink(),
+    };
   }
 }
 

@@ -8,7 +8,7 @@ class const EditorRightBar({
   super.key,
   required final LayoutZone zone,
   required final LayoutNode root,
-  required final LayoutNode? selectedNode,
+  required final LayoutNode selectedNode,
   final LayoutWidgetLocation? selectedWidget,
   required final LayoutEditController controller,
   final bool isPreview = false,
@@ -16,11 +16,8 @@ class const EditorRightBar({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final node = selectedNode;
-    final isRoot = node != null && node.id == root.id;
+    final colorScheme = Theme.of(context).colorScheme;
+    final isRoot = selectedNode.id == root.id;
     final enabled = !isPreview;
 
     return Container(
@@ -30,13 +27,13 @@ class const EditorRightBar({
         border: Border(left: BorderSide(color: colorScheme.outlineVariant)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           const EditorPanelHeader(title: 'INSPECTOR'),
           Expanded(
             child: selectedWidget != null
                 ? ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
+                    padding: const .fromLTRB(12, 2, 12, 16),
                     children: [
                       _WidgetInspector(
                         zone: zone,
@@ -46,29 +43,19 @@ class const EditorRightBar({
                       ),
                     ],
                   )
-                : node == null
-                ? Center(
-                    child: Text(
-                      'Select a container or widget',
-                      style: textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w400,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
+                    padding: const .fromLTRB(12, 2, 12, 16),
                     children: [
                       _HeaderSection(
                         root: root,
-                        node: node,
+                        node: selectedNode,
                         isRoot: isRoot,
                         controller: controller,
                         enabled: enabled,
                       ),
                       _ActionsSection(
                         root: root,
-                        node: node,
+                        node: selectedNode,
                         isRoot: isRoot,
                         controller: controller,
                         enabled: enabled,
@@ -76,12 +63,12 @@ class const EditorRightBar({
                       if (!isRoot)
                         _SizingSection(
                           root: root,
-                          node: node,
+                          node: selectedNode,
                           controller: controller,
                           enabled: enabled,
                         ),
-                      _BoundsSection(node: node, controller: controller, enabled: enabled),
-                      _LayoutSection(node: node, controller: controller, enabled: enabled),
+                      _BoundsSection(node: selectedNode, controller: controller, enabled: enabled),
+                      _LayoutSection(node: selectedNode, controller: controller, enabled: enabled),
                     ],
                   ),
           ),
@@ -107,13 +94,18 @@ class const _WidgetInspector({
     final index = location.index;
     final count = group.items.length;
     final label = zone.labelForWidget(item.type);
-    final isHorizontal = group.axis == LayoutAxis.horizontal;
+    final isHorizontal = group.axis == .horizontal;
     final groupTag = '${isHorizontal ? 'Row' : 'Col'} · ${group.size.shortLabel}';
     final isRequired = controller.isWidgetTypeRequired(item.type);
     final canRemove = controller.canRemoveWidget(item.id);
+    final _WidgetSizeMode sizeMode = switch (item.size) {
+      null => .auto,
+      WidgetFillSize() => .fill,
+      WidgetFixedSize() => .fixed,
+    };
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(
           height: 20,
@@ -124,9 +116,8 @@ class const _WidgetInspector({
               Expanded(
                 child: Text(
                   'Widget',
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  overflow: .ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: .w600),
                 ),
               ),
               EditorIconButton(
@@ -139,20 +130,19 @@ class const _WidgetInspector({
         ),
         const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const .symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.35)),
+            borderRadius: .circular(5),
+            border: .all(color: colorScheme.tertiary.withValues(alpha: 0.35)),
           ),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   label,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  overflow: .ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: .w600),
                 ),
               ),
               const SizedBox(width: 6),
@@ -187,17 +177,17 @@ class const _WidgetInspector({
               waitDuration: const Duration(milliseconds: 400),
               child: Material(
                 color: colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: .circular(5),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: .circular(5),
                   onTap: () => controller.selectNode(group.id),
                   hoverColor: colorScheme.primary.withValues(alpha: 0.08),
                   child: Container(
                     height: 30,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const .symmetric(horizontal: 8),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
+                      borderRadius: .circular(5),
+                      border: .all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
                     ),
                     child: Row(
                       children: [
@@ -206,7 +196,7 @@ class const _WidgetInspector({
                         Expanded(
                           child: Text(
                             group.displayName,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: Theme.of(context).textTheme.labelMedium
                                 ?.copyWith(color: colorScheme.onSurface),
                           ),
@@ -238,30 +228,21 @@ class const _WidgetInspector({
           title: 'Sizing',
           children: [
             InspectorSegmentedControl<_WidgetSizeMode>(
-              value: switch (item.size) {
-                null => _WidgetSizeMode.auto,
-                WidgetFillSize() => _WidgetSizeMode.fill,
-                WidgetFixedSize() => _WidgetSizeMode.fixed,
-              },
+              value: sizeMode,
               enabled: enabled,
               options: const [
-                InspectorSegmentOption(value: _WidgetSizeMode.auto, label: 'Auto'),
-                InspectorSegmentOption(value: _WidgetSizeMode.fill, label: 'Fill'),
-                InspectorSegmentOption(value: _WidgetSizeMode.fixed, label: 'Fixed'),
+                InspectorSegmentOption(value: .auto, label: 'Auto'),
+                InspectorSegmentOption(value: .fill, label: 'Fill'),
+                InspectorSegmentOption(value: .fixed, label: 'Fixed'),
               ],
               onChanged: (nextMode) {
-                final currentMode = switch (item.size) {
-                  null => _WidgetSizeMode.auto,
-                  WidgetFillSize() => _WidgetSizeMode.fill,
-                  WidgetFixedSize() => _WidgetSizeMode.fixed,
-                };
-                if (nextMode == currentMode) return;
+                if (nextMode == sizeMode) return;
                 controller.updateWidget(
                   item.id,
                   (w) => w.withSize(switch (nextMode) {
-                    _WidgetSizeMode.auto => null,
-                    _WidgetSizeMode.fill => const WidgetFillSize(1.0),
-                    _WidgetSizeMode.fixed => const WidgetFixedSize(160.0),
+                    .auto => null,
+                    .fill => const WidgetFillSize(1.0),
+                    .fixed => const WidgetFixedSize(160.0),
                   }),
                 );
               },
@@ -364,16 +345,6 @@ class const _WidgetInspector({
   }
 }
 
-extension on LayoutEditController {
-  void _update<T extends LayoutNode>(
-    String nodeId,
-    T Function(T node) transform, {
-    Object? coalesceKey,
-  }) {
-    updateNode(nodeId, (n) => transform(n as T), coalesceKey: coalesceKey);
-  }
-}
-
 // ====== Header ===================================================================================
 
 class const _HeaderSection({
@@ -389,7 +360,7 @@ class const _HeaderSection({
     final parent = isRoot ? null : LayoutOps.parentOf(root, node.id);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(
           height: 20,
@@ -400,9 +371,8 @@ class const _HeaderSection({
               Expanded(
                 child: Text(
                   node is SplitContainer ? 'Split Container' : 'Group Container',
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  overflow: .ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: .w600),
                 ),
               ),
               if (parent != null)
@@ -439,8 +409,8 @@ class const _ActionsSection({
   @override
   Widget build(BuildContext context) {
     final parent = isRoot ? null : LayoutOps.parentOf(root, node.id);
-    final canSplitRow = controller.canSplit(node.id, LayoutAxis.horizontal);
-    final canSplitCol = controller.canSplit(node.id, LayoutAxis.vertical);
+    final canSplitRow = controller.canSplit(node.id, .horizontal);
+    final canSplitCol = controller.canSplit(node.id, .vertical);
     final canDelete = controller.canRemoveNode(node.id);
     final canNest = parent != null && controller.canSplit(node.id, parent.axis, nest: true);
     final canUnwrap = parent != null && controller.canUnwrapNode(node.id);
@@ -466,7 +436,7 @@ class const _ActionsSection({
                 label: 'Split Row',
                 tooltip: enabled && !canSplitRow ? 'Maximum nesting depth reached' : null,
                 onPressed: enabled && canSplitRow
-                    ? () => controller.splitNode(node.id, axis: LayoutAxis.horizontal)
+                    ? () => controller.splitNode(node.id, axis: .horizontal)
                     : null,
               ),
             ),
@@ -477,7 +447,7 @@ class const _ActionsSection({
                 label: 'Split Col',
                 tooltip: enabled && !canSplitCol ? 'Maximum nesting depth reached' : null,
                 onPressed: enabled && canSplitCol
-                    ? () => controller.splitNode(node.id, axis: LayoutAxis.vertical)
+                    ? () => controller.splitNode(node.id, axis: .vertical)
                     : null,
               ),
             ),
@@ -500,13 +470,11 @@ class const _ActionsSection({
             children: [
               Expanded(
                 child: InspectorActionButton(
-                  icon: parent.axis == LayoutAxis.horizontal
-                      ? LucideIcons.columns2
-                      : LucideIcons.rows2,
-                  label: parent.axis == LayoutAxis.horizontal ? 'Nest Row' : 'Nest Col',
+                  icon: parent.axis == .horizontal ? LucideIcons.columns2 : LucideIcons.rows2,
+                  label: parent.axis == .horizontal ? 'Nest Row' : 'Nest Col',
                   tooltip: enabled && !canNest
                       ? 'Maximum nesting depth reached'
-                      : 'Wrap in a nested ${parent.axis == LayoutAxis.horizontal ? 'Row' : 'Col'} Split while keeping this container\'s size',
+                      : 'Wrap in a nested ${parent.axis == .horizontal ? 'Row' : 'Col'} Split while keeping this container\'s size',
                   onPressed: enabled && canNest
                       ? () => controller.splitNode(node.id, axis: parent.axis, nest: true)
                       : null,
@@ -532,40 +500,39 @@ class const _ActionsSection({
             children: [
               Expanded(
                 child: InspectorActionButton(
-                  icon: split.axis == LayoutAxis.horizontal
+                  icon: split.axis == .horizontal
                       ? LucideIcons.alignHorizontalDistributeCenter
                       : LucideIcons.alignVerticalDistributeCenter,
                   label: 'Equalize',
                   tooltip: 'Reset flex children to equal sizes',
                   onPressed: canEqualize
-                      ? () => controller._update<SplitContainer>(
-                          split.id,
-                          (s) => s.copyWith(
+                      ? () => controller.updateNode(split.id, (n) {
+                          final s = n as SplitContainer;
+                          return s.copyWith(
                             children: [
                               for (final child in s.children)
-                                if (child.size case final FlexSize flex)
-                                  child.withSize(flex.copyWith(weight: 1.0))
-                                else
-                                  child,
+                                child.size is FlexSize
+                                    ? child.copyWith(size: const FlexSize(1.0))
+                                    : child,
                             ],
-                          ),
-                        )
+                          );
+                        })
                       : null,
                 ),
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: InspectorActionButton(
-                  icon: split.axis == LayoutAxis.horizontal
+                  icon: split.axis == .horizontal
                       ? LucideIcons.arrowLeftRight
                       : LucideIcons.arrowUpDown,
                   label: 'Reverse',
                   tooltip: 'Reverse child order',
                   onPressed: enabled && split.children.length >= 2
-                      ? () => controller._update<SplitContainer>(
-                          split.id,
-                          (s) => s.copyWith(children: s.children.reversed.toList()),
-                        )
+                      ? () => controller.updateNode(split.id, (n) {
+                          final s = n as SplitContainer;
+                          return s.copyWith(children: s.children.reversed.toList());
+                        })
                       : null,
                 ),
               ),
@@ -592,18 +559,18 @@ class const _SizingSection({
     final parent = LayoutOps.parentOf(root, node.id);
     final size = node.size;
     final bounds = node.bounds;
-    final mode = switch (size) {
-      FlexSize() => _SizeMode.flex,
-      FixedSize() => _SizeMode.fixed,
-      FitContentSize() => _SizeMode.fit,
+    final _SizeMode mode = switch (size) {
+      FlexSize() => .flex,
+      FixedSize() => .fixed,
+      FitContentSize() => .fit,
     };
 
     void updateSize(LayoutSize next, {Object? coalesceKey}) =>
-        controller.updateNode(node.id, (n) => n.withSize(next), coalesceKey: coalesceKey);
+        controller.updateNode(node.id, (n) => n.copyWith(size: next), coalesceKey: coalesceKey);
 
     final fixedLabel = switch (parent?.axis) {
-      LayoutAxis.horizontal => 'Width',
-      LayoutAxis.vertical => 'Height',
+      .horizontal => 'Width',
+      .vertical => 'Height',
       null => 'Size',
     };
 
@@ -614,18 +581,18 @@ class const _SizingSection({
           value: mode,
           enabled: enabled,
           options: const [
-            InspectorSegmentOption(value: _SizeMode.flex, label: 'Flex'),
-            InspectorSegmentOption(value: _SizeMode.fixed, label: 'Fixed'),
-            InspectorSegmentOption(value: _SizeMode.fit, label: 'Fit'),
+            InspectorSegmentOption(value: .flex, label: 'Flex'),
+            InspectorSegmentOption(value: .fixed, label: 'Fixed'),
+            InspectorSegmentOption(value: .fit, label: 'Fit'),
           ],
           onChanged: (nextMode) {
             if (nextMode == mode) return;
             updateSize(switch (nextMode) {
-              _SizeMode.flex => const FlexSize(1.0),
-              _SizeMode.fixed => FixedSize(
+              .flex => const FlexSize(1.0),
+              .fixed => FixedSize(
                 parent != null ? bounds.clampExtent(200.0, parent.axis, defaultMin: 16.0) : 200.0,
               ),
-              _SizeMode.fit => const FitContentSize(),
+              .fit => const FitContentSize(),
             });
           },
         ),
@@ -641,7 +608,7 @@ class const _SizingSection({
             step: 0.1,
             decimal: true,
             enabled: enabled,
-            onCommit: (v, key) => updateSize(size.copyWith(weight: v!), coalesceKey: key),
+            onCommit: (v, key) => updateSize(FlexSize(v!), coalesceKey: key),
           ),
         ] else if (size is FixedSize) ...[
           const SizedBox(height: 8),
@@ -652,7 +619,7 @@ class const _SizingSection({
             min: 16.0,
             max: 4000.0,
             enabled: enabled,
-            onCommit: (v, key) => updateSize(size.copyWith(pixels: v!), coalesceKey: key),
+            onCommit: (v, key) => updateSize(FixedSize(v!), coalesceKey: key),
           ),
         ],
       ],
@@ -670,19 +637,19 @@ class const _BoundsSection({
     final bounds = node.bounds;
 
     void updateBounds(LayoutBounds next, {Object? coalesceKey}) =>
-        controller.updateNode(node.id, (n) => n.withBounds(next), coalesceKey: coalesceKey);
+        controller.updateNode(node.id, (n) => n.copyWith(bounds: next), coalesceKey: coalesceKey);
 
     Widget axisBoundsRow(LayoutAxis axis) {
-      final isHorizontal = axis == LayoutAxis.horizontal;
+      final isHorizontal = axis == .horizontal;
       final label = isHorizontal ? 'Width' : 'Height';
       final suffix = isHorizontal ? 'w' : 'h';
       final minVal = bounds.minFor(axis);
       final maxVal = bounds.maxFor(axis);
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const .only(bottom: 4),
             child: Text(label, style: Theme.of(context).textTheme.labelMedium),
           ),
           Row(
@@ -731,14 +698,10 @@ class const _BoundsSection({
           ? EditorIconButton(
               icon: LucideIcons.rotateCcw,
               tooltip: 'Reset bounds',
-              onPressed: enabled ? () => updateBounds(LayoutBounds.none) : null,
+              onPressed: enabled ? () => updateBounds(.none) : null,
             )
           : null,
-      children: [
-        axisBoundsRow(LayoutAxis.horizontal),
-        const SizedBox(height: 8),
-        axisBoundsRow(LayoutAxis.vertical),
-      ],
+      children: [axisBoundsRow(.horizontal), const SizedBox(height: 8), axisBoundsRow(.vertical)],
     );
   }
 }
@@ -782,11 +745,15 @@ class _LayoutSectionState extends State<_LayoutSection> {
     final node = widget.node;
     final enabled = widget.enabled;
     final isSplit = node is SplitContainer;
-    final isHorizontal = node.axis == LayoutAxis.horizontal;
+    final isHorizontal = node.axis == .horizontal;
     final padding = node.padding;
 
     void updatePadding(EdgeInsets next, {Object? coalesceKey}) {
-      widget.controller.updateNode(node.id, (n) => n.withPadding(next), coalesceKey: coalesceKey);
+      widget.controller.updateNode(
+        node.id,
+        (n) => n.copyWith(padding: next),
+        coalesceKey: coalesceKey,
+      );
     }
 
     Widget padSide(String side, double value, EdgeInsets Function(double) apply) {
@@ -813,19 +780,19 @@ class _LayoutSectionState extends State<_LayoutSection> {
             enabled: enabled,
             options: [
               InspectorSegmentOption(
-                value: LayoutAxis.horizontal,
+                value: .horizontal,
                 label: 'Row',
-                icon: editorContainerAxisIcon(isSplit: isSplit, axis: LayoutAxis.horizontal),
+                icon: editorContainerAxisIcon(isSplit: isSplit, axis: .horizontal),
               ),
               InspectorSegmentOption(
-                value: LayoutAxis.vertical,
+                value: .vertical,
                 label: 'Col',
-                icon: editorContainerAxisIcon(isSplit: isSplit, axis: LayoutAxis.vertical),
+                icon: editorContainerAxisIcon(isSplit: isSplit, axis: .vertical),
               ),
             ],
             onChanged: (nextAxis) {
               if (nextAxis == node.axis) return;
-              widget.controller.updateNode(node.id, (n) => n.withAxis(nextAxis));
+              widget.controller.updateNode(node.id, (n) => n.copyWith(axis: nextAxis));
             },
           ),
         ),
@@ -836,7 +803,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             value: node.mainAlignment,
             enabled: enabled,
             options: [
-              for (final (value, hIcon, vIcon) in const [
+              for (final (LayoutAlign value, hIcon, vIcon) in const [
                 (
                   LayoutAlign.start,
                   LucideIcons.alignStartVertical,
@@ -862,7 +829,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             ],
             onChanged: (align) {
               if (align != node.mainAlignment) {
-                widget.controller.updateNode(node.id, (n) => n.withMainAlignment(align));
+                widget.controller.updateNode(node.id, (n) => n.copyWith(mainAlignment: align));
               }
             },
           ),
@@ -874,7 +841,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             value: node.crossAlignment,
             enabled: enabled,
             options: [
-              for (final (value, hIcon, vIcon) in const [
+              for (final (LayoutCrossAlign value, hIcon, vIcon) in const [
                 (
                   LayoutCrossAlign.start,
                   LucideIcons.alignStartHorizontal,
@@ -904,7 +871,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             ],
             onChanged: (align) {
               if (align != node.crossAlignment) {
-                widget.controller.updateNode(node.id, (n) => n.withCrossAlignment(align));
+                widget.controller.updateNode(node.id, (n) => n.copyWith(crossAlignment: align));
               }
             },
           ),
@@ -916,8 +883,11 @@ class _LayoutSectionState extends State<_LayoutSection> {
           value: node.spacing,
           max: 64.0,
           enabled: enabled,
-          onCommit: (v, key) =>
-              widget.controller.updateNode(node.id, (n) => n.withSpacing(v!), coalesceKey: key),
+          onCommit: (v, key) => widget.controller.updateNode(
+            node.id,
+            (n) => n.copyWith(spacing: v!),
+            coalesceKey: key,
+          ),
         ),
         const SizedBox(height: 10),
         SizedBox(
@@ -926,14 +896,14 @@ class _LayoutSectionState extends State<_LayoutSection> {
             children: [
               Text('Padding', style: Theme.of(context).textTheme.labelMedium),
               const Spacer(),
-              if (padding != EdgeInsets.zero) ...[
+              if (padding != .zero) ...[
                 EditorIconButton(
                   icon: LucideIcons.rotateCcw,
                   tooltip: 'Reset padding',
                   onPressed: enabled
                       ? () {
                           setState(() => _individualPadding = false);
-                          updatePadding(EdgeInsets.zero);
+                          updatePadding(.zero);
                         }
                       : null,
                 ),
@@ -948,7 +918,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
                         final next = !_individualPadding;
                         setState(() => _individualPadding = next);
                         if (!next && !_isUniformPadding(padding)) {
-                          updatePadding(EdgeInsets.all(padding.left));
+                          updatePadding(.all(padding.left));
                         }
                       }
                     : null,
@@ -964,7 +934,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             value: padding.left,
             max: 128.0,
             enabled: enabled,
-            onCommit: (v, key) => updatePadding(EdgeInsets.all(v!), coalesceKey: key),
+            onCommit: (v, key) => updatePadding(.all(v!), coalesceKey: key),
           )
         else ...[
           Row(

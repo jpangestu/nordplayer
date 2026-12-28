@@ -5,31 +5,13 @@ import 'dart:ui' show PointMode;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nordplayer/ui/layout_editor/canvas_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
-import 'package:nordplayer/ui/shared/popover.dart';
-
-/// Minimum and maximum simulated window dimensions supported by the layout editor.
-const double minSimulatedWindowWidth = 640.0;
-const double maxSimulatedWindowWidth = 3840.0;
-const double minSimulatedWindowHeight = 480.0;
-const double maxSimulatedWindowHeight = 2160.0;
-
-/// Simulated window dimensions for the layout editor canvas.
-enum const WindowSizePreset({required final String label, required final Size? size}) {
-  currentWindow(label: 'Current Window', size: null),
-  minimum(label: 'Minimum', size: Size(640, 480)),
-  defaultWindow(label: 'Default', size: Size(1080, 720)),
-  fhd(label: '1080p', size: Size(1920, 1080)),
-  qhd(label: '1440p', size: Size(2560, 1440));
-
-  Size resolve(Size windowSize) => size ?? windowSize;
-}
 
 /// Immutable zoom and pan state for a [CanvasViewport].
 @immutable
-class const CanvasViewportState({final double scale = 1.0, final Offset offset = Offset.zero}) {
+class const CanvasViewportState({final double scale = 1.0, final Offset offset = .zero}) {
   bool get canZoomIn => scale < CanvasViewportController.maxScale - 0.001;
   bool get canZoomOut => scale > CanvasViewportController.minScale + 0.001;
   int get zoomPercent => (scale * 100).round();
@@ -47,9 +29,8 @@ class const CanvasViewportState({final double scale = 1.0, final Offset offset =
 
 /// Controller for zooming and panning bounded layout content inside a [CanvasViewport].
 ///
-/// Tracks [viewportSize] (visible canvas area) separately from [contentSize] (the simulated layout
-/// dimensions) so fitting, centering, and pan clamping operate on the content independently of
-/// editor sidebars.
+/// Tracks viewport size separately from content size (the simulated layout dimensions) so
+/// fitting, centering, and pan clamping operate on the content independently of editor sidebars.
 class CanvasViewportController extends ChangeNotifier
     implements ValueListenable<CanvasViewportState> {
   static const double minScale = 0.15;
@@ -76,8 +57,8 @@ class CanvasViewportController extends ChangeNotifier
   ];
 
   CanvasViewportState _value = const CanvasViewportState();
-  Size _viewportSize = Size.zero;
-  Size _contentSize = Size.zero;
+  Size _viewportSize = .zero;
+  Size _contentSize = .zero;
   bool _fitOnNextMetrics = true;
   bool _resizeLocked = false;
   bool _notifyScheduled = false;
@@ -88,8 +69,6 @@ class CanvasViewportController extends ChangeNotifier
 
   double get scale => _value.scale;
   Offset get offset => _value.offset;
-  Size get viewportSize => _viewportSize;
-  Size get contentSize => _contentSize;
 
   Offset get _viewportCenter => Offset(_viewportSize.width / 2, _viewportSize.height / 2);
 
@@ -270,7 +249,7 @@ class CanvasViewportController extends ChangeNotifier
   /// Translates the canvas by [delta] viewport pixels, clamped to keep content reachable.
   void panBy(Offset delta) {
     _fitOnNextMetrics = false;
-    if (delta == Offset.zero) return;
+    if (delta == .zero) return;
     final nextOffset = _clampOffset(_value.offset + delta, _value.scale);
     if (nextOffset == _value.offset) return;
     _setValue(CanvasViewportState(scale: _value.scale, offset: nextOffset));
@@ -306,7 +285,7 @@ class CanvasViewportController extends ChangeNotifier
   }
 }
 
-enum const _FrameResizeEdge({
+enum _FrameResizeEdge({
   required final int dxSign,
   required final int dySign,
   required final MouseCursor cursor,
@@ -357,6 +336,12 @@ class _CanvasViewportState extends State<CanvasViewport> {
   static const double _edgeHitThickness = 10.0;
   static const double _cornerHitSize = 14.0;
   static const double _snapStep = 10.0;
+  static const List<_FrameResizeEdge> _cornerEdges = [
+    .topLeft,
+    .topRight,
+    .bottomLeft,
+    .bottomRight,
+  ];
 
   final _DotGridBuffers _gridBuffers = _DotGridBuffers();
 
@@ -368,10 +353,10 @@ class _CanvasViewportState extends State<CanvasViewport> {
 
   _FrameResizeEdge? _hoveredResizeEdge;
   _FrameResizeEdge? _activeResizeEdge;
-  Size _resizeStartSize = Size.zero;
-  Offset _resizeStartOffset = Offset.zero;
+  Size _resizeStartSize = .zero;
+  Offset _resizeStartOffset = .zero;
   double _resizeStartScale = 1.0;
-  Offset _resizeStartGlobal = Offset.zero;
+  Offset _resizeStartGlobal = .zero;
 
   bool get _isPanning => _panPointerId != null;
   bool get _isResizing => _activeResizeEdge != null;
@@ -422,7 +407,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
   }
 
   bool _handleHardwareKey(KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.space) return false;
+    if (event.logicalKey != .space) return false;
 
     if (event is KeyDownEvent) {
       if (_pointerInside && !_spacePressed && !isEditableTextFocused()) {
@@ -593,7 +578,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
             if (_hoveredResizeEdge == edge) setState(() => _hoveredResizeEdge = null);
           },
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onPanStart: (details) => _beginResize(edge, contentSize, details.globalPosition),
             onPanUpdate: (details) => _updateResize(details.globalPosition),
             onPanEnd: (_) => _endResize(),
@@ -615,7 +600,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
           height: vertical ? length : thickness,
           decoration: BoxDecoration(
             color: hot ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: .circular(999),
           ),
         ),
       );
@@ -624,132 +609,85 @@ class _CanvasViewportState extends State<CanvasViewport> {
     final handles = <Widget>[];
 
     if (canW) {
-      handles.add(
+      handles.addAll([
         buildHitBox(
-          edge: _FrameResizeEdge.left,
+          edge: .left,
           left: frameLeft - _edgeHitThickness,
           top: frameTop,
           width: _edgeHitThickness,
           height: frameHeight,
           child: leftHot ? gripPill(vertical: true, hot: true) : null,
         ),
-      );
-      handles.add(
         buildHitBox(
-          edge: _FrameResizeEdge.right,
+          edge: .right,
           left: frameLeft + frameWidth,
           top: frameTop,
           width: _edgeHitThickness,
           height: frameHeight,
           child: gripPill(vertical: true, hot: rightHot),
         ),
-      );
+      ]);
     }
 
     if (canH) {
-      handles.add(
+      handles.addAll([
         buildHitBox(
-          edge: _FrameResizeEdge.top,
+          edge: .top,
           left: frameLeft,
           top: frameTop - _edgeHitThickness,
           width: frameWidth,
           height: _edgeHitThickness,
           child: topHot ? gripPill(vertical: false, hot: true) : null,
         ),
-      );
-      handles.add(
         buildHitBox(
-          edge: _FrameResizeEdge.bottom,
+          edge: .bottom,
           left: frameLeft,
           top: frameTop + frameHeight,
           width: frameWidth,
           height: _edgeHitThickness,
           child: gripPill(vertical: false, hot: bottomHot),
         ),
-      );
+      ]);
     }
 
     if (canW && canH) {
       const overlap = 2.0;
       const outer = _cornerHitSize - overlap;
-      handles.addAll([
-        buildHitBox(
-          edge: _FrameResizeEdge.topLeft,
-          left: frameLeft - outer,
-          top: frameTop - outer,
-          width: _cornerHitSize,
-          height: _cornerHitSize,
-        ),
-        buildHitBox(
-          edge: _FrameResizeEdge.topRight,
-          left: frameLeft + frameWidth - overlap,
-          top: frameTop - outer,
-          width: _cornerHitSize,
-          height: _cornerHitSize,
-        ),
-        buildHitBox(
-          edge: _FrameResizeEdge.bottomLeft,
-          left: frameLeft - outer,
-          top: frameTop + frameHeight - overlap,
-          width: _cornerHitSize,
-          height: _cornerHitSize,
-        ),
-        buildHitBox(
-          edge: _FrameResizeEdge.bottomRight,
-          left: frameLeft + frameWidth - overlap,
-          top: frameTop + frameHeight - overlap,
-          width: _cornerHitSize,
-          height: _cornerHitSize,
-        ),
-      ]);
+      for (final edge in _cornerEdges) {
+        handles.add(
+          buildHitBox(
+            edge: edge,
+            left: edge.affectsLeft ? frameLeft - outer : frameLeft + frameWidth - overlap,
+            top: edge.affectsTop ? frameTop - outer : frameTop + frameHeight - overlap,
+            width: _cornerHitSize,
+            height: _cornerHitSize,
+          ),
+        );
+      }
     }
 
-    // Crisp 2px edge highlights placed after hit boxes so toggling them never shifts element identity.
-    if (leftHot) {
+    // Crisp 2px outer edge highlight placed after hit boxes so toggling never shifts identity.
+    if (leftHot || rightHot || topHot || bottomHot) {
+      final activeSide = BorderSide(color: colorScheme.primary, width: 2);
       handles.add(
         Positioned(
-          key: const ValueKey('resize_highlight_left'),
-          left: frameLeft - 2,
-          top: frameTop - (topHot ? 2 : 0),
-          width: 2,
-          height: frameHeight + (topHot ? 2 : 0) + (bottomHot ? 2 : 0),
-          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
-        ),
-      );
-    }
-    if (rightHot) {
-      handles.add(
-        Positioned(
-          key: const ValueKey('resize_highlight_right'),
-          left: frameLeft + frameWidth,
-          top: frameTop - (topHot ? 2 : 0),
-          width: 2,
-          height: frameHeight + (topHot ? 2 : 0) + (bottomHot ? 2 : 0),
-          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
-        ),
-      );
-    }
-    if (topHot) {
-      handles.add(
-        Positioned(
-          key: const ValueKey('resize_highlight_top'),
+          key: const ValueKey('resize_highlight'),
           left: frameLeft - (leftHot ? 2 : 0),
-          top: frameTop - 2,
+          top: frameTop - (topHot ? 2 : 0),
           width: frameWidth + (leftHot ? 2 : 0) + (rightHot ? 2 : 0),
-          height: 2,
-          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
-        ),
-      );
-    }
-    if (bottomHot) {
-      handles.add(
-        Positioned(
-          key: const ValueKey('resize_highlight_bottom'),
-          left: frameLeft - (leftHot ? 2 : 0),
-          top: frameTop + frameHeight,
-          width: frameWidth + (leftHot ? 2 : 0) + (rightHot ? 2 : 0),
-          height: 2,
-          child: IgnorePointer(child: ColoredBox(color: colorScheme.primary)),
+          height: frameHeight + (topHot ? 2 : 0) + (bottomHot ? 2 : 0),
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: leftHot ? activeSide : .none,
+                  right: rightHot ? activeSide : .none,
+                  top: topHot ? activeSide : .none,
+                  bottom: bottomHot ? activeSide : .none,
+                ),
+              ),
+            ),
+          ),
         ),
       );
     }
@@ -774,12 +712,12 @@ class _CanvasViewportState extends State<CanvasViewport> {
         }
       },
       child: Listener(
-        behavior: HitTestBehavior.translucent,
+        behavior: .translucent,
         onPointerSignal: _handlePointerSignal,
         onPointerPanZoomStart: (_) => _lastPanZoomScale = 1.0,
         onPointerPanZoomUpdate: (event) {
           if (_isResizing) return;
-          if (event.panDelta != Offset.zero) {
+          if (event.panDelta != .zero) {
             widget.controller.panBy(event.panDelta);
           }
           if (event.scale > 0 && (event.scale - _lastPanZoomScale).abs() > 0.0001) {
@@ -813,7 +751,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
           child: ColoredBox(
             color: colorScheme.surfaceContainerLowest,
             child: Stack(
-              fit: StackFit.expand,
+              fit: .expand,
               children: [
                 RepaintBoundary(
                   child: CustomPaint(
@@ -843,8 +781,8 @@ class _CanvasViewportState extends State<CanvasViewport> {
                         final frameHeight = contentSize.height * state.scale;
 
                         return Stack(
-                          fit: StackFit.expand,
-                          clipBehavior: Clip.none,
+                          fit: .expand,
+                          clipBehavior: .none,
                           children: [
                             // Positioned at exact content dimensions inside an unclipped Stack so
                             // RenderTransform hit-tests the full layout even when larger than the
@@ -856,10 +794,10 @@ class _CanvasViewportState extends State<CanvasViewport> {
                               height: contentSize.height,
                               child: Transform(
                                 transform: state.toMatrix4(),
-                                alignment: Alignment.topLeft,
+                                alignment: .topLeft,
                                 child: Stack(
-                                  fit: StackFit.expand,
-                                  clipBehavior: Clip.none,
+                                  fit: .expand,
+                                  clipBehavior: .none,
                                   children: [
                                     // Isolate the frame shadow in its own RepaintBoundary so
                                     // internal divider drags inside `content` never re-rasterize
@@ -872,7 +810,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                       child: IgnorePointer(
                                         child: RepaintBoundary(
                                           child: Padding(
-                                            padding: const EdgeInsets.fromLTRB(48, 48, 48, 56),
+                                            padding: const .fromLTRB(48, 48, 48, 56),
                                             child: DecoratedBox(
                                               decoration: BoxDecoration(
                                                 color:
@@ -894,7 +832,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                     IgnorePointer(
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
-                                          border: Border.all(
+                                          border: .all(
                                             color: colorScheme.outlineVariant,
                                             width: 1.0 / state.scale,
                                             strokeAlign: BorderSide.strokeAlignOutside,
@@ -920,12 +858,12 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                 top: frameTop - 22,
                                 child: IgnorePointer(
                                   child: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisSize: .min,
                                     children: [
                                       Text(
                                         widget.contentLabel!,
                                         style: textTheme.labelSmall?.copyWith(
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: .w600,
                                           letterSpacing: 0.7,
                                           color: colorScheme.onSurfaceVariant.withValues(
                                             alpha: 0.75,
@@ -938,9 +876,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
                                         style: TextStyle(
                                           fontFamily: 'jetbrains_mono',
                                           fontSize: 10.5,
-                                          fontWeight: _isResizing
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
+                                          fontWeight: _isResizing ? .w600 : .w400,
                                           color: _isResizing
                                               ? colorScheme.primary
                                               : colorScheme.onSurfaceVariant.withValues(
@@ -972,7 +908,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
   }
 }
 
-/// Reusable scratch coordinate buffers so [_DotGridPainter] does zero allocations per frame.
+// Reusable scratch coordinate buffers so _DotGridPainter does zero allocations per frame.
 class _DotGridBuffers {
   final List<Float32List> _slots = [Float32List(0), Float32List(0)];
 
@@ -983,22 +919,20 @@ class _DotGridBuffers {
   }
 }
 
-/// Renders a zoom- and pan-aligned architectural dot grid directly from [CanvasViewportController].
-///
-/// Uses `super(repaint: controller)` to bypass widget rebuilds during continuous pan/zoom,
-/// smooth power-of-2 LOD stepping to bound dot density when zoomed out, and batched
-/// `Canvas.drawRawPoints` with reusable [Float32List] buffers (1–2 GPU draw calls per frame).
-class _DotGridPainter extends CustomPainter {
-  _DotGridPainter({required this.controller, required this.dotColor, required this.buffers})
-    : super(repaint: controller);
+// Renders a zoom- and pan-aligned architectural dot grid directly from CanvasViewportController.
+// Uses super(repaint: controller) to bypass widget rebuilds during continuous pan/zoom, smooth
+// power-of-2 LOD stepping to bound dot density when zoomed out, and batched Canvas.drawRawPoints
+// with reusable Float32List buffers (1–2 GPU draw calls per frame).
+class _DotGridPainter({
+  required final CanvasViewportController controller,
+  required final Color dotColor,
+  required final _DotGridBuffers buffers,
+}) extends CustomPainter {
+  this : super(repaint: controller);
 
   static const double _baseSpacing = 24.0;
   static const double _minScreenStep = 12.0;
   static const double _dotDiameter = 2.0;
-
-  final CanvasViewportController controller;
-  final Color dotColor;
-  final _DotGridBuffers buffers;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1034,7 +968,7 @@ class _DotGridPainter extends CustomPainter {
     final paint = Paint()
       ..color = dotColor
       ..strokeWidth = _dotDiameter
-      ..strokeCap = StrokeCap.square;
+      ..strokeCap = .square;
 
     if (secondaryAlpha == 0.0) {
       var idx = 0;
@@ -1082,390 +1016,4 @@ class _DotGridPainter extends CustomPainter {
       oldDelegate.controller != controller ||
       oldDelegate.dotColor != dotColor ||
       oldDelegate.buffers != buffers;
-}
-
-/// Floating simulated window size selector pill anchored to the bottom-left corner of the canvas.
-class const CanvasWindowSizeHud({
-  super.key,
-  required final WindowSizePreset preset,
-  required final Size? customSize,
-  required final Size windowSize,
-  required final Size activeSize,
-  final double? fixedWidth,
-  final double? fixedHeight,
-  final double minHeight = minSimulatedWindowHeight,
-  final double maxHeight = maxSimulatedWindowHeight,
-  final Size Function(Size windowSize)? resolveOptionSize,
-  required final ValueChanged<WindowSizePreset> onSelectPreset,
-  required final ValueChanged<Size> onCustomSizeChanged,
-  final ValueChanged<double>? onCustomHeightChanged,
-}) extends StatelessWidget {
-  Size _resolvedOptionSize(WindowSizePreset option) {
-    final base = option.resolve(windowSize);
-    if (resolveOptionSize != null) return resolveOptionSize!(base);
-    return Size(fixedWidth ?? base.width, fixedHeight ?? base.height);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final isSimulated = customSize != null || preset != WindowSizePreset.currentWindow;
-    final label = customSize != null ? 'Custom' : preset.label;
-    final dimsText = '${activeSize.width.round()} × ${activeSize.height.round()}';
-
-    return Popover(
-      preferredAlignment: PopoverAlignment.start,
-      offset: const Offset(0, 6),
-      padding: const EdgeInsets.all(6),
-      anchorBuilder: (context, controller, _) {
-        final isOpen = controller.isShowing;
-        return Tooltip(
-          message: 'Simulated window size',
-          waitDuration: const Duration(milliseconds: 400),
-          child: Container(
-            height: 28,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: isOpen ? colorScheme.primary : colorScheme.outlineVariant),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.16),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: controller.toggle,
-                hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-                splashColor: colorScheme.onSurface.withValues(alpha: 0.12),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 9, right: 7),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.monitor,
-                        size: 12.5,
-                        color: isSimulated ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        label,
-                        style: textTheme.labelMedium?.copyWith(color: colorScheme.onSurface),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        dimsText,
-                        style: TextStyle(
-                          fontFamily: 'jetbrains_mono',
-                          fontSize: 10.5,
-                          color: isSimulated ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        isOpen ? LucideIcons.chevronDown : LucideIcons.chevronUp,
-                        size: 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      popoverBuilder: (context, controller) {
-        final baseSize = customSize ?? preset.resolve(windowSize);
-
-        return SizedBox(
-          width: 256,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-                child: Text(
-                  'WINDOW SIZE',
-                  style: textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.7,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
-                ),
-              ),
-              for (final option in WindowSizePreset.values)
-                _WindowSizePresetRow(
-                  label: option.label,
-                  dimensions: _resolvedOptionSize(option),
-                  isSelected: customSize == null && option == preset,
-                  onTap: () {
-                    controller.hide();
-                    onSelectPreset(option);
-                  },
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: InspectorNumberInput(
-                        fieldKey: 'window_size_w',
-                        label: 'W',
-                        unit: null,
-                        value: fixedWidth ?? baseSize.width,
-                        min: minSimulatedWindowWidth,
-                        max: maxSimulatedWindowWidth,
-                        step: 10,
-                        enabled: fixedWidth == null,
-                        onCommit: (nextW, _) {
-                          if (nextW == null) return;
-                          onCustomSizeChanged(Size(nextW, baseSize.height));
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: InspectorNumberInput(
-                        fieldKey: 'window_size_h',
-                        label: 'H',
-                        unit: null,
-                        value: fixedHeight ?? activeSize.height,
-                        min: minHeight,
-                        max: maxHeight,
-                        step: 10,
-                        enabled: fixedHeight == null,
-                        onCommit: (nextH, _) {
-                          if (nextH == null) return;
-                          if (onCustomHeightChanged != null) {
-                            onCustomHeightChanged!(nextH);
-                          } else {
-                            onCustomSizeChanged(Size(baseSize.width, nextH));
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class const _WindowSizePresetRow({
-  required final String label,
-  required final Size dimensions,
-  required final bool isSelected,
-  required final VoidCallback onTap,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Material(
-        color: isSelected
-            ? colorScheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
-          splashColor: colorScheme.onSurface.withValues(alpha: 0.10),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${dimensions.width.round()} × ${dimensions.height.round()}',
-                  style: TextStyle(
-                    fontFamily: 'jetbrains_mono',
-                    fontSize: 10.5,
-                    color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SizedBox(
-                  width: 18,
-                  child: isSelected
-                      ? Align(
-                          alignment: Alignment.centerRight,
-                          child: Icon(LucideIcons.check, size: 13, color: colorScheme.primary),
-                        )
-                      : null,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Floating zoom controls pill anchored to the bottom-right corner of the canvas.
-class const CanvasZoomHud({super.key, required final CanvasViewportController controller})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return ValueListenableBuilder<CanvasViewportState>(
-      valueListenable: controller,
-      builder: (context, state, _) {
-        final isActual = controller.isActualSize;
-        final isFitted = controller.isFitted;
-
-        return Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: colorScheme.outlineVariant),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ZoomHudIconButton(
-                icon: LucideIcons.minus,
-                tooltip: 'Zoom out (Ctrl+-)',
-                onPressed: state.canZoomOut ? controller.zoomOut : null,
-              ),
-              Tooltip(
-                message: isActual ? 'Actual size (100%)' : 'Zoom to 100% (Ctrl+1)',
-                waitDuration: const Duration(milliseconds: 400),
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(4),
-                  child: InkWell(
-                    onTap: isActual ? null : controller.zoomToActualSize,
-                    borderRadius: BorderRadius.circular(4),
-                    hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-                    splashColor: colorScheme.onSurface.withValues(alpha: 0.12),
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 44),
-                      height: 22,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        '${state.zoomPercent}%',
-                        style: TextStyle(
-                          fontFamily: 'jetbrains_mono',
-                          fontSize: 10.5,
-                          fontWeight: !isFitted ? FontWeight.w600 : FontWeight.w400,
-                          color: !isFitted ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              _ZoomHudIconButton(
-                icon: LucideIcons.plus,
-                tooltip: 'Zoom in (Ctrl++)',
-                onPressed: state.canZoomIn ? controller.zoomIn : null,
-              ),
-              Container(
-                width: 1,
-                height: 12,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                color: colorScheme.outlineVariant,
-              ),
-              _ZoomHudIconButton(
-                icon: LucideIcons.scan,
-                tooltip: 'Fit to view (Ctrl+0)',
-                onPressed: isFitted ? null : controller.fitToViewport,
-              ),
-              _ZoomHudIconButton(
-                icon: LucideIcons.locateFixed,
-                tooltip: 'Center view',
-                onPressed: controller.isCentered ? null : controller.center,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class const _ZoomHudIconButton({
-  required final IconData icon,
-  required final String tooltip,
-  required final VoidCallback? onPressed,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final enabled = onPressed != null;
-
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 400),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(999),
-          hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-          splashColor: colorScheme.onSurface.withValues(alpha: 0.12),
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: Icon(
-              icon,
-              size: 13,
-              color: enabled
-                  ? colorScheme.onSurface
-                  : colorScheme.onSurface.withValues(alpha: 0.32),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

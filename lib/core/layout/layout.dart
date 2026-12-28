@@ -9,7 +9,7 @@
 ///   empty or single-child splits.
 /// - **Solver** ([solveSplitExtents], [solveDividerResize]): Pure pixel allocation
 ///   and divider resize math with zero Flutter widget dependencies.
-/// - **Editing** ([LayoutEditController], [LayoutEditState]): Draft/commit state,
+/// - **Editing** ([LayoutEditController], [LayoutEditState]): Draft state,
 ///   undo/redo with edit coalescing, node + widget selection, and live divider resize.
 /// - **Rendering** ([LayoutTreeView]): Renders any [LayoutNode] tree in zero-overhead
 ///   runtime mode (`editController == null`) or interactive edit mode with overlaid

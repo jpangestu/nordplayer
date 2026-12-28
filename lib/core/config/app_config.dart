@@ -29,16 +29,12 @@ final class AppConfig(ConfigBuilder super.builder) extends TypedConfig {
 
 // ====== Appearance ===============================================================================
 
-enum DynamicThemeContrast {
+enum DynamicThemeContrast(final double level) {
   standard(0.0),
   mediumLow(0.25),
   medium(0.5),
   mediumHigh(0.75),
-  high(1.0);
-
-  const DynamicThemeContrast(this.level);
-
-  final double level;
+  high(1.0),
 }
 
 final class DynamicColorThemeConfig(ConfigBuilder super.builder) extends ConfigGroup {

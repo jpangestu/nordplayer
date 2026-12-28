@@ -18,11 +18,7 @@ class const Sidebar({super.key}) extends ConsumerWidget {
 
     return AdaptiveSurface(
       elevation: .mid,
-      child: LayoutTreeView(
-        root: layoutRoot,
-        widgetBuilder: _widgetBuilder.build,
-        dragFeedbackBuilder: (_, _) => const SizedBox.shrink(),
-      ),
+      child: LayoutTreeView(root: layoutRoot, widgetBuilder: _widgetBuilder.build),
     );
   }
 }
@@ -40,21 +36,22 @@ class const SidebarWidgetBuilder({final bool previewOnly = false}) {
     if (widgetType == null) return const SizedBox.shrink();
 
     final (icon, route) = switch (widgetType) {
-      SidebarWidgetType.navLibrary => (LucideIcons.libraryBig, Routes.libraryView),
-      SidebarWidgetType.navArtists => (LucideIcons.users, Routes.artistsView),
-      SidebarWidgetType.navAlbums => (LucideIcons.disc3, Routes.albumsView),
-      SidebarWidgetType.navPlaylists => (LucideIcons.listMusic, Routes.playlistsView),
-      SidebarWidgetType.navSettings => (LucideIcons.settings, Routes.settingsView),
-      SidebarWidgetType.navLayoutEditor => (LucideIcons.layoutDashboard, Routes.layoutEditorView),
+      .navLibrary => (LucideIcons.libraryBig, Routes.libraryView),
+      .navArtists => (LucideIcons.users, Routes.artistsView),
+      .navAlbums => (LucideIcons.disc3, Routes.albumsView),
+      .navPlaylists => (LucideIcons.listMusic, Routes.playlistsView),
+      .navSettings => (LucideIcons.settings, Routes.settingsView),
+      .navLayoutEditor => (LucideIcons.layoutDashboard, Routes.layoutEditorView),
     };
 
-    final navItem = SidebarNavItem(
-      label: widgetType.label,
-      icon: icon,
-      route: route,
-      compact: ctx.isHorizontalGroup,
-      previewOnly: previewOnly,
+    return ctx.wrapFlexibleHorizontal(
+      SidebarNavItem(
+        label: widgetType.label,
+        icon: icon,
+        route: route,
+        compact: ctx.isHorizontalGroup,
+        previewOnly: previewOnly,
+      ),
     );
-    return ctx.isHorizontalGroup && ctx.hasBoundedWidth ? Flexible(child: navItem) : navItem;
   }
 }

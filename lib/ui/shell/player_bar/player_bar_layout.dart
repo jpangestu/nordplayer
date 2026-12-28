@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart' show EdgeInsets;
+/// @docImport 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
+library;
+
 import 'package:nordplayer/core/layout/layout.dart';
 
 /// Dockable widget types available inside the [PlayerBar].
-enum const PlayerBarWidgetType(final String label) {
+enum PlayerBarWidgetType(final String label) {
   albumArt('Album Art'),
   trackTitle('Title'),
   trackArtist('Artist'),
@@ -17,12 +19,8 @@ enum const PlayerBarWidgetType(final String label) {
   volumeSlider('Volume'),
   nowPlaying('Now Playing');
 
-  static PlayerBarWidgetType? tryFromName(String name) {
-    for (final value in values) {
-      if (value.name == name) return value;
-    }
-    return null;
-  }
+  static PlayerBarWidgetType? tryFromName(String name) =>
+      values.where((v) => v.name == name).firstOrNull;
 }
 
 /// Default Nordplayer player bar layout:
@@ -32,16 +30,16 @@ enum const PlayerBarWidgetType(final String label) {
 const LayoutNode defaultPlayerBarLayout = SplitContainer(
   id: 'pb_root',
   name: 'Player Bar',
-  axis: LayoutAxis.horizontal,
+  axis: .horizontal,
   spacing: 16.0,
-  padding: EdgeInsets.symmetric(horizontal: 16.0),
+  padding: .symmetric(horizontal: 16.0),
   children: [
     SplitContainer(
       id: 'pb_left',
       name: 'Track Section',
-      size: FlexSize(1.85),
+      size: FlexSize(2.0),
       bounds: LayoutBounds(minWidth: 140.0),
-      axis: LayoutAxis.horizontal,
+      axis: .horizontal,
       spacing: 12.0,
       children: [
         GroupContainer(
@@ -49,28 +47,19 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
           name: 'Album Art',
           size: FitContentSize(),
           bounds: LayoutBounds(maxWidth: 68.0),
-          axis: LayoutAxis.vertical,
-          padding: EdgeInsets.symmetric(vertical: 8.0),
+          axis: .vertical,
+          padding: .symmetric(vertical: 8.0),
           items: [LayoutWidgetItem(id: 'pb_w_album_art', type: 'albumArt')],
         ),
-        SplitContainer(
-          id: 'pb_track_row',
-          name: 'Track Info Row',
+        GroupContainer(
+          id: 'pb_track_meta',
+          name: 'Track Info',
           size: FlexSize(1.0),
-          axis: LayoutAxis.horizontal,
-          spacing: 8.0,
-          children: [
-            GroupContainer(
-              id: 'pb_track_meta',
-              name: 'Track Info',
-              size: FitContentSize(),
-              axis: LayoutAxis.vertical,
-              crossAlignment: LayoutCrossAlign.start,
-              items: [
-                LayoutWidgetItem(id: 'pb_w_track_title', type: 'trackTitle'),
-                LayoutWidgetItem(id: 'pb_w_track_artist', type: 'trackArtist'),
-              ],
-            ),
+          axis: .vertical,
+          crossAlignment: .start,
+          items: [
+            LayoutWidgetItem(id: 'pb_w_track_title', type: 'trackTitle'),
+            LayoutWidgetItem(id: 'pb_w_track_artist', type: 'trackArtist'),
           ],
         ),
       ],
@@ -80,15 +69,15 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
       name: 'Center Section',
       size: FlexSize(4.0),
       bounds: LayoutBounds(minWidth: 200.0),
-      axis: LayoutAxis.vertical,
-      padding: EdgeInsets.symmetric(vertical: 4.0),
+      axis: .vertical,
+      padding: .symmetric(vertical: 4.0),
       children: [
         GroupContainer(
           id: 'pb_controls',
           name: 'Playback Controls',
           size: FlexSize(1.4),
           bounds: LayoutBounds(minHeight: 28.0),
-          crossAlignment: LayoutCrossAlign.end,
+          crossAlignment: .end,
           spacing: 0.0,
           items: [
             LayoutWidgetItem(id: 'pb_w_shuffle', type: 'shuffle'),
@@ -112,7 +101,7 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
       name: 'Right Section',
       size: FlexSize(2.0),
       bounds: LayoutBounds(minWidth: 120.0),
-      mainAlignment: LayoutAlign.end,
+      mainAlignment: .end,
       spacing: 8.0,
       items: [
         LayoutWidgetItem(id: 'pb_w_volume', type: 'volumeSlider'),

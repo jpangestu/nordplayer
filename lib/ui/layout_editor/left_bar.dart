@@ -13,7 +13,7 @@ class const EditorLeftBar({
   required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
-  required final String? selectedNodeId,
+  required final String selectedNodeId,
   final String? selectedWidgetId,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
   final bool isPreview = false,
@@ -49,7 +49,7 @@ class const EditorLeftBar({
           final maxWidgetsHeight = math.min(280.0, constraints.maxHeight * 0.45);
 
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               treeSection,
               divider,
@@ -71,7 +71,7 @@ class const _TreeViewSection({
   required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
-  required final String? selectedNodeId,
+  required final String selectedNodeId,
   required final String? selectedWidgetId,
   required final bool isPreview,
 }) extends StatefulWidget {
@@ -92,8 +92,8 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     super.didUpdateWidget(oldWidget);
     final nodeChanged = widget.selectedNodeId != oldWidget.selectedNodeId;
     final widgetChanged = widget.selectedWidgetId != oldWidget.selectedWidgetId;
-    if ((nodeChanged || widgetChanged) && widget.selectedNodeId != null) {
-      final path = LayoutOps.pathTo(widget.root, widget.selectedNodeId!);
+    if (nodeChanged || widgetChanged) {
+      final path = LayoutOps.pathTo(widget.root, widget.selectedNodeId);
       final expandEnd = widget.selectedWidgetId != null ? path.length : path.length - 1;
       for (var i = 0; i < expandEnd; i++) {
         _collapsedIds.remove(path[i].id);
@@ -116,7 +116,7 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     final (:entries, :collapsibleIds) = _collectTree();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         const EditorPanelHeader(title: 'TREE VIEW'),
         Expanded(
@@ -124,7 +124,7 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
             focusNode: _treeFocusNode,
             onKeyEvent: (node, event) => _handleKeyEvent(node, event, entries, collapsibleIds),
             child: ListView.builder(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const .only(bottom: 6),
               itemCount: entries.length,
               itemBuilder: (context, index) {
                 final entry = entries[index];
@@ -286,28 +286,28 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     List<_TreeEntry> entries,
     List<String> collapsibleIds,
   ) {
-    if (_renamingNodeId != null) return KeyEventResult.ignored;
+    if (_renamingNodeId != null) return .ignored;
 
     final isDown = event is KeyDownEvent;
-    if (!isDown && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (!isDown && event is! KeyRepeatEvent) return .ignored;
 
     final key = event.logicalKey;
     if (isDown && HardwareKeyboard.instance.isControlPressed) {
-      if (key == LogicalKeyboardKey.arrowLeft) {
+      if (key == .arrowLeft) {
         if (collapsibleIds.isNotEmpty) {
           setState(() => _collapsedIds.addAll(collapsibleIds));
         }
-        return KeyEventResult.handled;
+        return .handled;
       }
-      if (key == LogicalKeyboardKey.arrowRight) {
+      if (key == .arrowRight) {
         if (_collapsedIds.isNotEmpty) {
           setState(_collapsedIds.clear);
         }
-        return KeyEventResult.handled;
+        return .handled;
       }
     }
 
-    if (entries.isEmpty) return KeyEventResult.ignored;
+    if (entries.isEmpty) return .ignored;
 
     void selectEntry(_TreeEntry entry) {
       if (entry.isWidget) {
@@ -322,19 +322,19 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     );
     final current = selIndex >= 0 ? entries[selIndex] : null;
 
-    if (key == LogicalKeyboardKey.arrowDown) {
+    if (key == .arrowDown) {
       final next = selIndex < 0 ? 0 : (selIndex + 1).clamp(0, entries.length - 1);
       selectEntry(entries[next]);
-      return KeyEventResult.handled;
+      return .handled;
     }
 
-    if (key == LogicalKeyboardKey.arrowUp) {
+    if (key == .arrowUp) {
       final prev = selIndex <= 0 ? 0 : selIndex - 1;
       selectEntry(entries[prev]);
-      return KeyEventResult.handled;
+      return .handled;
     }
 
-    if (key == LogicalKeyboardKey.arrowRight && current != null) {
+    if (key == .arrowRight && current != null) {
       if (current.hasChildren && !current.isExpanded) {
         _toggleExpanded(current.targetNodeId);
       } else if (current.node case SplitContainer(:final children) when children.isNotEmpty) {
@@ -342,10 +342,10 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
       } else if (current.node case GroupContainer(:final items) when items.isNotEmpty) {
         widget.controller.selectWidget(items.first.id);
       }
-      return KeyEventResult.handled;
+      return .handled;
     }
 
-    if (key == LogicalKeyboardKey.arrowLeft && current != null) {
+    if (key == .arrowLeft && current != null) {
       if (current.isWidget) {
         widget.controller.selectNode(current.targetNodeId);
       } else if (current.hasChildren && current.isExpanded) {
@@ -354,27 +354,27 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
         final parent = LayoutOps.parentOf(widget.root, current.targetNodeId);
         if (parent != null) widget.controller.selectNode(parent.id);
       }
-      return KeyEventResult.handled;
+      return .handled;
     }
 
     if (isDown && !widget.isPreview && current != null) {
-      if (key == LogicalKeyboardKey.f2 && !current.isWidget) {
+      if (key == .f2 && !current.isWidget) {
         _startRename(current.targetNodeId);
-        return KeyEventResult.handled;
+        return .handled;
       }
-      if (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) {
+      if (key == .delete || key == .backspace) {
         if (current.isWidget) {
           widget.controller.removeWidget(current.widgetItem!.id);
-          return KeyEventResult.handled;
+          return .handled;
         }
         if (!current.isRoot) {
           widget.controller.removeNode(current.targetNodeId);
-          return KeyEventResult.handled;
+          return .handled;
         }
       }
     }
 
-    return KeyEventResult.ignored;
+    return .ignored;
   }
 }
 
@@ -391,7 +391,7 @@ class const _TreeEntry({
   bool get isWidget => widgetItem != null;
   bool get isRoot => depth == 0;
 
-  bool matchesSelection(String? selectedNodeId, String? selectedWidgetId) => isWidget
+  bool matchesSelection(String selectedNodeId, String? selectedWidgetId) => isWidget
       ? widgetItem!.id == selectedWidgetId
       : (selectedWidgetId == null && targetNodeId == selectedNodeId);
 
@@ -453,18 +453,18 @@ class _TreeRowState extends State<_TreeRow> {
         ? colorScheme.onSurfaceVariant
         : colorScheme.onSurface;
     final sizeColor = isSelected
-        ? colorScheme.primary.withValues(alpha: 0.9)
+        ? (entry.isWidget ? colorScheme.tertiary : colorScheme.primary).withValues(alpha: 0.9)
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.65);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0.5),
+      padding: const .symmetric(horizontal: 6, vertical: 0.5),
       child: Material(
         color: isSelected
             ? (entry.isWidget ? colorScheme.tertiaryContainer : colorScheme.primaryContainer)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: .circular(4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: .circular(4),
           mouseCursor: isRenaming ? SystemMouseCursors.text : SystemMouseCursors.click,
           hoverColor: isSelected
               ? Colors.transparent
@@ -479,7 +479,7 @@ class _TreeRowState extends State<_TreeRow> {
           onTap: isRenaming ? null : widget.onTap,
           child: Container(
             height: _rowHeight,
-            padding: EdgeInsets.only(left: 4, right: showRemove ? 4 : 8),
+            padding: .only(left: 4, right: showRemove ? 4 : 8),
             child: Row(
               children: [
                 for (var i = 0; i < entry.depth; i++)
@@ -498,7 +498,7 @@ class _TreeRowState extends State<_TreeRow> {
                   height: 20,
                   child: entry.hasChildren
                       ? GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                          behavior: .opaque,
                           onTap: widget.onToggleExpand,
                           child: Center(
                             child: Icon(
@@ -524,11 +524,9 @@ class _TreeRowState extends State<_TreeRow> {
                         )
                       : Text(
                           entry.label,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                            color: textColor,
-                          ),
+                          overflow: .ellipsis,
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(fontWeight: isSelected ? .w600 : .w400, color: textColor),
                         ),
                 ),
                 if (showRemove)
@@ -555,7 +553,7 @@ class _TreeRowState extends State<_TreeRow> {
                     style: TextStyle(
                       fontFamily: 'jetbrains_mono',
                       fontSize: 9.5,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: .w500,
                       color: sizeColor,
                     ),
                   ),
@@ -592,14 +590,14 @@ class _InlineRenameFieldState extends State<_InlineRenameField> {
     _focusNode = FocusNode(
       debugLabel: 'layout_tree_rename',
       onKeyEvent: (_, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event is KeyDownEvent && event.logicalKey == .escape) {
           if (!_done) {
             _done = true;
             widget.onCancel();
           }
-          return KeyEventResult.handled;
+          return .handled;
         }
-        return KeyEventResult.ignored;
+        return .ignored;
       },
     )..addListener(_onFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -643,15 +641,15 @@ class _InlineRenameFieldState extends State<_InlineRenameField> {
       cursorColor: colorScheme.primary,
       decoration: InputDecoration(
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        contentPadding: const .symmetric(horizontal: 4, vertical: 3),
         filled: true,
         fillColor: colorScheme.surface,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: .circular(3),
           borderSide: BorderSide(color: colorScheme.primary),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: .circular(3),
           borderSide: BorderSide(color: colorScheme.primary),
         ),
       ),
@@ -665,7 +663,7 @@ class const _WidgetsSection({
   required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
-  required final String? selectedNodeId,
+  required final String selectedNodeId,
   required final String? selectedWidgetId,
   required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
   required final bool isPreview,
@@ -694,7 +692,7 @@ class const _WidgetsSection({
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final placements = _collectPlacements();
-    final selectedGroup = switch (controller.selectedNode) {
+    final selectedGroup = switch (LayoutOps.findNode(root, selectedNodeId)) {
       final GroupContainer group => group,
       _ => null,
     };
@@ -713,8 +711,8 @@ class const _WidgetsSection({
       },
       builder: (context, _, _) {
         return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             EditorPanelHeader(
               title: 'WIDGETS',
@@ -723,7 +721,7 @@ class const _WidgetsSection({
                 style: TextStyle(
                   fontFamily: 'jetbrains_mono',
                   fontSize: 10,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: .w500,
                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
                 ),
               ),
@@ -731,7 +729,7 @@ class const _WidgetsSection({
             Flexible(
               child: ListView.builder(
                 shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                padding: const .fromLTRB(6, 0, 6, 8),
                 itemCount: widgets.length,
                 itemBuilder: (context, index) {
                   final descriptor = widgets[index];
@@ -805,16 +803,16 @@ class const _WidgetRow({
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.85);
 
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+      padding: const .symmetric(vertical: 1),
       child: Material(
         color: isSelectedWidget
             ? colorScheme.tertiaryContainer.withValues(alpha: 0.70)
             : isSelectedGroup
             ? colorScheme.primaryContainer.withValues(alpha: 0.45)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: .circular(4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: .circular(4),
           mouseCursor: canDrag
               ? SystemMouseCursors.grab
               : (onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic),
@@ -824,7 +822,7 @@ class const _WidgetRow({
           onTap: onTap,
           child: Container(
             height: 26,
-            padding: const EdgeInsets.only(left: 6, right: 4),
+            padding: const .only(left: 6, right: 4),
             child: Row(
               children: [
                 Icon(
@@ -838,11 +836,9 @@ class const _WidgetRow({
                 Expanded(
                   child: Text(
                     descriptor.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: isPlaced ? FontWeight.w500 : FontWeight.w400,
-                      color: labelColor,
-                    ),
+                    overflow: .ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(fontWeight: isPlaced ? .w500 : .w400, color: labelColor),
                   ),
                 ),
                 if (isPlaced && onRemove != null)
@@ -857,7 +853,7 @@ class const _WidgetRow({
                     message: requiredTooltip ?? 'Required',
                     waitDuration: const Duration(milliseconds: 400),
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 4),
+                      padding: const .only(right: 4),
                       child: Icon(
                         LucideIcons.lock,
                         size: 11,
@@ -867,7 +863,7 @@ class const _WidgetRow({
                   )
                 else if (isPlaced)
                   Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const .only(right: 4),
                     child: Icon(
                       LucideIcons.check,
                       size: 11.5,
