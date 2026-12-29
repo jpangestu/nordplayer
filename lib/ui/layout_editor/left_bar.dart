@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -8,8 +6,15 @@ import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 
+/// Panels hosted in the layout editor's left dock.
+enum EditorLeftPanel({required final String label, required final IconData icon}) {
+  tree(label: 'Tree', icon: LucideIcons.listTree),
+  widgets(label: 'Widgets', icon: editorWidgetIcon),
+}
+
 class const EditorLeftBar({
   super.key,
+  required final EditorLeftPanel activePanel,
   required final LayoutZone zone,
   required final LayoutNode root,
   required final LayoutEditController controller,
@@ -21,45 +26,34 @@ class const EditorLeftBar({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final treeSection = Expanded(
-      child: _TreeViewSection(
-        zone: zone,
-        root: root,
-        controller: controller,
-        selectedNodeId: selectedNodeId,
-        selectedWidgetId: selectedWidgetId,
-        isPreview: isPreview,
-      ),
-    );
-    final divider = Container(height: 1, color: colorScheme.outlineVariant);
-    final widgetsSection = _WidgetsSection(
-      zone: zone,
-      root: root,
-      controller: controller,
-      selectedNodeId: selectedNodeId,
-      selectedWidgetId: selectedWidgetId,
-      onCursorOverrideChanged: onCursorOverrideChanged,
-      isPreview: isPreview,
-    );
 
     return ColoredBox(
       color: colorScheme.surfaceContainerLow,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxWidgetsHeight = math.min(280.0, constraints.maxHeight * 0.45);
-
-          return Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              treeSection,
-              divider,
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxWidgetsHeight),
-                child: widgetsSection,
-              ),
-            ],
-          );
-        },
+      child: IndexedStack(
+        index: activePanel.index,
+        children: [
+          ExcludeFocus(
+            excluding: activePanel != .tree,
+            child: _TreeViewSection(
+              zone: zone,
+              root: root,
+              controller: controller,
+              selectedNodeId: selectedNodeId,
+              selectedWidgetId: selectedWidgetId,
+              isPreview: isPreview,
+              isActive: activePanel == .tree,
+            ),
+          ),
+          _WidgetsSection(
+            zone: zone,
+            root: root,
+            controller: controller,
+            selectedNodeId: selectedNodeId,
+            selectedWidgetId: selectedWidgetId,
+            onCursorOverrideChanged: onCursorOverrideChanged,
+            isPreview: isPreview,
+          ),
+        ],
       ),
     );
   }
@@ -74,6 +68,7 @@ class const _TreeViewSection({
   required final String selectedNodeId,
   required final String? selectedWidgetId,
   required final bool isPreview,
+  required final bool isActive,
 }) extends StatefulWidget {
   @override
   State<_TreeViewSection> createState() => _TreeViewSectionState();
@@ -90,6 +85,10 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
   @override
   void didUpdateWidget(_TreeViewSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.isActive && oldWidget.isActive) {
+      _renamingNodeId = null;
+      if (_treeFocusNode.hasFocus) _treeFocusNode.unfocus();
+    }
     final nodeChanged = widget.selectedNodeId != oldWidget.selectedNodeId;
     final widgetChanged = widget.selectedWidgetId != oldWidget.selectedWidgetId;
     if (nodeChanged || widgetChanged) {
@@ -711,7 +710,6 @@ class const _WidgetsSection({
       },
       builder: (context, _, _) {
         return Column(
-          mainAxisSize: .min,
           crossAxisAlignment: .stretch,
           children: [
             EditorPanelHeader(
@@ -726,9 +724,8 @@ class const _WidgetsSection({
                 ),
               ),
             ),
-            Flexible(
+            Expanded(
               child: ListView.builder(
-                shrinkWrap: true,
                 padding: const .fromLTRB(6, 0, 6, 8),
                 itemCount: widgets.length,
                 itemBuilder: (context, index) {

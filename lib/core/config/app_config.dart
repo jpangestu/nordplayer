@@ -103,6 +103,7 @@ final class PerformanceMetricsConfig(ConfigBuilder super.builder) extends Config
 
 final class LayoutEditorConfig(ConfigBuilder super.builder) extends ConfigGroup {
   final leftBarWidth = builder.define('leftBarWidth', 260.0);
+  final useStaticTheme = builder.define('useStaticTheme', false);
 }
 
 const defaultArtistDelimiters = [

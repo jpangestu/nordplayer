@@ -27,6 +27,20 @@ class AppTheme({
     if (light != null && dark == null) return ThemeMode.light;
     return preferred;
   }
+
+  /// Resolves the active [ThemeData] for [preferredMode] and localizes its typography to match
+  /// [MaterialApp], allowing [AnimatedTheme] to interpolate cleanly with `Theme.of(context)`.
+  ThemeData resolveLocalizedThemeData(BuildContext context, ThemeMode preferredMode) {
+    final effectiveMode = resolveThemeMode(preferredMode);
+    final isDark =
+        effectiveMode == .dark ||
+        (effectiveMode == .system && MediaQuery.platformBrightnessOf(context) == .dark);
+    final raw = isDark ? darkTheme : lightTheme;
+    final scriptCategory =
+        Localizations.of<MaterialLocalizations>(context, MaterialLocalizations)?.scriptCategory ??
+        .englishLike;
+    return ThemeData.localize(raw, raw.typography.geometryThemeFor(scriptCategory));
+  }
 }
 
 class ColorPalette({

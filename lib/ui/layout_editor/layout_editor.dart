@@ -8,9 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/routing/router.dart';
+import 'package:nordplayer/theme/theme.dart';
+import 'package:nordplayer/ui/layout_editor/bottom_bar.dart';
 import 'package:nordplayer/ui/layout_editor/canvas.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
-import 'package:nordplayer/ui/layout_editor/canvas_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/left_bar.dart';
@@ -31,6 +32,8 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   static const double _minLeftBarWidth = 180.0;
   static const double _maxLeftBarWidth = 400.0;
   static const Duration _savedFeedbackDuration = Duration(milliseconds: 1400);
+  static const Duration _statusDuration = Duration(milliseconds: 2800);
+  static const Duration _errorStatusDuration = Duration(milliseconds: 4200);
 
   final FocusScopeNode _editorFocusScopeNode = FocusScopeNode(debugLabel: 'layout_editor_scope');
   final FocusNode _canvasFocusNode = FocusNode(debugLabel: 'layout_editor_canvas');
@@ -41,11 +44,14 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   MouseCursor? _cursorOverride;
   bool _isDraggingRemovable = false;
   bool _isPreview = false;
-  bool _showLeftBar = true;
+  EditorLeftPanel? _activeLeftPanel = .tree;
+  EditorLeftPanel _lastLeftPanel = .tree;
   bool _showRightBar = true;
   bool _justSaved = false;
   bool _isConfirmingClose = false;
   Timer? _savedFeedbackTimer;
+  EditorStatusMessage? _statusMessage;
+  Timer? _statusTimer;
 
   late final Map<LayoutZone, LayoutEditController> _controllers;
   late final Map<LayoutZone, CanvasViewportController> _viewportControllers;
@@ -74,6 +80,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   @override
   void dispose() {
     _savedFeedbackTimer?.cancel();
+    _statusTimer?.cancel();
     _editorFocusScopeNode.dispose();
     _canvasFocusNode.dispose();
     _leftBarWidth.dispose();
@@ -141,7 +148,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
           if (isShift) {
             _showRightBar = !_showRightBar;
           } else {
-            _showLeftBar = !_showLeftBar;
+            _activeLeftPanel = _activeLeftPanel == null ? _lastLeftPanel : null;
           }
         });
       }
@@ -211,13 +218,20 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final editorConfig = ref.read(appConfigProvider).layoutEditor;
+    final appConfig = ref.read(appConfigProvider);
+    final editorConfig = appConfig.layoutEditor;
     ref.listen<double>(editorConfig.leftBarWidth.provider, (_, next) {
       final clamped = next.clamp(_minLeftBarWidth, _maxLeftBarWidth);
       if (_leftBarWidth.value != clamped) {
         _leftBarWidth.value = clamped;
       }
     });
+
+    final useStaticTheme = ref.watch(editorConfig.useStaticTheme.provider);
+    final themeMode = ref.watch(appConfig.themeMode.provider);
+    final staticTheme = useStaticTheme ? ref.watch(staticThemeProvider) : null;
+    final editorTheme =
+        staticTheme?.resolveLocalizedThemeData(context, themeMode) ?? Theme.of(context);
 
     final layoutConfig = ref.read(layoutConfigProvider);
     final savedLayouts = {
@@ -229,89 +243,195 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     final windowSize = MediaQuery.sizeOf(context);
     final simulatedWindowSize = _customWindowSize ?? _windowSizePreset.resolve(windowSize);
 
-    return FocusScope(
-      node: _editorFocusScopeNode,
-      autofocus: true,
-      onKeyEvent: _handleEditorKeyEvent,
-      child: Listener(
-        behavior: .translucent,
-        onPointerDown: (_) {
-          if (!_editorFocusScopeNode.hasFocus) {
-            _editorFocusScopeNode.requestFocus();
-          }
-        },
-        child: MouseRegion(
-          cursor: _cursorOverride ?? MouseCursor.defer,
-          child: Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: ValueListenableBuilder<LayoutEditState>(
-              valueListenable: activeController,
-              builder: (context, editState, _) {
-                final root = editState.draft;
-                final shellRoot = _controllers[LayoutZone.shell]!.draft;
-                final titleBarRoot = _controllers[LayoutZone.titleBar]!.draft;
-                final sidebarRoot = _controllers[LayoutZone.sidebar]!.draft;
-                final playerBarRoot = _controllers[LayoutZone.playerBar]!.draft;
-                final sidebarWidth = resolveSidebarWidth(shellRoot);
-                final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
-                final minSidebarHeight = resolveSidebarHeight(shellRoot, minSimulatedWindowHeight);
-                final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
-                final playerBarHeight = resolvePlayerBarHeight(shellRoot);
-                final contentSize = switch (_activeZone) {
-                  .shell || .nowPlaying => simulatedWindowSize,
-                  .titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
-                  .sidebar => Size(sidebarWidth, sidebarHeight),
-                  .playerBar => Size(simulatedWindowSize.width, playerBarHeight),
-                };
-                final dirtyZones = _dirtyZones(layoutConfig);
-                final nonDefaultZones = {
-                  for (final zone in LayoutZone.values)
-                    if (_controllers[zone]!.draft != zone.configEntry(layoutConfig).defaultValue)
-                      zone,
-                };
+    return AnimatedTheme(
+      data: editorTheme,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeInOutCubic,
+      child: FocusScope(
+        node: _editorFocusScopeNode,
+        autofocus: true,
+        onKeyEvent: _handleEditorKeyEvent,
+        child: Listener(
+          behavior: .translucent,
+          onPointerDown: (_) {
+            if (!_editorFocusScopeNode.hasFocus) {
+              _editorFocusScopeNode.requestFocus();
+            }
+          },
+          child: MouseRegion(
+            cursor: _cursorOverride ?? MouseCursor.defer,
+            child: Material(
+              child: ValueListenableBuilder<LayoutEditState>(
+                valueListenable: activeController,
+                builder: (context, editState, _) {
+                  final root = editState.draft;
+                  final shellRoot = _controllers[LayoutZone.shell]!.draft;
+                  final titleBarRoot = _controllers[LayoutZone.titleBar]!.draft;
+                  final sidebarRoot = _controllers[LayoutZone.sidebar]!.draft;
+                  final playerBarRoot = _controllers[LayoutZone.playerBar]!.draft;
+                  final sidebarWidth = resolveSidebarWidth(shellRoot);
+                  final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
+                  final minSidebarHeight = resolveSidebarHeight(
+                    shellRoot,
+                    minSimulatedWindowHeight,
+                  );
+                  final maxSidebarHeight = resolveSidebarHeight(
+                    shellRoot,
+                    maxSimulatedWindowHeight,
+                  );
+                  final playerBarHeight = resolvePlayerBarHeight(shellRoot);
+                  final contentSize = switch (_activeZone) {
+                    .shell || .nowPlaying => simulatedWindowSize,
+                    .titleBar => Size(simulatedWindowSize.width, defaultTitleBarHeight),
+                    .sidebar => Size(sidebarWidth, sidebarHeight),
+                    .playerBar => Size(simulatedWindowSize.width, playerBarHeight),
+                  };
+                  final canResizeWidth = _activeZone != .sidebar;
+                  final canResizeHeight =
+                      _activeZone == .shell ||
+                      _activeZone == .nowPlaying ||
+                      (_activeZone == .sidebar && maxSidebarHeight > minSidebarHeight);
+                  final minContentHeight = _activeZone == .sidebar
+                      ? minSidebarHeight
+                      : minSimulatedWindowHeight;
+                  final maxContentHeight = _activeZone == .sidebar
+                      ? maxSidebarHeight
+                      : maxSimulatedWindowHeight;
+                  final dirtyZones = _dirtyZones(layoutConfig);
+                  final nonDefaultZones = {
+                    for (final zone in LayoutZone.values)
+                      if (_controllers[zone]!.draft != zone.configEntry(layoutConfig).defaultValue)
+                        zone,
+                  };
 
-                final leftBar = _showLeftBar
-                    ? RepaintBoundary(
-                        child: EditorLeftBar(
-                          zone: _activeZone,
-                          root: root,
-                          controller: activeController,
-                          selectedNodeId: editState.selectedNode.id,
-                          selectedWidgetId: editState.selectedWidget?.item.id,
-                          onCursorOverrideChanged: _setCursorOverride,
-                          isPreview: _isPreview,
+                  final leftBar = _activeLeftPanel != null
+                      ? RepaintBoundary(
+                          child: EditorLeftBar(
+                            activePanel: _activeLeftPanel!,
+                            zone: _activeZone,
+                            root: root,
+                            controller: activeController,
+                            selectedNodeId: editState.selectedNode.id,
+                            selectedWidgetId: editState.selectedWidget?.item.id,
+                            onCursorOverrideChanged: _setCursorOverride,
+                            isPreview: _isPreview,
+                          ),
+                        )
+                      : null;
+                  final canvas = Expanded(
+                    child: RepaintBoundary(
+                      child: Focus(
+                        focusNode: _canvasFocusNode,
+                        autofocus: true,
+                        onKeyEvent: _handleCanvasKeyEvent,
+                        child: Listener(
+                          behavior: .translucent,
+                          onPointerDown: (_) {
+                            if (!_canvasFocusNode.hasFocus) {
+                              _canvasFocusNode.requestFocus();
+                            }
+                          },
+                          child: EditorCanvas(
+                            zone: _activeZone,
+                            root: root,
+                            titleBarRoot: titleBarRoot,
+                            sidebarRoot: sidebarRoot,
+                            playerBarRoot: playerBarRoot,
+                            editController: activeController,
+                            viewportController: _activeViewport,
+                            contentSize: contentSize,
+                            minContentHeight: minContentHeight,
+                            maxContentHeight: maxContentHeight,
+                            onContentSizeResized: (size) => _updateWindowSizeFromContent(
+                              size,
+                              simulatedWindowSize,
+                              sidebarHeight,
+                            ),
+                            isPreview: _isPreview,
+                            isDraggingRemovable: _isDraggingRemovable,
+                            onCursorOverrideChanged: _setCursorOverride,
+                            onRemovableDragChanged: _setDraggingRemovable,
+                          ),
                         ),
-                      )
-                    : null;
-                final canvas = Expanded(
-                  child: RepaintBoundary(
-                    child: Focus(
-                      focusNode: _canvasFocusNode,
-                      autofocus: true,
-                      onKeyEvent: _handleCanvasKeyEvent,
-                      child: Listener(
-                        behavior: .translucent,
-                        onPointerDown: (_) {
-                          if (!_canvasFocusNode.hasFocus) {
-                            _canvasFocusNode.requestFocus();
-                          }
-                        },
-                        child: EditorCanvas(
-                          zone: _activeZone,
-                          root: root,
-                          titleBarRoot: titleBarRoot,
-                          sidebarRoot: sidebarRoot,
-                          playerBarRoot: playerBarRoot,
-                          editController: activeController,
+                      ),
+                    ),
+                  );
+                  final rightBar = _showRightBar
+                      ? RepaintBoundary(
+                          child: EditorRightBar(
+                            zone: _activeZone,
+                            root: root,
+                            selectedNode: editState.selectedNode,
+                            selectedWidget: editState.selectedWidget,
+                            controller: activeController,
+                            isPreview: _isPreview,
+                          ),
+                        )
+                      : null;
+                  final resizeHandle = _activeLeftPanel != null
+                      ? _VerticalResizeHandle(
+                          onDragDelta: _resizeLeft,
+                          onDragEnd: () => _commitLeftBarWidth(editorConfig),
+                          onDoubleTap: () => _resetLeftBarWidth(editorConfig),
+                          onDragActiveChanged: (active) =>
+                              _setCursorOverride(active ? SystemMouseCursors.resizeColumn : null),
+                        )
+                      : null;
+
+                  return Column(
+                    children: [
+                      RepaintBoundary(
+                        child: EditorTopBar(
+                          activeZone: _activeZone,
+                          dirtyZones: dirtyZones,
+                          nonDefaultZones: nonDefaultZones,
+                          justSaved: _justSaved,
+                          onSelectZone: _selectZone,
+                          controller: activeController,
+                          isPreview: _isPreview,
+                          onSave: () => _saveAllLayouts(layoutConfig),
+                          onRevert: () => activeController.push(currentLayout),
+                          onResetZoneToDefault: (zone) => _resetZoneToDefault(layoutConfig, zone),
+                          onTogglePreview: () => setState(() => _isPreview = !_isPreview),
+                          onClose: () => _handleClose(layoutConfig, editorTheme),
+                        ),
+                      ),
+                      Expanded(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _leftBarWidth,
+                          builder: (_, width, _) => Stack(
+                            children: [
+                              Row(
+                                children: [
+                                  if (leftBar != null) SizedBox(width: width, child: leftBar),
+                                  canvas,
+                                  ?rightBar,
+                                ],
+                              ),
+                              if (resizeHandle != null)
+                                Positioned(
+                                  top: 0,
+                                  bottom: 0,
+                                  left: width - _halfHit,
+                                  width: _handleHitWidth,
+                                  child: resizeHandle,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      RepaintBoundary(
+                        child: EditorBottomBar(
+                          activeZone: _activeZone,
+                          activeLeftPanel: _activeLeftPanel,
+                          onToggleLeftPanel: _toggleLeftPanel,
+                          showRightBar: _showRightBar,
+                          onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
                           viewportController: _activeViewport,
                           windowSize: windowSize,
                           contentSize: contentSize,
-                          minContentHeight: _activeZone == .sidebar
-                              ? minSidebarHeight
-                              : minSimulatedWindowHeight,
-                          maxContentHeight: _activeZone == .sidebar
-                              ? maxSidebarHeight
-                              : maxSimulatedWindowHeight,
+                          fixedWidth: canResizeWidth ? null : contentSize.width,
+                          fixedHeight: canResizeHeight ? null : contentSize.height,
                           resolveOptionSize: _activeZone == .sidebar
                               ? (base) =>
                                     Size(sidebarWidth, resolveSidebarHeight(shellRoot, base.height))
@@ -319,98 +439,22 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                           windowSizePreset: _windowSizePreset,
                           customWindowSize: _customWindowSize,
                           onSelectWindowSizePreset: _selectWindowSizePreset,
-                          onCustomContentSizeChanged: (size) => _updateWindowSizeFromContent(
-                            size,
-                            simulatedWindowSize,
-                            sidebarHeight,
-                            fitActiveViewport: true,
-                          ),
-                          onContentSizeResized: (size) => _updateWindowSizeFromContent(
-                            size,
-                            simulatedWindowSize,
-                            sidebarHeight,
-                            fitActiveViewport: false,
-                          ),
                           isPreview: _isPreview,
-                          isDraggingRemovable: _isDraggingRemovable,
-                          onCursorOverrideChanged: _setCursorOverride,
-                          onRemovableDragChanged: _setDraggingRemovable,
+                          useStaticTheme: useStaticTheme,
+                          onToggleStaticTheme: () =>
+                              editorConfig.useStaticTheme.value = !useStaticTheme,
+                          onCopyZoneJson: () => unawaited(_copyActiveZoneJson()),
+                          onPasteZoneJson: () => unawaited(_pasteActiveZoneJson()),
+                          onCopyAllZonesJson: () => unawaited(_copyAllZonesJson()),
+                          onPasteAllZonesJson: () => unawaited(_pasteAllZonesJson()),
+                          statusMessage: _statusMessage,
+                          onDismissStatus: _clearStatus,
                         ),
                       ),
-                    ),
-                  ),
-                );
-                final rightBar = _showRightBar
-                    ? RepaintBoundary(
-                        child: EditorRightBar(
-                          zone: _activeZone,
-                          root: root,
-                          selectedNode: editState.selectedNode,
-                          selectedWidget: editState.selectedWidget,
-                          controller: activeController,
-                          isPreview: _isPreview,
-                        ),
-                      )
-                    : null;
-                final resizeHandle = _showLeftBar
-                    ? _VerticalResizeHandle(
-                        onDragDelta: _resizeLeft,
-                        onDragEnd: () => _commitLeftBarWidth(editorConfig),
-                        onDoubleTap: () => _resetLeftBarWidth(editorConfig),
-                        onDragActiveChanged: (active) =>
-                            _setCursorOverride(active ? SystemMouseCursors.resizeColumn : null),
-                      )
-                    : null;
-
-                return Column(
-                  children: [
-                    RepaintBoundary(
-                      child: EditorTopBar(
-                        activeZone: _activeZone,
-                        dirtyZones: dirtyZones,
-                        nonDefaultZones: nonDefaultZones,
-                        justSaved: _justSaved,
-                        onSelectZone: _selectZone,
-                        controller: activeController,
-                        isPreview: _isPreview,
-                        showLeftBar: _showLeftBar,
-                        showRightBar: _showRightBar,
-                        onSave: () => _saveAllLayouts(layoutConfig),
-                        onRevert: () => activeController.push(currentLayout),
-                        onResetZoneToDefault: (zone) => _resetZoneToDefault(layoutConfig, zone),
-                        onTogglePreview: () => setState(() => _isPreview = !_isPreview),
-                        onToggleLeftBar: () => setState(() => _showLeftBar = !_showLeftBar),
-                        onToggleRightBar: () => setState(() => _showRightBar = !_showRightBar),
-                        onClose: () => _handleClose(layoutConfig),
-                      ),
-                    ),
-                    Expanded(
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: _leftBarWidth,
-                        builder: (_, width, _) => Stack(
-                          children: [
-                            Row(
-                              children: [
-                                if (leftBar != null) SizedBox(width: width, child: leftBar),
-                                canvas,
-                                ?rightBar,
-                              ],
-                            ),
-                            if (resizeHandle != null)
-                              Positioned(
-                                top: 0,
-                                bottom: 0,
-                                left: width - _halfHit,
-                                width: _handleHitWidth,
-                                child: resizeHandle,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -440,6 +484,17 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     });
   }
 
+  void _toggleLeftPanel(EditorLeftPanel panel) {
+    setState(() {
+      if (_activeLeftPanel == panel) {
+        _activeLeftPanel = null;
+      } else {
+        _activeLeftPanel = panel;
+        _lastLeftPanel = panel;
+      }
+    });
+  }
+
   void _selectWindowSizePreset(WindowSizePreset preset) {
     if (_customWindowSize == null && _windowSizePreset == preset) return;
     for (final viewport in _viewportControllers.values) {
@@ -454,9 +509,8 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
   void _updateWindowSizeFromContent(
     Size nextContentSize,
     Size currentSimulatedWindowSize,
-    double currentSidebarHeight, {
-    required bool fitActiveViewport,
-  }) {
+    double currentSidebarHeight,
+  ) {
     final nextWindowSize = switch (_activeZone) {
       .shell || .nowPlaying => nextContentSize,
       .sidebar => Size(
@@ -469,7 +523,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     };
     if (_customWindowSize == nextWindowSize) return;
     for (final entry in _viewportControllers.entries) {
-      if (fitActiveViewport || entry.key != _activeZone) {
+      if (entry.key != _activeZone) {
         entry.value.requestFit();
       }
     }
@@ -513,7 +567,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     }
   }
 
-  Future<void> _handleClose(LayoutConfig layoutConfig) async {
+  Future<void> _handleClose(LayoutConfig layoutConfig, ThemeData dialogTheme) async {
     if (_isConfirmingClose) return;
     final dirtyZones = _dirtyZones(layoutConfig).toList();
     if (dirtyZones.isEmpty) {
@@ -524,7 +578,10 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     _isConfirmingClose = true;
     final action = await showDialog<_UnsavedCloseAction>(
       context: context,
-      builder: (_) => _UnsavedChangesDialog(dirtyZones: dirtyZones),
+      builder: (_) => Theme(
+        data: dialogTheme,
+        child: _UnsavedChangesDialog(dirtyZones: dirtyZones),
+      ),
     );
     _isConfirmingClose = false;
     if (!mounted || action == null || action == .cancel) return;
@@ -533,6 +590,78 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
       _saveAllLayouts(layoutConfig);
     }
     context.go(widget.returnLocation);
+  }
+
+  Future<void> _copyActiveZoneJson() async {
+    final zone = _activeZone;
+    final json = encodeZoneLayoutJson(_controllers[zone]!.draft);
+    await Clipboard.setData(ClipboardData(text: json));
+    _showStatus('Copied ${zone.label} JSON');
+  }
+
+  Future<void> _pasteActiveZoneJson() async {
+    if (_isPreview) return;
+    final zone = _activeZone;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final result = decodeZoneLayoutJson(zone, data?.text ?? '');
+    if (result.error != null || result.node == null) {
+      _showStatus(result.error ?? 'Invalid layout JSON', isError: true);
+      return;
+    }
+    final controller = _controllers[zone]!;
+    if (controller.draft == result.node) {
+      _showStatus('${zone.label} layout is already identical');
+      return;
+    }
+    controller.push(result.node!);
+    _showStatus('Pasted ${zone.label} JSON (Ctrl+Z to undo)');
+  }
+
+  Future<void> _copyAllZonesJson() async {
+    final layouts = {for (final zone in LayoutZone.values) zone: _controllers[zone]!.draft};
+    await Clipboard.setData(ClipboardData(text: encodeAllZonesLayoutJson(layouts)));
+    _showStatus('Copied all ${LayoutZone.values.length} zones as JSON');
+  }
+
+  Future<void> _pasteAllZonesJson() async {
+    if (_isPreview) return;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final result = decodeAllZonesLayoutJson(data?.text ?? '');
+    if (result.error != null || result.layouts == null) {
+      _showStatus(result.error ?? 'Invalid layout JSON', isError: true);
+      return;
+    }
+    var updated = 0;
+    for (final entry in result.layouts!.entries) {
+      final controller = _controllers[entry.key]!;
+      if (controller.draft != entry.value) {
+        controller.push(entry.value);
+        updated++;
+      }
+    }
+    if (updated == 0) {
+      _showStatus('All pasted zones are already identical');
+      return;
+    }
+    final plural = updated == 1 ? 'zone' : 'zones';
+    _showStatus('Pasted $updated $plural (Ctrl+Z per zone to undo)');
+  }
+
+  void _showStatus(String text, {bool isError = false}) {
+    _statusTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _statusMessage = EditorStatusMessage(text: text, isError: isError));
+    _statusTimer = Timer(isError ? _errorStatusDuration : _statusDuration, _clearStatus);
+  }
+
+  void _clearStatus() {
+    _statusTimer?.cancel();
+    _statusTimer = null;
+    if (mounted && _statusMessage != null) {
+      setState(() => _statusMessage = null);
+    }
   }
 
   void _setCursorOverride(MouseCursor? cursor) {

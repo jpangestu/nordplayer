@@ -6,8 +6,24 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/ui/layout_editor/canvas_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
+
+/// Minimum and maximum simulated window dimensions supported by the layout editor.
+const double minSimulatedWindowWidth = 640.0;
+const double maxSimulatedWindowWidth = 3840.0;
+const double minSimulatedWindowHeight = 480.0;
+const double maxSimulatedWindowHeight = 2160.0;
+
+/// Simulated window dimensions for the layout editor canvas.
+enum WindowSizePreset({required final String label, required final Size? size}) {
+  currentWindow(label: 'Current Window', size: null),
+  minimum(label: 'Minimum', size: Size(640, 480)),
+  defaultWindow(label: 'Default', size: Size(1080, 720)),
+  fhd(label: '1080p', size: Size(1920, 1080)),
+  qhd(label: '1440p', size: Size(2560, 1440));
+
+  Size resolve(Size windowSize) => size ?? windowSize;
+}
 
 /// Immutable zoom and pan state for a [CanvasViewport].
 @immutable
@@ -88,8 +104,7 @@ class CanvasViewportController extends ChangeNotifier
     return CanvasViewportState(scale: fitScale, offset: _centeredOffsetFor(fitScale));
   }
 
-  /// Whether the content center currently aligns with the viewport center.
-  bool get isCentered {
+  bool get _isCentered {
     final target = _centeredOffsetFor(_value.scale);
     return (_value.offset.dx - target.dx).abs() <= 0.5 &&
         (_value.offset.dy - target.dy).abs() <= 0.5;
@@ -104,7 +119,7 @@ class CanvasViewportController extends ChangeNotifier
   }
 
   /// Whether the content is currently displayed at 100% scale and centered.
-  bool get isActualSize => (_value.scale - 1.0).abs() <= 0.001 && isCentered;
+  bool get isActualSize => (_value.scale - 1.0).abs() <= 0.001 && _isCentered;
 
   /// Requests that the next layout pass fit and center the content in the viewport.
   void requestFit() {
@@ -143,8 +158,8 @@ class CanvasViewportController extends ChangeNotifier
   ///
   /// When fitting is pending (initial layout or window size change) or the viewport was already
   /// fitted, updates the transform silently for the current frame and notifies external listeners
-  /// (such as [CanvasZoomHud]) post-frame. Otherwise, clamps the pan offset so content remains
-  /// reachable if the viewport shrinks.
+  /// (such as the bottom bar zoom controls) post-frame. Otherwise, clamps the pan offset so
+  /// content remains reachable if the viewport shrinks.
   void attachMetrics({required Size viewportSize, required Size contentSize}) {
     if (_resizeLocked) {
       _viewportSize = viewportSize;
@@ -157,7 +172,6 @@ class CanvasViewportController extends ChangeNotifier
 
     final hadValidMetrics = !_viewportSize.isEmpty && !_contentSize.isEmpty;
     final wasFitted = !_fitOnNextMetrics && hadValidMetrics && isFitted;
-    final wasCentered = hadValidMetrics && isCentered;
     final wasActualSize = hadValidMetrics && isActualSize;
 
     _viewportSize = viewportSize;
@@ -182,7 +196,7 @@ class CanvasViewportController extends ChangeNotifier
       }
     }
 
-    if (wasCentered != isCentered || wasFitted != isFitted || wasActualSize != isActualSize) {
+    if (wasFitted != isFitted || wasActualSize != isActualSize) {
       _schedulePostFrameNotify();
     }
   }
@@ -253,13 +267,6 @@ class CanvasViewportController extends ChangeNotifier
     final nextOffset = _clampOffset(_value.offset + delta, _value.scale);
     if (nextOffset == _value.offset) return;
     _setValue(CanvasViewportState(scale: _value.scale, offset: nextOffset));
-  }
-
-  /// Recenters the content in the viewport while preserving the current zoom level.
-  void center() {
-    _fitOnNextMetrics = false;
-    if (isCentered) return;
-    _setValue(CanvasViewportState(scale: _value.scale, offset: _centeredOffsetFor(_value.scale)));
   }
 
   /// Fits and centers the entire content inside the viewport (capped at 100%).
@@ -335,7 +342,6 @@ class const CanvasViewport({
 class _CanvasViewportState extends State<CanvasViewport> {
   static const double _edgeHitThickness = 10.0;
   static const double _cornerHitSize = 14.0;
-  static const double _snapStep = 10.0;
   static const List<_FrameResizeEdge> _cornerEdges = [
     .topLeft,
     .topRight,
@@ -460,7 +466,6 @@ class _CanvasViewportState extends State<CanvasViewport> {
     if (edge == null || onResized == null) return;
 
     final dragDelta = globalPosition - _resizeStartGlobal;
-    final snap = HardwareKeyboard.instance.isShiftPressed;
 
     double resolveExtent({
       required double start,
@@ -471,8 +476,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
     }) {
       if (sign == 0) return start;
       final raw = start + (deltaScreen / _resizeStartScale) * sign;
-      final rounded = snap ? (raw / _snapStep).round() * _snapStep : raw.roundToDouble();
-      return rounded.clamp(min, max).toDouble();
+      return raw.roundToDouble().clamp(min, max).toDouble();
     }
 
     final nextW = resolveExtent(
@@ -616,7 +620,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
           top: frameTop,
           width: _edgeHitThickness,
           height: frameHeight,
-          child: leftHot ? gripPill(vertical: true, hot: true) : null,
+          child: gripPill(vertical: true, hot: leftHot),
         ),
         buildHitBox(
           edge: .right,
@@ -637,7 +641,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
           top: frameTop - _edgeHitThickness,
           width: frameWidth,
           height: _edgeHitThickness,
-          child: topHot ? gripPill(vertical: false, hot: true) : null,
+          child: gripPill(vertical: false, hot: topHot),
         ),
         buildHitBox(
           edge: .bottom,

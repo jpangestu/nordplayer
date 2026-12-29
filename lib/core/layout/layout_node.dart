@@ -35,6 +35,7 @@ sealed class const LayoutNode({
 
   /// Returns a copy with the specified container properties replaced.
   LayoutNode copyWith({
+    String? id,
     String? name,
     bool clearName = false,
     LayoutSize? size,
@@ -137,6 +138,7 @@ final class const SplitContainer({
 
   @override
   SplitContainer copyWith({
+    String? id,
     String? name,
     bool clearName = false,
     LayoutSize? size,
@@ -149,7 +151,7 @@ final class const SplitContainer({
     List<LayoutNode>? children,
   }) {
     return SplitContainer(
-      id: id,
+      id: id ?? this.id,
       name: clearName ? null : (name ?? this.name),
       size: size ?? this.size,
       bounds: bounds ?? this.bounds,
@@ -258,6 +260,7 @@ final class const GroupContainer({
 
   @override
   GroupContainer copyWith({
+    String? id,
     String? name,
     bool clearName = false,
     LayoutSize? size,
@@ -270,7 +273,7 @@ final class const GroupContainer({
     List<LayoutWidgetItem>? items,
   }) {
     return GroupContainer(
-      id: id,
+      id: id ?? this.id,
       name: clearName ? null : (name ?? this.name),
       size: size ?? this.size,
       bounds: bounds ?? this.bounds,
@@ -522,6 +525,11 @@ class const LayoutBounds({
 
 double? _readNum(dynamic value) => value is num ? value.toDouble() : null;
 
+String _formatFlexLabel(double weight) {
+  final fixed = weight.toStringAsFixed(2);
+  return '${fixed.endsWith('0') ? fixed.substring(0, fixed.length - 1) : fixed}fr';
+}
+
 /// Sizing policy of a pane inside a [SplitContainer].
 @immutable
 sealed class const LayoutSize() {
@@ -542,7 +550,7 @@ sealed class const LayoutSize() {
 /// Proportional share of remaining space inside a [SplitContainer].
 final class const FlexSize(final double weight) extends LayoutSize {
   @override
-  String get shortLabel => '${weight.toStringAsFixed(1)}fr';
+  String get shortLabel => _formatFlexLabel(weight);
 
   @override
   Map<String, dynamic> toJson() => {'type': 'flex', 'weight': weight};
@@ -604,7 +612,7 @@ sealed class const LayoutWidgetSize() {
 /// Expands to fill available main-axis space inside a [GroupContainer] proportionally to [weight].
 final class const WidgetFillSize(final double weight) extends LayoutWidgetSize {
   @override
-  String get shortLabel => '${weight.toStringAsFixed(1)}fr';
+  String get shortLabel => _formatFlexLabel(weight);
 
   @override
   Map<String, dynamic> toJson() => {'type': 'fill', if (weight != 1.0) 'weight': weight};

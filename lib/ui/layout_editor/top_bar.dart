@@ -14,14 +14,10 @@ class const EditorTopBar({
   required final ValueChanged<LayoutZone> onSelectZone,
   required final LayoutEditController controller,
   required final bool isPreview,
-  required final bool showLeftBar,
-  required final bool showRightBar,
   required final VoidCallback onSave,
   required final VoidCallback onRevert,
   required final ValueChanged<LayoutZone> onResetZoneToDefault,
   required final VoidCallback onTogglePreview,
-  required final VoidCallback onToggleLeftBar,
-  required final VoidCallback onToggleRightBar,
   required final VoidCallback onClose,
   final double height = 44.0,
 }) extends StatelessWidget {
@@ -100,39 +96,12 @@ class const EditorTopBar({
       ),
     );
 
-    final rightControls = Row(
-      mainAxisSize: .min,
-      children: [
-        EditorIconButton(
-          icon: LucideIcons.panelLeft,
-          tooltip: showLeftBar ? 'Hide left sidebar (Ctrl+B)' : 'Show left sidebar (Ctrl+B)',
-          color: colorScheme.onSurface,
-          muted: !showLeftBar,
-          iconSize: 15,
-          size: _toolbarButtonSize,
-          onPressed: onToggleLeftBar,
-        ),
-        const SizedBox(width: 2),
-        EditorIconButton(
-          icon: LucideIcons.panelRight,
-          tooltip: showRightBar
-              ? 'Hide right sidebar (Ctrl+Shift+B)'
-              : 'Show right sidebar (Ctrl+Shift+B)',
-          color: colorScheme.onSurface,
-          muted: !showRightBar,
-          iconSize: 15,
-          size: _toolbarButtonSize,
-          onPressed: onToggleRightBar,
-        ),
-        const _ToolbarDivider(),
-        EditorIconButton(
-          icon: LucideIcons.x,
-          tooltip: 'Close editor',
-          iconSize: 15,
-          size: _toolbarButtonSize,
-          onPressed: onClose,
-        ),
-      ],
+    final rightControls = EditorIconButton(
+      icon: LucideIcons.x,
+      tooltip: 'Close editor',
+      iconSize: 15,
+      size: _toolbarButtonSize,
+      onPressed: onClose,
     );
 
     return Container(

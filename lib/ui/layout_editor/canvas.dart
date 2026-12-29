@@ -2,7 +2,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
-import 'package:nordplayer/ui/layout_editor/canvas_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
@@ -22,15 +21,9 @@ class const EditorCanvas({
   required final LayoutNode playerBarRoot,
   required final LayoutEditController editController,
   required final CanvasViewportController viewportController,
-  required final Size windowSize,
   required final Size contentSize,
   final double minContentHeight = minSimulatedWindowHeight,
   final double maxContentHeight = maxSimulatedWindowHeight,
-  final Size Function(Size windowSize)? resolveOptionSize,
-  required final WindowSizePreset windowSizePreset,
-  required final Size? customWindowSize,
-  required final ValueChanged<WindowSizePreset> onSelectWindowSizePreset,
-  required final ValueChanged<Size> onCustomContentSizeChanged,
   required final ValueChanged<Size> onContentSizeResized,
   required final ValueChanged<MouseCursor?> onCursorOverrideChanged,
   final ValueChanged<bool>? onRemovableDragChanged,
@@ -137,24 +130,6 @@ class const EditorCanvas({
             ),
           ),
         ),
-        Positioned(
-          left: 14,
-          bottom: 14,
-          child: CanvasWindowSizeHud(
-            preset: windowSizePreset,
-            customSize: customWindowSize,
-            windowSize: windowSize,
-            activeSize: contentSize,
-            fixedWidth: canResizeWidth ? null : contentSize.width,
-            fixedHeight: canResizeHeight ? null : contentSize.height,
-            minHeight: minContentHeight,
-            maxHeight: maxContentHeight,
-            resolveOptionSize: resolveOptionSize,
-            onSelectPreset: onSelectWindowSizePreset,
-            onCustomSizeChanged: onCustomContentSizeChanged,
-          ),
-        ),
-        Positioned(right: 14, bottom: 14, child: CanvasZoomHud(controller: viewportController)),
       ],
     );
   }

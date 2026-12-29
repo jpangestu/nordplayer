@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nordplayer/core/config/config.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_layout.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar_layout.dart';
 import 'package:nordplayer/ui/shell/shell_layout.dart';
@@ -138,6 +139,112 @@ void main() {
         );
         expect(reloadedInvalid.titleBarLayout.value, defaultTitleBarLayout);
         reloadedInvalid.dispose();
+      },
+    );
+
+    test(
+      'zone JSON transfer round-trips, extracts from bundles, deduplicates IDs, and validates',
+      () {
+        // Single-zone encode/decode round-trip.
+        final singleJson = encodeZoneLayoutJson(defaultTitleBarLayout);
+        final singleDecoded = decodeZoneLayoutJson(.titleBar, singleJson);
+        expect(singleDecoded.error, isNull);
+        expect(singleDecoded.node, defaultTitleBarLayout);
+
+        // All-zones encode/decode round-trip, and single-zone extraction from a bundle.
+        const allZones = <LayoutZone, LayoutNode>{
+          .shell: defaultShellLayout,
+          .titleBar: defaultTitleBarLayout,
+          .sidebar: defaultSidebarLayout,
+          .playerBar: defaultPlayerBarLayout,
+          .nowPlaying: defaultNowPlayingLayout,
+        };
+        final bundleJson = encodeAllZonesLayoutJson(allZones);
+        final bundleDecoded = decodeAllZonesLayoutJson(bundleJson);
+        expect(bundleDecoded.error, isNull);
+        expect(bundleDecoded.layouts, allZones);
+
+        final extractedFromBundle = decodeZoneLayoutJson(.playerBar, bundleJson);
+        expect(extractedFromBundle.error, isNull);
+        expect(extractedFromBundle.node, defaultPlayerBarLayout);
+
+        // Validation guards: invalid syntax, wrong-zone widget, missing required, excessive depth.
+        expect(decodeZoneLayoutJson(.shell, '{bad').error, isNotNull);
+        expect(
+          decodeZoneLayoutJson(.titleBar, encodeZoneLayoutJson(defaultPlayerBarLayout)).error,
+          contains('Unknown widget'),
+        );
+        final missingRequired = encodeZoneLayoutJson(
+          const GroupContainer(
+            id: 'tb',
+            items: [LayoutWidgetItem(id: 'w1', type: 'appLogo')],
+          ),
+        );
+        expect(
+          decodeZoneLayoutJson(.titleBar, missingRequired).error,
+          contains('Missing required widget'),
+        );
+        const tooDeep = SplitContainer(
+          id: 'd0',
+          children: [
+            SplitContainer(
+              id: 'd1',
+              children: [
+                SplitContainer(
+                  id: 'd2',
+                  children: [
+                    SplitContainer(
+                      id: 'd3',
+                      children: [
+                        GroupContainer(id: 'd4a'),
+                        GroupContainer(id: 'd4b'),
+                      ],
+                    ),
+                    GroupContainer(id: 'd3b'),
+                  ],
+                ),
+                GroupContainer(id: 'd2b'),
+              ],
+            ),
+            GroupContainer(id: 'd1b'),
+          ],
+        );
+        expect(
+          decodeZoneLayoutJson(.shell, encodeZoneLayoutJson(tooDeep)).error,
+          contains('max nesting depth'),
+        );
+
+        // All-zones decode is all-or-nothing when any included zone fails validation.
+        final badBundle = jsonEncode({
+          'shellLayout': defaultShellLayout.toJson(),
+          'titleBarLayout': jsonDecode(missingRequired),
+        });
+        final badBundleResult = decodeAllZonesLayoutJson(badBundle);
+        expect(badBundleResult.layouts, isNull);
+        expect(badBundleResult.error, contains('Title Bar'));
+
+        // Duplicate container/widget IDs in pasted JSON are automatically deduplicated.
+        final dupJson = jsonEncode({
+          'node': 'split',
+          'id': 'dup',
+          'children': [
+            {
+              'node': 'group',
+              'id': 'dup',
+              'items': [
+                {'id': 'w_dup', 'type': 'appLogo'},
+                {'id': 'w_dup', 'type': 'windowControls'},
+              ],
+            },
+            {'node': 'group', 'id': 'dup', 'items': const []},
+          ],
+        });
+        final deduped = decodeZoneLayoutJson(.titleBar, dupJson).node! as SplitContainer;
+        final childIds = deduped.children.map((c) => c.id).toSet();
+        expect(childIds, hasLength(2));
+        expect(childIds, isNot(contains(deduped.id)));
+        final items = (deduped.children.first as GroupContainer).items;
+        expect(items[0].id, isNot(items[1].id));
       },
     );
   });

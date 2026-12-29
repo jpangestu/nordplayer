@@ -1,8 +1,9 @@
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nordplayer/theme/theme.dart';
+import 'package:nordplayer/ui/layout_editor/bottom_bar.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
-import 'package:nordplayer/ui/layout_editor/canvas_widgets.dart';
+import 'package:nordplayer/ui/layout_editor/left_bar.dart' show EditorLeftPanel;
 
 Future<void> _mouseDrag(WidgetTester tester, Offset start, Offset delta) async {
   final gesture = await tester.startGesture(start, kind: .mouse);
@@ -150,7 +151,7 @@ void main() {
       );
     });
 
-    testWidgets('corner drag snaps dimensions to 10px increments when Shift is held', (
+    testWidgets('corner drag resizes width and height together without moving origin', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1200, 900);
@@ -184,16 +185,110 @@ void main() {
       );
       await tester.pump();
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      final initialOffset = controller.offset;
       final bottomRight = Offset(
         controller.offset.dx + contentSize.width * controller.scale + 4,
         controller.offset.dy + contentSize.height * controller.scale + 4,
       );
       await _mouseDrag(tester, bottomRight, const Offset(24, 17));
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
 
-      // 800+24=824 -> snaps to 820; 600+17=617 -> snaps to 620.
-      expect(contentSize, const Size(820, 620));
+      expect(contentSize, const Size(824, 617));
+      expect(controller.offset, initialOffset);
+    });
+  });
+
+  group('EditorBottomBar', () {
+    testWidgets('toggles dock panels, lerps static/dynamic theme cleanly, and shows status', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final viewportController = CanvasViewportController();
+      addTearDown(viewportController.dispose);
+
+      EditorLeftPanel? activeLeftPanel = .tree;
+      var showRightBar = true;
+      var useStaticTheme = true;
+      EditorStatusMessage? statusMessage;
+      final dynamicTheme = buildMaterialYouTheme(
+        seedColor: const Color(0xFFCC4444),
+        variant: .content,
+      );
+
+      Future<void> pumpBar() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dynamicTheme.lightTheme,
+            darkTheme: dynamicTheme.darkTheme,
+            themeMode: .dark,
+            home: Builder(
+              builder: (context) => AnimatedTheme(
+                data: useStaticTheme
+                    ? nordTheme.resolveLocalizedThemeData(context, .dark)
+                    : Theme.of(context),
+                duration: const Duration(milliseconds: 220),
+                child: Scaffold(
+                  body: EditorBottomBar(
+                    activeZone: .shell,
+                    activeLeftPanel: activeLeftPanel,
+                    onToggleLeftPanel: (panel) {
+                      activeLeftPanel = activeLeftPanel == panel ? null : panel;
+                    },
+                    showRightBar: showRightBar,
+                    onToggleRightBar: () => showRightBar = !showRightBar,
+                    viewportController: viewportController,
+                    windowSize: const Size(1080, 720),
+                    contentSize: const Size(1080, 720),
+                    windowSizePreset: .currentWindow,
+                    customWindowSize: null,
+                    onSelectWindowSizePreset: (_) {},
+                    isPreview: false,
+                    useStaticTheme: useStaticTheme,
+                    onToggleStaticTheme: () => useStaticTheme = !useStaticTheme,
+                    onCopyZoneJson: () {},
+                    onPasteZoneJson: () {},
+                    onCopyAllZonesJson: () {},
+                    onPasteAllZonesJson: () {},
+                    statusMessage: statusMessage,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await pumpBar();
+
+      // Left dock switches from Tree -> Widgets and collapses on second click.
+      await tester.tap(find.byTooltip('Show Widgets'));
+      expect(activeLeftPanel, EditorLeftPanel.widgets);
+      await pumpBar();
+
+      await tester.tap(find.byTooltip('Hide Widgets (Ctrl+B)'));
+      expect(activeLeftPanel, isNull);
+      await pumpBar();
+
+      // Right dock toggles Inspector visibility.
+      await tester.tap(find.byTooltip('Hide Inspector (Ctrl+Shift+B)'));
+      expect(showRightBar, isFalse);
+
+      // Static theme toggles and AnimatedTheme lerps cleanly mid-transition without TextStyle errors.
+      expect(find.text('Static'), findsOneWidget);
+      await tester.tap(find.text('Static'));
+      expect(useStaticTheme, isFalse);
+      await pumpBar();
+      await tester.pump(const Duration(milliseconds: 110));
+      await tester.pumpAndSettle();
+      expect(find.text('Live'), findsOneWidget);
+
+      // Status message displays on the left side of the bottom bar.
+      statusMessage = const EditorStatusMessage(text: 'Copied Shell JSON');
+      await pumpBar();
+      await tester.pumpAndSettle();
+      expect(find.text('Copied Shell JSON'), findsOneWidget);
     });
   });
 }
