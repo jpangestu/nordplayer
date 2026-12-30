@@ -10,7 +10,8 @@ import 'package:nordplayer/core/layout/layout_node.dart';
 ///
 /// Allocates [FixedSize] and [FitContentSize] panes first, iteratively distributes remaining
 /// space across [FlexSize] panes respecting each pane's [bounds] along [axis], and on overflow
-/// shrinks slack above the pane's minimum bound before falling back to proportional scaling.
+/// applies Clay-style largest-first water-filling shrink down to each pane's minimum bound before
+/// falling back to proportional scaling.
 List<double> solveSplitExtents({
   required double availableExtent,
   required LayoutAxis axis,
@@ -91,22 +92,42 @@ List<double> solveSplitExtents({
     }
   }
 
-  // Pass 3: If the sum exceeds availableExtent, first shrink panes proportionally within
-  // their shrinkable slack (extent - minExtent) so fixed-minimum siblings keep their minimum.
-  // Only fall back to scaling everything proportionally if even minimums exceed availableExtent.
-  final totalAllocated = result.fold<double>(0.0, (a, b) => a + b);
-  if (totalAllocated > availableExtent && totalAllocated > 0) {
-    final excess = totalAllocated - availableExtent;
-    var totalSlack = 0.0;
-    for (var i = 0; i < count; i++) {
-      totalSlack += math.max(0.0, result[i] - minExtents[i]);
-    }
-    if (totalSlack > 0) {
-      final shrinkRatio = math.min(1.0, excess / totalSlack);
+  // Pass 3: On overflow, apply largest-first water-filling shrink down to each pane's minimum
+  // bound so oversized panes absorb compression before smaller siblings get crushed. Only fall
+  // back to proportional scaling if even the sum of minimums exceeds availableExtent.
+  var excess = result.fold<double>(0.0, (a, b) => a + b) - availableExtent;
+  if (excess > 0) {
+    const eps = 1e-6;
+    while (excess > eps) {
+      var largest = -1.0;
       for (var i = 0; i < count; i++) {
-        final slack = math.max(0.0, result[i] - minExtents[i]);
-        result[i] -= slack * shrinkRatio;
+        if (result[i] > minExtents[i] + eps && result[i] > largest) {
+          largest = result[i];
+        }
       }
+      if (largest < 0) break;
+
+      final topIndices = <int>[];
+      var nextLevel = 0.0;
+      for (var i = 0; i < count; i++) {
+        if (result[i] <= minExtents[i] + eps) continue;
+        if (result[i] >= largest - eps) {
+          topIndices.add(i);
+          if (minExtents[i] > nextLevel) nextLevel = minExtents[i];
+        } else if (result[i] > nextLevel) {
+          nextLevel = result[i];
+        }
+      }
+
+      final step = math.min(largest - nextLevel, excess / topIndices.length);
+      var shed = 0.0;
+      for (final idx in topIndices) {
+        final prev = result[idx];
+        result[idx] = math.max(minExtents[idx], prev - step);
+        shed += prev - result[idx];
+      }
+      if (shed <= 1e-9) break;
+      excess -= shed;
     }
 
     final remainingTotal = result.fold<double>(0.0, (a, b) => a + b);

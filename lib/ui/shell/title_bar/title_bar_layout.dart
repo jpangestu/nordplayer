@@ -67,6 +67,7 @@ const LayoutNode defaultTitleBarLayout = SplitContainer(
       id: 'tb_window_controls',
       name: 'Window Controls',
       size: FitContentSize(),
+      bounds: LayoutBounds(minWidth: 114.0),
       crossAlignment: .stretch,
       items: [LayoutWidgetItem(id: 'tb_w_window_controls', type: 'windowControls')],
     ),

@@ -26,8 +26,8 @@ enum NowPlayingWidgetType(final String label) {
 }
 
 /// Default Nordplayer Now Playing layout:
-/// - Window Controls (`maxHeight: 34.0`): top-right window caption buttons
-/// - Body (1fr): player column (artwork + metadata + progress + transport), lyrics pane, and
+/// - Window Controls (`34px` fixed range): top-right window caption buttons
+/// - Body: player column (artwork + metadata + progress + transport), lyrics pane, and
 ///   bottom-right close button
 const LayoutNode defaultNowPlayingLayout = SplitContainer(
   id: 'np_root',
@@ -38,8 +38,8 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
     GroupContainer(
       id: 'np_window_controls',
       name: 'Window Controls',
-      size: FlexSize(1.0),
-      bounds: LayoutBounds(maxHeight: 34.0),
+      size: FlexSize(0.08),
+      bounds: LayoutBounds(minHeight: 34.0, maxHeight: 34.0),
       axis: .horizontal,
       mainAlignment: .end,
       crossAlignment: .center,
@@ -48,7 +48,7 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
     SplitContainer(
       id: 'np_body',
       name: 'Body',
-      size: FlexSize(1.0),
+      size: FlexSize(1.92),
       axis: .horizontal,
       mainAlignment: .center,
       spacing: 24.0,
@@ -160,7 +160,7 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
           axis: .vertical,
           mainAlignment: .center,
           crossAlignment: .stretch,
-          padding: .only(bottom: 24.0),
+          padding: .symmetric(vertical: 24.0),
           items: [LayoutWidgetItem(id: 'np_w_lyrics', type: 'lyrics')],
         ),
         GroupContainer(
@@ -170,7 +170,7 @@ const LayoutNode defaultNowPlayingLayout = SplitContainer(
           axis: .horizontal,
           mainAlignment: .end,
           crossAlignment: .end,
-          padding: .only(right: 16.0, bottom: 16.0),
+          padding: .only(right: 12.0, bottom: 16.0),
           items: [LayoutWidgetItem(id: 'np_w_close', type: 'closeNowPlaying')],
         ),
       ],

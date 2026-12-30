@@ -32,7 +32,7 @@ const LayoutNode defaultPlayerBarLayout = SplitContainer(
   name: 'Player Bar',
   axis: .horizontal,
   spacing: 16.0,
-  padding: .symmetric(horizontal: 16.0),
+  padding: .only(left: 16.0, right: 12.0),
   children: [
     SplitContainer(
       id: 'pb_left',

@@ -19,35 +19,26 @@ enum ShellPanelType(final String label, final Size fallbackSize) {
 }
 
 /// Default width of the Sidebar pane in [defaultShellLayout].
-const double defaultSidebarWidth = 160.0;
+const double defaultSidebarWidth = 150.0;
 
 /// Default height of the Player Bar pane in [defaultShellLayout].
 const double defaultPlayerBarHeight = 70.0;
 
-/// Wraps a [Shell] panel (live or editor preview) so it fills bounded axes and falls back to
-/// [fallbackSize] along unbounded axes (such as inside a [FitContentSize] pane).
+/// Wraps a [Shell] panel (live or editor preview) so it expands along filling axes and falls back
+/// to [fallbackSize] (shrinking cleanly when bounded) along shrink-wrapped or unbounded axes such
+/// as inside a [FitContentSize] pane.
 Widget wrapShellPanel(
   Widget panel,
   LayoutWidgetRenderContext ctx, {
   Size fallbackSize = const Size(240.0, 160.0),
 }) {
-  if (ctx.isHorizontalGroup) {
-    final sized = SizedBox(
-      height: ctx.hasBoundedHeight ? double.infinity : fallbackSize.height,
-      child: panel,
-    );
-    return ctx.hasBoundedWidth
-        ? Expanded(child: sized)
-        : SizedBox(width: fallbackSize.width, child: sized);
-  }
-
-  final sized = SizedBox(
-    width: ctx.hasBoundedWidth ? double.infinity : fallbackSize.width,
-    child: panel,
+  final sized = ctx.isHorizontalGroup
+      ? SizedBox(height: ctx.fillsHeight ? double.infinity : fallbackSize.height, child: panel)
+      : SizedBox(width: ctx.fillsWidth ? double.infinity : fallbackSize.width, child: panel);
+  return ctx.expandMain(
+    sized,
+    fallbackExtent: ctx.isHorizontalGroup ? fallbackSize.width : fallbackSize.height,
   );
-  return ctx.hasBoundedHeight
-      ? Expanded(child: sized)
-      : SizedBox(height: fallbackSize.height, child: sized);
 }
 
 /// Resolves the Sidebar pane's fixed width from [shellRoot], falling back to
@@ -140,7 +131,7 @@ double _resolvePanelFixedExtent(
   return fallback;
 }
 
-/// Default Nordplayer shell layout: Sidebar (160px) + Main Content above, Player Bar below.
+/// Default Nordplayer shell layout: Sidebar (150px) + Main Content above, Player Bar below.
 const LayoutNode defaultShellLayout = SplitContainer(
   id: 'shell_root',
   axis: .vertical,

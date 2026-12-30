@@ -276,7 +276,6 @@ class RenderSplitLayout({
       final sizes = <LayoutSize>[];
       final bounds = <LayoutBounds>[];
       final fitExtents = List<double?>.filled(panes.length, null);
-      var measuredCrossMax = 0.0;
 
       // Pass 1: Measure FitContentSize panes to obtain their exact intrinsic extent.
       for (var i = 0; i < panes.length; i++) {
@@ -295,7 +294,6 @@ class RenderSplitLayout({
             parentUsesSize: true,
           );
           fitExtents[i] = mainOf(pane.size);
-          measuredCrossMax = math.max(measuredCrossMax, crossOf(pane.size));
         }
       }
 
@@ -320,6 +318,10 @@ class RenderSplitLayout({
           ),
           parentUsesSize: true,
         );
+      }
+
+      var measuredCrossMax = 0.0;
+      for (final pane in panes) {
         measuredCrossMax = math.max(measuredCrossMax, crossOf(pane.size));
       }
 

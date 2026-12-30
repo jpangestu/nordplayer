@@ -15,21 +15,63 @@ part 'layout_edit_renderer.dart';
 
 // ====== Public API & Tree Scope =================================================================
 
+// Incoming constraint state for a layout node along a single axis.
+enum _AxisSizing {
+  // Infinite max extent — cannot expand or wrap children in `Flexible`.
+  unbounded,
+
+  // Finite max extent, shrink-wrapping (`FitContentSize`) — uses `MainAxisSize.min` and avoids
+  // tight expansion (`Expanded`, `WidgetFillSize`, `double.infinity`), while still allowing loose
+  // `Flexible` children to shrink cleanly within the finite upper bound.
+  fit,
+
+  // Finite allocated extent — fills space (`MainAxisSize.max`, `Expanded`, `WidgetFillSize`) and
+  // allows `Flexible` children.
+  fill;
+
+  bool get isBounded => this != .unbounded;
+  bool get fillsSpace => this == .fill;
+}
+
 /// Context passed to a zone's widget builder when rendering a [LayoutWidgetItem].
+///
+/// - [hasBoundedMain] reports whether the group's main axis has a finite upper bound (true for
+///   both allocated panes and [FitContentSize] panes inside bounded splits), gating loose
+///   [Flexible] wrappers.
+/// - [fillsWidth] / [fillsHeight] report whether the group expands to fill that axis (`false`
+///   when shrink-wrapping a [FitContentSize] pane or under unbounded constraints), gating tight
+///   expansion such as [Expanded] or `double.infinity`.
 @immutable
 class const LayoutWidgetRenderContext({
   required final GroupContainer group,
   required final bool isEditing,
-  required final bool hasBoundedWidth,
-  required final bool hasBoundedHeight,
+  required final bool hasBoundedMain,
+  required final bool fillsWidth,
+  required final bool fillsHeight,
 }) {
   bool get isHorizontalGroup => group.axis == .horizontal;
-  bool get hasBoundedMain => isHorizontalGroup ? hasBoundedWidth : hasBoundedHeight;
+  bool get fillsMain => isHorizontalGroup ? fillsWidth : fillsHeight;
 
-  /// Wraps [child] in [Flexible] when rendered inside a horizontally bounded row group so
+  /// Wraps [child] in a loose [Flexible] when the group's main axis has a finite upper bound so
+  /// scalable or intrinsic widgets shrink cleanly when compressed instead of overflowing.
+  Widget wrapFlexibleMain(Widget child) => hasBoundedMain ? Flexible(child: child) : child;
+
+  /// Wraps [child] in a loose [Flexible] when rendered inside a horizontally bounded row group so
   /// intrinsic-width widgets (such as ellipsized text or sliders) can shrink cleanly.
   Widget wrapFlexibleHorizontal(Widget child) =>
-      isHorizontalGroup && hasBoundedWidth ? Flexible(child: child) : child;
+      isHorizontalGroup ? wrapFlexibleMain(child) : child;
+
+  /// Expands [child] to fill the group's main axis when allocated, or sizes it to [fallbackExtent]
+  /// inside a loose [Flexible] so [FitContentSize] panes shrink cleanly when compressed.
+  Widget expandMain(Widget child, {required double fallbackExtent}) => fillsMain
+      ? Expanded(child: child)
+      : wrapFlexibleMain(
+          SizedBox(
+            width: isHorizontalGroup ? fallbackExtent : null,
+            height: isHorizontalGroup ? null : fallbackExtent,
+            child: child,
+          ),
+        );
 }
 
 /// Builds the live UI widget for a [LayoutWidgetItem] inside a [GroupContainer].
@@ -482,8 +524,12 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
         final nodeView = _LayoutNodeView(
           node: pruned,
           isRoot: true,
-          hasBoundedWidth: constraints.hasBoundedWidth || pruned.bounds.maxWidth != null,
-          hasBoundedHeight: constraints.hasBoundedHeight || pruned.bounds.maxHeight != null,
+          widthSizing: (constraints.hasBoundedWidth || pruned.bounds.maxWidth != null)
+              ? .fill
+              : .unbounded,
+          heightSizing: (constraints.hasBoundedHeight || pruned.bounds.maxHeight != null)
+              ? .fill
+              : .unbounded,
         );
         if (!pruned.bounds.isEmpty) {
           return Center(
@@ -705,8 +751,8 @@ class const _LayoutNodeView({
   super.key,
   required final LayoutNode node,
   required final bool isRoot,
-  required final bool hasBoundedWidth,
-  required final bool hasBoundedHeight,
+  required final _AxisSizing widthSizing,
+  required final _AxisSizing heightSizing,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -714,14 +760,14 @@ class const _LayoutNodeView({
       final SplitContainer split => _SplitContainerView(
         split: split,
         isRoot: isRoot,
-        hasBoundedWidth: hasBoundedWidth,
-        hasBoundedHeight: hasBoundedHeight,
+        widthSizing: widthSizing,
+        heightSizing: heightSizing,
       ),
       final GroupContainer group => _GroupContainerView(
         group: group,
         isRoot: isRoot,
-        hasBoundedWidth: hasBoundedWidth,
-        hasBoundedHeight: hasBoundedHeight,
+        widthSizing: widthSizing,
+        heightSizing: heightSizing,
       ),
     };
   }
@@ -732,8 +778,8 @@ class const _LayoutNodeView({
 class const _SplitContainerView({
   required final SplitContainer split,
   required final bool isRoot,
-  required final bool hasBoundedWidth,
-  required final bool hasBoundedHeight,
+  required final _AxisSizing widthSizing,
+  required final _AxisSizing heightSizing,
 }) extends StatefulWidget {
   @override
   State<_SplitContainerView> createState() => _SplitContainerViewState();
@@ -796,15 +842,22 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
     final slotChildren = <Widget>[];
 
     // Pane children (always identical geometry in normal & edit modes).
+    final parentMain = isHorizontal ? widget.widthSizing : widget.heightSizing;
+    final parentCross = isHorizontal ? widget.heightSizing : widget.widthSizing;
     for (var i = 0; i < split.children.length; i++) {
       final child = split.children[i];
-      final childIsFit = child.size is FitContentSize;
-      final childHasBoundedWidth = isHorizontal
-          ? (!childIsFit && widget.hasBoundedWidth)
-          : (widget.hasBoundedWidth || child.bounds.maxWidth != null);
-      final childHasBoundedHeight = isHorizontal
-          ? (widget.hasBoundedHeight || child.bounds.maxHeight != null)
-          : (!childIsFit && widget.hasBoundedHeight);
+      final childMainMax = child.bounds.maxFor(split.axis);
+      final childCrossMax = child.bounds.maxFor(split.axis.opposite);
+      final _AxisSizing childMain = switch (child.size) {
+        FixedSize() => .fill,
+        FitContentSize() => (parentMain.isBounded || childMainMax != null) ? .fit : .unbounded,
+        FlexSize() => parentMain.isBounded ? .fill : (childMainMax != null ? .fit : .unbounded),
+      };
+      final _AxisSizing childCross = switch (parentCross) {
+        .fill => .fill,
+        .fit => (split.crossAlignment == .stretch || childCrossMax != null) ? .fill : .fit,
+        .unbounded => childCrossMax != null ? .fill : .unbounded,
+      };
 
       slotChildren.add(
         SplitPaneSlot(
@@ -816,8 +869,8 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
             key: ValueKey(child.id),
             node: child,
             isRoot: false,
-            hasBoundedWidth: childHasBoundedWidth,
-            hasBoundedHeight: childHasBoundedHeight,
+            widthSizing: isHorizontal ? childMain : childCross,
+            heightSizing: isHorizontal ? childCross : childMain,
           ),
         ),
       );
@@ -930,8 +983,8 @@ class _SplitContainerViewState extends State<_SplitContainerView> {
 class const _GroupContainerView({
   required final GroupContainer group,
   required final bool isRoot,
-  required final bool hasBoundedWidth,
-  required final bool hasBoundedHeight,
+  required final _AxisSizing widthSizing,
+  required final _AxisSizing heightSizing,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -941,16 +994,16 @@ class const _GroupContainerView({
           ? const SizedBox.shrink()
           : _GroupFlexContent(
               group: group,
-              hasBoundedWidth: hasBoundedWidth,
-              hasBoundedHeight: hasBoundedHeight,
+              widthSizing: widthSizing,
+              heightSizing: heightSizing,
               isEditing: false,
             );
     }
     return _EditableGroupContainerView(
       group: group,
       isRoot: isRoot,
-      hasBoundedWidth: hasBoundedWidth,
-      hasBoundedHeight: hasBoundedHeight,
+      widthSizing: widthSizing,
+      heightSizing: heightSizing,
     );
   }
 }
@@ -958,8 +1011,8 @@ class const _GroupContainerView({
 // Renders a GroupContainer's padded Flex of widget items in either runtime or edit mode.
 class const _GroupFlexContent({
   required final GroupContainer group,
-  required final bool hasBoundedWidth,
-  required final bool hasBoundedHeight,
+  required final _AxisSizing widthSizing,
+  required final _AxisSizing heightSizing,
   required final bool isEditing,
   final bool enableWidgetDrag = true,
   final bool showEmptySpaceCaret = false,
@@ -971,18 +1024,19 @@ class const _GroupFlexContent({
   Widget build(BuildContext context) {
     final scope = _LayoutTreeScope.of(context);
     final isHorizontal = group.axis == .horizontal;
-    final hasBoundedMain = isHorizontal ? hasBoundedWidth : hasBoundedHeight;
-    final hasBoundedCross = isHorizontal ? hasBoundedHeight : hasBoundedWidth;
+    final mainSizing = isHorizontal ? widthSizing : heightSizing;
+    final crossSizing = isHorizontal ? heightSizing : widthSizing;
     final CrossAxisAlignment effectiveCrossAlign =
-        (group.crossAlignment == .stretch && !hasBoundedCross)
+        (group.crossAlignment == .stretch && !crossSizing.fillsSpace)
         ? .center
         : group.crossAlignment.crossAxis;
 
     final renderContext = LayoutWidgetRenderContext(
       group: group,
       isEditing: isEditing,
-      hasBoundedWidth: hasBoundedWidth,
-      hasBoundedHeight: hasBoundedHeight,
+      hasBoundedMain: mainSizing.isBounded,
+      fillsWidth: widthSizing.fillsSpace,
+      fillsHeight: heightSizing.fillsSpace,
     );
 
     final children = <Widget>[];
@@ -1007,7 +1061,9 @@ class const _GroupFlexContent({
       };
       final ({int flex, FlexFit fit})? flexSpec = switch (itemSize) {
         WidgetFillSize(:final weight) =>
-          hasBoundedMain ? (flex: (weight * 100).round().clamp(1, 10000), fit: .tight) : null,
+          mainSizing.fillsSpace
+              ? (flex: (weight * 100).round().clamp(1, 10000), fit: .tight)
+              : null,
         WidgetFixedSize() => null,
         null => built is Flexible ? (flex: built.flex, fit: built.fit) : null,
       };
@@ -1052,7 +1108,7 @@ class const _GroupFlexContent({
       child: Flex(
         direction: isHorizontal ? .horizontal : .vertical,
         mainAxisAlignment: group.mainAlignment.mainAxis,
-        mainAxisSize: hasBoundedMain ? .max : .min,
+        mainAxisSize: mainSizing.fillsSpace ? .max : .min,
         crossAxisAlignment: effectiveCrossAlign,
         children: children,
       ),

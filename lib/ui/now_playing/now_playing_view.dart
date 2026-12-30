@@ -84,10 +84,9 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
     };
 
     return switch (widgetType) {
-      .albumArt => () {
-        final art = WiredAlbumArt(previewOnly: previewOnly, cornerRadius: 8.0, showShadow: true);
-        return ctx.hasBoundedMain ? Flexible(child: art) : art;
-      }(),
+      .albumArt => ctx.wrapFlexibleMain(
+        WiredAlbumArt(previewOnly: previewOnly, cornerRadius: 8.0, showShadow: true),
+      ),
       .trackTitle => ctx.wrapFlexibleHorizontal(
         WiredTrackTitle(
           previewOnly: previewOnly,
@@ -114,17 +113,10 @@ class const NowPlayingWidgetBuilder({final bool previewOnly = false, final VoidC
       ),
       .hoverVolume => WiredHoverVolumeButton(previewOnly: previewOnly),
       .lyricsToggle => _NowPlayingLyricsToggleButton(previewOnly: previewOnly),
-      .lyrics => () {
-        final panel = LyricsPane(previewOnly: previewOnly);
-        if (ctx.isHorizontalGroup) {
-          return ctx.hasBoundedWidth
-              ? Expanded(child: panel)
-              : SizedBox(width: 320.0, child: panel);
-        }
-        return ctx.hasBoundedHeight
-            ? Expanded(child: panel)
-            : SizedBox(height: 240.0, child: panel);
-      }(),
+      .lyrics => ctx.expandMain(
+        LyricsPane(previewOnly: previewOnly),
+        fallbackExtent: ctx.isHorizontalGroup ? 320.0 : 240.0,
+      ),
       .closeNowPlaying => NowPlayingToggleButton(
         isExpanded: true,
         onPressed: previewOnly ? () {} : onClose,

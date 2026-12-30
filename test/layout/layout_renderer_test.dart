@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -156,6 +158,111 @@ void main() {
       expect(tester.getRect(find.byKey(const ValueKey('fit_split'))).width, 168);
       expect(tester.getRect(find.byKey(const ValueKey('rest'))).width, 632);
     });
+
+    testWidgets(
+      'compresses flexible FitContentSize children without overflowing when width grows at fixed height',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        const root = SplitContainer(
+          id: 'player',
+          axis: .vertical,
+          mainAlignment: .center,
+          crossAlignment: .center,
+          spacing: 24,
+          padding: .only(bottom: 24),
+          children: [
+            GroupContainer(
+              id: 'artwork',
+              size: FitContentSize(),
+              bounds: LayoutBounds(maxWidth: 420, maxHeight: 420),
+              axis: .vertical,
+              items: [LayoutWidgetItem(id: 'w_art', type: 'squareArt')],
+            ),
+            GroupContainer(
+              id: 'controls',
+              size: FitContentSize(),
+              bounds: LayoutBounds(maxWidth: 420),
+              axis: .vertical,
+              items: [LayoutWidgetItem(id: 'w_controls', type: 'controls')],
+            ),
+          ],
+        );
+
+        Widget buildWidget(
+          BuildContext context,
+          LayoutWidgetItem item,
+          LayoutWidgetRenderContext ctx,
+        ) => switch (item.type) {
+          'squareArt' => ctx.wrapFlexibleMain(
+            LayoutBuilder(
+              builder: (_, constraints) {
+                final side = math.min(constraints.maxWidth, constraints.maxHeight);
+                final resolved = side.isFinite ? side : 56.0;
+                return SizedBox.square(key: ValueKey('widget_${item.id}'), dimension: resolved);
+              },
+            ),
+          ),
+          'controls' => SizedBox(key: ValueKey('widget_${item.id}'), width: 200, height: 150),
+          _ => const SizedBox.shrink(),
+        };
+
+        Future<void> pumpAt(Size size) => tester.pumpWidget(
+          _wrapApp(
+            LayoutTreeView(root: root, widgetBuilder: buildWidget),
+            size: size,
+          ),
+        );
+
+        // Short & narrow (available height 402): art compresses to 252x252, controls stay 150.
+        await pumpAt(const Size(270, 450));
+        expect(tester.getSize(find.byKey(const ValueKey('widget_w_art'))), const Size(252, 252));
+        expect(tester.getSize(find.byKey(const ValueKey('controls'))).height, 150);
+
+        // Widening at the same short height must keep art at 252x252 with zero overflow.
+        await pumpAt(const Size(600, 450));
+        expect(tester.getSize(find.byKey(const ValueKey('widget_w_art'))), const Size(252, 252));
+        expect(tester.getSize(find.byKey(const ValueKey('controls'))).height, 150);
+
+        // Tall & narrow: art shrink-wraps vertically to 270x270 (not 420).
+        await pumpAt(const Size(270, 700));
+        expect(tester.getSize(find.byKey(const ValueKey('widget_w_art'))), const Size(270, 270));
+        expect(tester.getSize(find.byKey(const ValueKey('artwork'))), const Size(270, 270));
+
+        // Tall & wide: art grows up to maxWidth/maxHeight = 420x420.
+        await pumpAt(const Size(600, 700));
+        expect(tester.getSize(find.byKey(const ValueKey('widget_w_art'))), const Size(420, 420));
+
+        // Truly unbounded height with no maxHeight bound must not assert on Flexible.
+        const unboundedRoot = SplitContainer(
+          id: 'unbounded_split',
+          axis: .vertical,
+          children: [
+            GroupContainer(
+              id: 'unbounded_art',
+              size: FitContentSize(),
+              axis: .vertical,
+              items: [LayoutWidgetItem(id: 'w_art', type: 'squareArt')],
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SizedBox(
+                  width: 300,
+                  child: LayoutTreeView(root: unboundedRoot, widgetBuilder: buildWidget),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.getSize(find.byKey(const ValueKey('widget_w_art'))), const Size(300, 300));
+      },
+    );
 
     testWidgets('renders identical pane geometry in runtime and edit modes (zero layout shift)', (
       tester,

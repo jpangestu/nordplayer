@@ -54,20 +54,32 @@ void main() {
       expect(extents, [100.0, 300.0, 200.0]);
     });
 
-    test('shrinks slack above minimums before falling back to proportional scaling', () {
-      // Pass 1: Fixed(200) + Fixed(200) = 400 in 300px available -> 100px excess.
-      // Pane 0 has minWidth=180 (slack 20), pane 1 has minWidth=0 (slack 200).
-      // Shrink ratio = 100 / 220 -> pane 0 keeps most of its minimum while pane 1 absorbs slack.
-      final slackShrunk = solveSplitExtents(
+    test('applies largest-first water-filling shrink on overflow before proportional fallback', () {
+      // Without minimums: Fixed(500) + Fixed(200) + Fixed(80) = 780 in 400px (380 excess).
+      // Pane 0 shrinks 500 -> 200 (300 shed), then panes 0 & 1 shrink together 200 -> 160 (80
+      // shed), leaving the small 80px pane completely untouched.
+      final waterFilled = solveSplitExtents(
+        availableExtent: 400,
+        axis: .horizontal,
+        sizes: const [FixedSize(500), FixedSize(200), FixedSize(80)],
+        bounds: const [.none, .none, .none],
+        fitExtents: const [null, null, null],
+      );
+      expect(waterFilled[0], closeTo(160.0, 1e-6));
+      expect(waterFilled[1], closeTo(160.0, 1e-6));
+      expect(waterFilled[2], closeTo(80.0, 1e-6));
+
+      // With minimums: Fixed(200, min 180) + Fixed(200) = 400 in 300px (100 excess).
+      // Both shrink 200 -> 180 (40 shed), pane 0 hits minWidth=180, pane 1 absorbs the rest -> 120.
+      final boundedShrink = solveSplitExtents(
         availableExtent: 300,
         axis: .horizontal,
         sizes: const [FixedSize(200), FixedSize(200)],
         bounds: const [LayoutBounds(minWidth: 180), .none],
         fitExtents: const [null, null],
       );
-      expect(slackShrunk[0] + slackShrunk[1], closeTo(300.0, 1e-6));
-      expect(slackShrunk[0], closeTo(200.0 - 20.0 * (100.0 / 220.0), 1e-6));
-      expect(slackShrunk[1], closeTo(200.0 - 200.0 * (100.0 / 220.0), 1e-6));
+      expect(boundedShrink[0], closeTo(180.0, 1e-6));
+      expect(boundedShrink[1], closeTo(120.0, 1e-6));
 
       // When even minimums exceed availableExtent (180 + 180 > 180), scales proportionally to 90/90.
       final hardOverflow = solveSplitExtents(

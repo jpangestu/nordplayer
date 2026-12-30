@@ -24,7 +24,7 @@ const LayoutNode defaultSidebarLayout = SplitContainer(
   name: 'Sidebar',
   axis: .vertical,
   spacing: 8.0,
-  padding: .all(10.0),
+  padding: .symmetric(horizontal: 8.0, vertical: 12.0),
   children: [
     GroupContainer(
       id: 'sb_nav',

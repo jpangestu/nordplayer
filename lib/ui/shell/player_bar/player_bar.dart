@@ -41,11 +41,10 @@ Widget? buildSharedPlaybackWidget(
     'repeat' => WiredRepeatButton(previewOnly: previewOnly),
     'progressBar' => () {
       final bar = WiredProgressBar(previewOnly: previewOnly);
-      if (ctx.isHorizontalGroup) {
-        if (item.size != null) return bar;
-        return ctx.hasBoundedWidth ? Expanded(child: bar) : SizedBox(width: 240.0, child: bar);
+      if (!ctx.isHorizontalGroup) {
+        return SizedBox(width: ctx.fillsWidth ? double.infinity : 240.0, child: bar);
       }
-      return SizedBox(width: ctx.hasBoundedWidth ? double.infinity : 240.0, child: bar);
+      return item.size != null ? bar : ctx.expandMain(bar, fallbackExtent: 240.0);
     }(),
     'volumeSlider' => () {
       final expandTrack = ctx.isHorizontalGroup
@@ -71,13 +70,12 @@ class const PlayerBarWidgetBuilder({final bool previewOnly = false}) {
     if (shared != null) return shared;
 
     return switch (widgetType) {
-      .albumArt => () {
-        final art = WiredAlbumArt(
+      .albumArt => ctx.wrapFlexibleMain(
+        WiredAlbumArt(
           previewOnly: previewOnly,
           onTap: previewOnly ? null : () => _openNowPlaying(context),
-        );
-        return ctx.hasBoundedMain ? Flexible(child: art) : art;
-      }(),
+        ),
+      ),
       .trackTitle => ctx.wrapFlexibleHorizontal(WiredTrackTitle(previewOnly: previewOnly)),
       .trackArtist => ctx.wrapFlexibleHorizontal(WiredTrackArtist(previewOnly: previewOnly)),
       .trackAlbum => ctx.wrapFlexibleHorizontal(WiredTrackAlbum(previewOnly: previewOnly)),

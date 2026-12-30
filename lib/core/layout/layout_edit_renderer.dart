@@ -173,8 +173,8 @@ typedef _GroupFrameStyle = ({
 class const _EditableGroupContainerView({
   required final GroupContainer group,
   required final bool isRoot,
-  required final bool hasBoundedWidth,
-  required final bool hasBoundedHeight,
+  required final _AxisSizing widthSizing,
+  required final _AxisSizing heightSizing,
 }) extends StatefulWidget {
   @override
   State<_EditableGroupContainerView> createState() => _EditableGroupContainerViewState();
@@ -351,13 +351,13 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
         children: [
           if (group.items.isEmpty)
             Center(
-              widthFactor: widget.hasBoundedWidth ? null : 1.0,
-              heightFactor: widget.hasBoundedHeight ? null : 1.0,
+              widthFactor: widget.widthSizing.fillsSpace ? null : 1.0,
+              heightFactor: widget.heightSizing.fillsSpace ? null : 1.0,
               child: Padding(
                 padding: const .symmetric(horizontal: 6, vertical: 4),
                 child: Text(
                   isWidgetDropHover
-                      ? (widget.hasBoundedWidth ? 'Drop widget here' : 'Drop here')
+                      ? (widget.widthSizing.fillsSpace ? 'Drop widget here' : 'Drop here')
                       : 'Empty ${_isHorizontal ? 'Row' : 'Col'}',
                   maxLines: 1,
                   softWrap: false,
@@ -370,8 +370,8 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
           else
             _GroupFlexContent(
               group: group,
-              hasBoundedWidth: widget.hasBoundedWidth,
-              hasBoundedHeight: widget.hasBoundedHeight,
+              widthSizing: widget.widthSizing,
+              heightSizing: widget.heightSizing,
               isEditing: true,
               enableWidgetDrag: widgetDragsActive,
               showEmptySpaceCaret: showEmptySpaceCaret,
