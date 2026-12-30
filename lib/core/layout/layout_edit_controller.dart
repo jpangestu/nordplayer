@@ -13,7 +13,7 @@ class const LayoutWidgetDragPayload({
 
 /// Drag payload for dragging and docking an entire container node inside a layout tree.
 @immutable
-class const LayoutNodeDragPayload({required final String nodeId, required final String label});
+class const LayoutNodeDragPayload({required final String nodeId});
 
 /// Immutable editing state for any zone using the reusable layout system.
 @immutable
@@ -48,7 +48,6 @@ class const LayoutEditState({
 /// undo/redo, live zero-spam divider resizing, and tree invariants.
 class LayoutEditController({
   required LayoutNode initialRoot,
-  final int maxNestingDepth = 3,
   final Set<String> requiredWidgetTypes = const {},
 }) extends ValueNotifier<LayoutEditState> {
   this : super(LayoutEditState(draft: initialRoot, selectedNodeId: initialRoot.id)) {
@@ -240,39 +239,13 @@ class LayoutEditController({
     );
   }
 
-  /// Whether splitting [nodeId] along [axis] is allowed without exceeding [maxNestingDepth].
-  ///
-  /// When [nest] is `true`, always wraps [nodeId] in a new [SplitContainer] along [axis],
-  /// accounting for the depth of [nodeId]'s subtree.
-  bool canSplit(String nodeId, LayoutAxis axis, {bool nest = false}) {
-    final root = value.draft;
-    final target = LayoutOps.findNode(root, nodeId);
-    if (target == null) return false;
-    if (!nest && target is SplitContainer && target.axis == axis) return true;
-    final parent = LayoutOps.parentOf(root, nodeId);
-    final willNest = nest || parent == null || parent.axis != axis;
-    if (!willNest) return true;
-    return LayoutOps.depthOf(root, nodeId) + 1 + LayoutOps.maxDepth(target) <= maxNestingDepth;
-  }
-
   /// Splits [nodeId] along [axis] and selects the newly created empty [GroupContainer].
   ///
-  /// No-op if nesting a new split would exceed [maxNestingDepth].
-  void splitNode(
-    String nodeId, {
-    required LayoutAxis axis,
-    bool insertBefore = false,
-    bool nest = false,
-  }) {
-    if (!canSplit(nodeId, axis, nest: nest)) return;
+  /// When [nest] is `true`, always wraps [nodeId] in a new [SplitContainer] along [axis].
+  void splitNode(String nodeId, {required LayoutAxis axis, bool nest = false}) {
+    if (LayoutOps.findNode(value.draft, nodeId) == null) return;
 
-    final result = LayoutOps.splitNode(
-      value.draft,
-      nodeId,
-      axis: axis,
-      insertBefore: insertBefore,
-      nest: nest,
-    );
+    final result = LayoutOps.splitNode(value.draft, nodeId, axis: axis, nest: nest);
     push(result.root, selectNodeId: result.createdId);
   }
 
@@ -353,21 +326,49 @@ class LayoutEditController({
     );
   }
 
-  /// Reorders [widgetId] to [targetIndex] within its owning [GroupContainer].
-  void reorderWidget(String widgetId, int targetIndex) {
-    push(LayoutOps.reorderWidget(value.draft, widgetId, targetIndex), selectWidgetId: widgetId);
-  }
+  /// Whether docking or swapping [sourceId] relative to [targetId] changes the layout tree.
+  bool canMoveNode({required String sourceId, String? targetId, required LayoutDropZone zone}) =>
+      LayoutOps.moveNode(value.draft, sourceId: sourceId, targetId: targetId, zone: zone) !=
+      value.draft;
 
   /// Docks or swaps [sourceId] relative to [targetId], or docks to the root edge when [targetId]
   /// is `null`.
-  ///
-  /// Rejects moves that increase tree depth beyond [maxNestingDepth].
   void moveNode({required String sourceId, String? targetId, required LayoutDropZone zone}) {
-    final root = value.draft;
-    final next = LayoutOps.moveNode(root, sourceId: sourceId, targetId: targetId, zone: zone);
-    final nextDepth = LayoutOps.maxDepth(next);
-    if (nextDepth > maxNestingDepth && nextDepth > LayoutOps.maxDepth(root)) return;
-    push(next, selectNodeId: sourceId);
+    push(
+      LayoutOps.moveNode(value.draft, sourceId: sourceId, targetId: targetId, zone: zone),
+      selectNodeId: sourceId,
+    );
+  }
+
+  /// Whether moving [sourceId] into [targetSplitId] at [targetIndex] changes the layout tree.
+  bool canMoveNodeToSplit({
+    required String sourceId,
+    required String targetSplitId,
+    required int targetIndex,
+  }) =>
+      LayoutOps.moveNodeToSplit(
+        value.draft,
+        sourceId: sourceId,
+        targetSplitId: targetSplitId,
+        targetIndex: targetIndex,
+      ) !=
+      value.draft;
+
+  /// Moves [sourceId] directly into [targetSplitId] at [targetIndex] and selects [sourceId].
+  void moveNodeToSplit({
+    required String sourceId,
+    required String targetSplitId,
+    required int targetIndex,
+  }) {
+    push(
+      LayoutOps.moveNodeToSplit(
+        value.draft,
+        sourceId: sourceId,
+        targetSplitId: targetSplitId,
+        targetIndex: targetIndex,
+      ),
+      selectNodeId: sourceId,
+    );
   }
 
   /// Captures a pre-drag snapshot before live divider resizing begins; pair with [endResize].

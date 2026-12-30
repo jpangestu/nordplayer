@@ -23,42 +23,36 @@ enum LayoutZone({
   required final String jsonKey,
   required final String description,
   required final IconData icon,
-  required final int maxNestingDepth,
 }) {
   shell(
     label: 'Shell',
     jsonKey: 'shellLayout',
     description: 'Sidebar, main content, and player bar',
     icon: LucideIcons.layoutDashboard,
-    maxNestingDepth: 3,
   ),
   titleBar(
     label: 'Title Bar',
     jsonKey: 'titleBarLayout',
     description: 'App branding, performance metrics, and window controls',
     icon: LucideIcons.panelTop,
-    maxNestingDepth: 3,
   ),
   sidebar(
     label: 'Sidebar',
     jsonKey: 'sidebarLayout',
     description: 'Navigation items and sidebar sections',
     icon: LucideIcons.panelLeft,
-    maxNestingDepth: 3,
   ),
   playerBar(
     label: 'Player Bar',
     jsonKey: 'playerBarLayout',
     description: 'Track info, playback controls, and volume',
     icon: LucideIcons.music,
-    maxNestingDepth: 4,
   ),
   nowPlaying(
     label: 'Now Playing',
     jsonKey: 'nowPlayingLayout',
     description: 'Full-window artwork, track controls, and lyrics',
     icon: LucideIcons.disc3,
-    maxNestingDepth: 5,
   );
 
   ConfigEntry<LayoutNode> configEntry(LayoutConfig config) => switch (this) {
@@ -193,13 +187,6 @@ String encodeAllZonesLayoutJson(Map<LayoutZone, LayoutNode> layouts) => _prettyJ
   ];
   if (missingRequired.isNotEmpty) {
     return (node: null, error: 'Missing required widget: ${missingRequired.join(', ')}');
-  }
-
-  if (LayoutOps.maxDepth(normalized) > zone.maxNestingDepth) {
-    return (
-      node: null,
-      error: 'Exceeds max nesting depth (${zone.maxNestingDepth}) for ${zone.label}',
-    );
   }
 
   return (node: normalized, error: null);

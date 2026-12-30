@@ -85,7 +85,6 @@ class const SplitLayoutBox({
   final LayoutCrossAlign crossAlignment = .stretch,
   required final double spacing,
   final Color? dividerColor,
-  final double dividerThickness = 1.0,
   required super.children,
 }) extends MultiChildRenderObjectWidget {
   @override
@@ -96,7 +95,6 @@ class const SplitLayoutBox({
       crossAlignment: crossAlignment,
       spacing: spacing,
       dividerColor: dividerColor,
-      dividerThickness: dividerThickness,
     );
   }
 
@@ -107,8 +105,7 @@ class const SplitLayoutBox({
       ..mainAlignment = mainAlignment
       ..crossAlignment = crossAlignment
       ..spacing = spacing
-      ..dividerColor = dividerColor
-      ..dividerThickness = dividerThickness;
+      ..dividerColor = dividerColor;
   }
 }
 
@@ -128,12 +125,12 @@ class RenderSplitLayout({
   var LayoutCrossAlign _crossAlignment = .stretch,
   required var double _spacing,
   var Color? _dividerColor,
-  var double _dividerThickness = 1.0,
 }) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, SplitParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, SplitParentData> {
   static const double _handleHitThickness = 10.0;
+  static const double _dividerThickness = 1.0;
 
   set axis(LayoutAxis value) {
     if (_axis == value) return;
@@ -162,12 +159,6 @@ class RenderSplitLayout({
   set dividerColor(Color? value) {
     if (_dividerColor == value) return;
     _dividerColor = value;
-    markNeedsPaint();
-  }
-
-  set dividerThickness(double value) {
-    if (_dividerThickness == value) return;
-    _dividerThickness = value;
     markNeedsPaint();
   }
 
@@ -435,14 +426,14 @@ class RenderSplitLayout({
       child = pd.nextSibling;
     }
 
-    // Paint optional split dividers snapped to crisp pixel boundaries on inter-pane seams.
+    // Paint optional 1px split dividers snapped to crisp pixel boundaries on inter-pane seams.
     final color = _dividerColor;
-    if (color != null && _dividerThickness > 0 && _seamOffsets.isNotEmpty) {
+    if (color != null && _seamOffsets.isNotEmpty) {
       final paint = Paint()
         ..color = color
         ..isAntiAlias = false;
       final isHorizontal = _axis == .horizontal;
-      final half = _dividerThickness / 2;
+      const half = _dividerThickness / 2;
       for (final seam in _seamOffsets) {
         final pos = (seam - half).roundToDouble();
         final Rect rect = isHorizontal

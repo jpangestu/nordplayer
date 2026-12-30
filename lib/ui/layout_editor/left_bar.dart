@@ -21,6 +21,7 @@ class const EditorLeftBar({
   required final String selectedNodeId,
   final String? selectedWidgetId,
   final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
+  final ValueChanged<bool>? onRemovableDragChanged,
   final bool isPreview = false,
 }) extends StatelessWidget {
   @override
@@ -40,6 +41,8 @@ class const EditorLeftBar({
               controller: controller,
               selectedNodeId: selectedNodeId,
               selectedWidgetId: selectedWidgetId,
+              onCursorOverrideChanged: onCursorOverrideChanged,
+              onRemovableDragChanged: onRemovableDragChanged,
               isPreview: isPreview,
               isActive: activePanel == .tree,
             ),
@@ -67,6 +70,8 @@ class const _TreeViewSection({
   required final LayoutEditController controller,
   required final String selectedNodeId,
   required final String? selectedWidgetId,
+  required final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
+  required final ValueChanged<bool>? onRemovableDragChanged,
   required final bool isPreview,
   required final bool isActive,
 }) extends StatefulWidget {
@@ -141,6 +146,8 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
                 return _TreeRow(
                   key: ValueKey(entry.key),
                   entry: entry,
+                  controller: widget.controller,
+                  isPreview: widget.isPreview,
                   isSelected: isSelected,
                   isRenaming: isRenaming,
                   isLocked: isLockedWidget,
@@ -155,6 +162,8 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
                   onRemoveWidget: (!widget.isPreview && canRemoveWidget)
                       ? () => widget.controller.removeWidget(entry.widgetItem!.id)
                       : null,
+                  onCursorOverrideChanged: widget.onCursorOverrideChanged,
+                  onRemovableDragChanged: widget.onRemovableDragChanged,
                 );
               },
             ),
@@ -224,7 +233,13 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
     final nonRootCollapsible = <String>[];
     var rootCollapsible = false;
 
-    void visit(LayoutNode node, int depth, {required bool visible}) {
+    void visit(
+      LayoutNode node,
+      int depth, {
+      required bool visible,
+      String? parentSplitId,
+      int? indexInParent,
+    }) {
       final hasChildren = switch (node) {
         SplitContainer(:final children) => children.isNotEmpty,
         GroupContainer(:final items) => items.isNotEmpty,
@@ -242,6 +257,8 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
         entries.add(
           _TreeEntry(
             targetNodeId: node.id,
+            parentSplitId: parentSplitId,
+            indexInParent: indexInParent,
             node: node,
             depth: depth,
             hasChildren: hasChildren,
@@ -253,15 +270,23 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
       final childrenVisible = visible && isExpanded;
       switch (node) {
         case SplitContainer(:final children):
-          for (final child in children) {
-            visit(child, depth + 1, visible: childrenVisible);
+          for (var i = 0; i < children.length; i++) {
+            visit(
+              children[i],
+              depth + 1,
+              visible: childrenVisible,
+              parentSplitId: node.id,
+              indexInParent: i,
+            );
           }
         case GroupContainer(:final items):
           if (childrenVisible) {
-            for (final item in items) {
+            for (var i = 0; i < items.length; i++) {
+              final item = items[i];
               entries.add(
                 _TreeEntry(
                   targetNodeId: node.id,
+                  indexInParent: i,
                   widgetItem: item,
                   widgetLabel: widget.zone.labelForWidget(item.type),
                   depth: depth + 1,
@@ -377,8 +402,15 @@ class _TreeViewSectionState extends State<_TreeViewSection> {
   }
 }
 
+/// Row descriptor for `_TreeViewSection`.
+///
+/// For container rows, [targetNodeId] is the node's ID and [parentSplitId] is its enclosing
+/// [SplitContainer] (`null` for root). For widget rows, [targetNodeId] is the owning
+/// [GroupContainer] ID and [parentSplitId] is `null`.
 class const _TreeEntry({
   required final String targetNodeId,
+  final String? parentSplitId,
+  final int? indexInParent,
   final LayoutNode? node,
   final LayoutWidgetItem? widgetItem,
   final String? widgetLabel,
@@ -402,9 +434,20 @@ class const _TreeEntry({
   IconData get icon => node?.editorIcon ?? editorWidgetIcon;
 }
 
+enum _TreeDropEdge { before, inside, after }
+
+typedef _TreeDropProposal = ({
+  _TreeDropEdge edge,
+  bool isWidget,
+  String? badge,
+  VoidCallback apply,
+});
+
 class const _TreeRow({
   super.key,
   required final _TreeEntry entry,
+  required final LayoutEditController controller,
+  required final bool isPreview,
   required final bool isSelected,
   required final bool isRenaming,
   final bool isLocked = false,
@@ -414,6 +457,8 @@ class const _TreeRow({
   required final VoidCallback onCancelRename,
   required final VoidCallback? onToggleExpand,
   final VoidCallback? onRemoveWidget,
+  final ValueChanged<MouseCursor?>? onCursorOverrideChanged,
+  final ValueChanged<bool>? onRemovableDragChanged,
 }) extends StatefulWidget {
   @override
   State<_TreeRow> createState() => _TreeRowState();
@@ -424,6 +469,8 @@ class _TreeRowState extends State<_TreeRow> {
   static const double _indentStep = 14.0;
 
   bool _hovered = false;
+  bool _isDragging = false;
+  _TreeDropProposal? _activeDrop;
 
   @override
   void didUpdateWidget(_TreeRow oldWidget) {
@@ -431,6 +478,225 @@ class _TreeRowState extends State<_TreeRow> {
     if (widget.onRemoveWidget == null && _hovered) {
       _hovered = false;
     }
+    if ((widget.isPreview || widget.isRenaming) && _activeDrop != null) {
+      _activeDrop = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_isDragging) {
+      _isDragging = false;
+      final onCursor = widget.onCursorOverrideChanged;
+      final onRemovable = widget.onRemovableDragChanged;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        onCursor?.call(null);
+        onRemovable?.call(false);
+      });
+    }
+    super.dispose();
+  }
+
+  void _setDragActive(bool active, {required bool removable}) {
+    if (_isDragging == active) return;
+    _isDragging = active;
+    widget.onCursorOverrideChanged?.call(active ? SystemMouseCursors.grabbing : null);
+    if (removable || !active) {
+      widget.onRemovableDragChanged?.call(active && removable);
+    }
+  }
+
+  bool _canPotentiallyAccept(Object data) {
+    if (widget.isPreview || widget.isRenaming) return false;
+    final entry = widget.entry;
+    return switch (data) {
+      LayoutNodeDragPayload(:final nodeId) => !entry.isWidget && nodeId != entry.targetNodeId,
+      LayoutWidgetDragPayload(:final sourceWidgetId) =>
+        (entry.isWidget && sourceWidgetId != entry.widgetItem!.id) || entry.node is GroupContainer,
+      _ => false,
+    };
+  }
+
+  bool _isNoOpWidgetMove(LayoutWidgetDragPayload payload, String targetGroupId, int targetIndex) {
+    final sourceId = payload.sourceWidgetId;
+    if (sourceId == null) return false;
+    final found = LayoutOps.findWidget(widget.controller.draft, sourceId);
+    if (found == null || found.group.id != targetGroupId) return false;
+    return targetIndex == found.index || targetIndex == found.index + 1;
+  }
+
+  _TreeDropProposal? _resolveDrop(Object data, Offset globalOffset) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.height <= 0) return null;
+    final frac = (box.globalToLocal(globalOffset).dy / box.size.height).clamp(0.0, 1.0);
+    final entry = widget.entry;
+    final controller = widget.controller;
+
+    switch (data) {
+      case LayoutNodeDragPayload(:final nodeId):
+        final node = entry.node!;
+        if (entry.isRoot) {
+          return node is SplitContainer
+              ? _splitProposal(
+                  sourceId: nodeId,
+                  targetSplitId: node.id,
+                  targetIndex: node.children.length,
+                  edge: .inside,
+                  badge: 'INSIDE',
+                )
+              : null;
+        }
+
+        const edgeFraction = 0.30;
+        final parentSplitId = entry.parentSplitId!;
+        final index = entry.indexInParent!;
+        if (frac < edgeFraction) {
+          return _splitProposal(
+            sourceId: nodeId,
+            targetSplitId: parentSplitId,
+            targetIndex: index,
+            edge: .before,
+          );
+        }
+
+        // Expanded splits render their first child directly below, so reserve the lower zone for
+        // moving inside the split rather than drawing an after-line above its first child.
+        final isExpandedSplit = node is SplitContainer && entry.hasChildren && entry.isExpanded;
+        if (!isExpandedSplit && frac > 1.0 - edgeFraction) {
+          return _splitProposal(
+            sourceId: nodeId,
+            targetSplitId: parentSplitId,
+            targetIndex: index + 1,
+            edge: .after,
+          );
+        }
+
+        if (node is SplitContainer) {
+          return _splitProposal(
+            sourceId: nodeId,
+            targetSplitId: node.id,
+            targetIndex: node.children.length,
+            edge: .inside,
+            badge: 'INSIDE',
+          );
+        }
+
+        if (!controller.canMoveNode(sourceId: nodeId, targetId: node.id, zone: .swap)) {
+          return null;
+        }
+        return (
+          edge: .inside,
+          isWidget: false,
+          badge: 'SWAP',
+          apply: () => controller.moveNode(sourceId: nodeId, targetId: node.id, zone: .swap),
+        );
+
+      case LayoutWidgetDragPayload():
+        if (entry.isWidget) {
+          final edge = frac < 0.5 ? _TreeDropEdge.before : _TreeDropEdge.after;
+          final targetIndex = edge == .before ? entry.indexInParent! : entry.indexInParent! + 1;
+          if (_isNoOpWidgetMove(data, entry.targetNodeId, targetIndex)) return null;
+          return (
+            edge: edge,
+            isWidget: true,
+            badge: null,
+            apply: () => controller.placeWidget(
+              payload: data,
+              targetGroupId: entry.targetNodeId,
+              targetIndex: targetIndex,
+            ),
+          );
+        }
+        if (entry.node case final GroupContainer group) {
+          final targetIndex = group.items.length;
+          if (_isNoOpWidgetMove(data, group.id, targetIndex)) return null;
+          return (
+            edge: .inside,
+            isWidget: true,
+            badge: 'INTO',
+            apply: () => controller.placeWidget(
+              payload: data,
+              targetGroupId: group.id,
+              targetIndex: targetIndex,
+            ),
+          );
+        }
+        return null;
+
+      default:
+        return null;
+    }
+  }
+
+  _TreeDropProposal? _splitProposal({
+    required String sourceId,
+    required String targetSplitId,
+    required int targetIndex,
+    required _TreeDropEdge edge,
+    String? badge,
+  }) {
+    if (!widget.controller.canMoveNodeToSplit(
+      sourceId: sourceId,
+      targetSplitId: targetSplitId,
+      targetIndex: targetIndex,
+    )) {
+      return null;
+    }
+    return (
+      edge: edge,
+      isWidget: false,
+      badge: badge,
+      apply: () => widget.controller.moveNodeToSplit(
+        sourceId: sourceId,
+        targetSplitId: targetSplitId,
+        targetIndex: targetIndex,
+      ),
+    );
+  }
+
+  void _updateDropTarget(Object data, Offset globalOffset) {
+    final next = _resolveDrop(data, globalOffset);
+    final prev = _activeDrop;
+    if (prev?.edge == next?.edge &&
+        prev?.isWidget == next?.isWidget &&
+        prev?.badge == next?.badge) {
+      _activeDrop = next;
+      return;
+    }
+    setState(() => _activeDrop = next);
+  }
+
+  Widget _wrapDraggable(Widget child) {
+    final entry = widget.entry;
+    if (widget.isPreview || widget.isRenaming) return child;
+
+    if (entry.isWidget) {
+      final item = entry.widgetItem!;
+      final removable = widget.controller.canRemoveWidget(item.id);
+      return LayoutDraggable<LayoutWidgetDragPayload>(
+        data: LayoutWidgetDragPayload(widgetType: item.type, sourceWidgetId: item.id),
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        onDragStarted: () => _setDragActive(true, removable: removable),
+        onDragCompleted: () => _setDragActive(false, removable: removable),
+        onDraggableCanceled: (_, _) => _setDragActive(false, removable: removable),
+        feedback: EditorWidgetDragFeedback(label: entry.label),
+        childWhenDragging: Opacity(opacity: 0.35, child: child),
+        child: child,
+      );
+    }
+
+    if (entry.isRoot) return child;
+    final removable = widget.controller.canRemoveNode(entry.targetNodeId);
+    return LayoutDraggable<LayoutNodeDragPayload>(
+      data: LayoutNodeDragPayload(nodeId: entry.targetNodeId),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: () => _setDragActive(true, removable: removable),
+      onDragCompleted: () => _setDragActive(false, removable: removable),
+      onDraggableCanceled: (_, _) => _setDragActive(false, removable: removable),
+      feedback: ContainerDragFeedback(label: entry.label),
+      childWhenDragging: Opacity(opacity: 0.35, child: child),
+      child: child,
+    );
   }
 
   @override
@@ -439,7 +705,12 @@ class _TreeRowState extends State<_TreeRow> {
     final entry = widget.entry;
     final isSelected = widget.isSelected;
     final isRenaming = widget.isRenaming;
-    final showRemove = widget.onRemoveWidget != null && _hovered;
+    final drop = _activeDrop;
+    final dropAccent = drop == null
+        ? null
+        : (drop.isWidget ? colorScheme.tertiary : colorScheme.primary);
+    final isInsideDrop = drop?.edge == .inside;
+    final showRemove = widget.onRemoveWidget != null && _hovered && drop == null;
 
     final iconColor = isSelected
         ? (entry.isWidget ? colorScheme.tertiary : colorScheme.primary)
@@ -455,10 +726,12 @@ class _TreeRowState extends State<_TreeRow> {
         ? (entry.isWidget ? colorScheme.tertiary : colorScheme.primary).withValues(alpha: 0.9)
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.65);
 
-    return Padding(
+    final row = Padding(
       padding: const .symmetric(horizontal: 6, vertical: 0.5),
       child: Material(
-        color: isSelected
+        color: isInsideDrop
+            ? dropAccent!.withValues(alpha: 0.14)
+            : isSelected
             ? (entry.isWidget ? colorScheme.tertiaryContainer : colorScheme.primaryContainer)
             : Colors.transparent,
         borderRadius: .circular(4),
@@ -479,6 +752,12 @@ class _TreeRowState extends State<_TreeRow> {
           child: Container(
             height: _rowHeight,
             padding: .only(left: 4, right: showRemove ? 4 : 8),
+            decoration: isInsideDrop
+                ? BoxDecoration(
+                    borderRadius: .circular(4),
+                    border: .all(color: dropAccent!, width: 1.5),
+                  )
+                : null,
             child: Row(
               children: [
                 for (var i = 0; i < entry.depth; i++)
@@ -528,7 +807,23 @@ class _TreeRowState extends State<_TreeRow> {
                               ?.copyWith(fontWeight: isSelected ? .w600 : .w400, color: textColor),
                         ),
                 ),
-                if (showRemove)
+                if (drop case _TreeDropProposal(:final badge?, :final isWidget)) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const .symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(color: dropAccent, borderRadius: .circular(3)),
+                    child: Text(
+                      badge,
+                      style: TextStyle(
+                        fontFamily: 'jetbrains_mono',
+                        fontSize: 8.5,
+                        fontWeight: .w600,
+                        letterSpacing: 0.4,
+                        color: isWidget ? colorScheme.onTertiary : colorScheme.onPrimary,
+                      ),
+                    ),
+                  ),
+                ] else if (showRemove)
                   EditorIconButton(
                     icon: LucideIcons.x,
                     tooltip: 'Remove from layout',
@@ -562,6 +857,54 @@ class _TreeRowState extends State<_TreeRow> {
           ),
         ),
       ),
+    );
+
+    final draggableRow = _wrapDraggable(row);
+
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: (details) {
+        if (!_canPotentiallyAccept(details.data)) return false;
+        _updateDropTarget(details.data, details.offset);
+        return true;
+      },
+      onMove: (details) => _updateDropTarget(details.data, details.offset),
+      onLeave: (_) {
+        if (_activeDrop != null) setState(() => _activeDrop = null);
+      },
+      onAcceptWithDetails: (details) {
+        final proposal = _resolveDrop(details.data, details.offset) ?? _activeDrop;
+        if (_activeDrop != null) setState(() => _activeDrop = null);
+        proposal?.apply();
+      },
+      builder: (context, _, _) {
+        if (drop == null || drop.edge == .inside) return draggableRow;
+        final leftInset = 10.0 + entry.depth * _indentStep;
+        return Stack(
+          clipBehavior: .none,
+          children: [
+            draggableRow,
+            Positioned(
+              left: leftInset,
+              right: 8,
+              top: drop.edge == .before ? -1.5 : null,
+              bottom: drop.edge == .after ? -1.5 : null,
+              height: 5,
+              child: IgnorePointer(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(color: dropAccent, shape: .circle),
+                    ),
+                    Expanded(child: Container(height: 2, color: dropAccent)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -885,7 +1228,7 @@ class const _WidgetRow({
 
     if (!canDrag) return row;
 
-    return Draggable<LayoutWidgetDragPayload>(
+    return LayoutDraggable<LayoutWidgetDragPayload>(
       data: LayoutWidgetDragPayload(widgetType: descriptor.type),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: () => onDragActiveChanged(true),

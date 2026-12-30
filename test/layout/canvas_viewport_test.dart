@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/theme/theme.dart';
 import 'package:nordplayer/ui/layout_editor/bottom_bar.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
-import 'package:nordplayer/ui/layout_editor/left_bar.dart' show EditorLeftPanel;
+import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
+import 'package:nordplayer/ui/layout_editor/left_bar.dart' show EditorLeftBar, EditorLeftPanel;
 
 Future<void> _mouseDrag(WidgetTester tester, Offset start, Offset delta) async {
   final gesture = await tester.startGesture(start, kind: .mouse);
@@ -289,6 +291,110 @@ void main() {
       await pumpBar();
       await tester.pumpAndSettle();
       expect(find.text('Copied Shell JSON'), findsOneWidget);
+    });
+  });
+
+  group('EditorLeftBar Tree View', () {
+    testWidgets('drag-and-drop reorders containers, reparents into splits, and moves widgets', (
+      tester,
+    ) async {
+      const root = SplitContainer(
+        id: 'root',
+        name: 'Root',
+        axis: .horizontal,
+        children: [
+          SplitContainer(
+            id: 'left_col',
+            name: 'Left Col',
+            axis: .vertical,
+            children: [
+              GroupContainer(
+                id: 'g1',
+                name: 'Group One',
+                items: [
+                  LayoutWidgetItem(id: 'w1', type: 'playPause'),
+                  LayoutWidgetItem(id: 'w2', type: 'next'),
+                ],
+              ),
+              GroupContainer(id: 'g2', name: 'Group Two'),
+            ],
+          ),
+          GroupContainer(
+            id: 'right_g',
+            name: 'Right Pane',
+            items: [LayoutWidgetItem(id: 'w3', type: 'previous')],
+          ),
+        ],
+      );
+      final controller = LayoutEditController(initialRoot: root);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: .topLeft,
+              child: SizedBox(
+                width: 260,
+                height: 500,
+                child: ValueListenableBuilder<LayoutEditState>(
+                  valueListenable: controller,
+                  builder: (_, state, _) => EditorLeftBar(
+                    activePanel: .tree,
+                    zone: .playerBar,
+                    root: state.draft,
+                    controller: controller,
+                    selectedNodeId: state.selectedNode.id,
+                    selectedWidgetId: state.selectedWidget?.item.id,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 1. Drag Right Pane onto the top edge of Left Col -> reorders before Left Col.
+      final rightRect = tester.getRect(find.text('Right Pane'));
+      final leftRect = tester.getRect(find.text('Left Col'));
+      var drag = await tester.startGesture(rightRect.center, kind: .mouse);
+      await drag.moveTo(Offset(leftRect.center.dx, leftRect.top + 1));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect((controller.draft as SplitContainer).children.map((c) => c.id), [
+        'right_g',
+        'left_col',
+      ]);
+
+      // 2. Drag Right Pane onto the middle of Left Col -> moves inside Left Col.
+      final rightRect2 = tester.getRect(find.text('Right Pane'));
+      final leftRect2 = tester.getRect(find.text('Left Col'));
+      drag = await tester.startGesture(rightRect2.center, kind: .mouse);
+      await drag.moveTo(leftRect2.center);
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      // Root unwrapped to left_col since left_col became its only child, now holding 3 panes.
+      final afterReparent = controller.draft as SplitContainer;
+      expect(afterReparent.id, 'left_col');
+      expect(afterReparent.children.map((c) => c.id), ['g1', 'g2', 'right_g']);
+
+      // 3. Drag widget w1 ('Play / Pause') onto Group Two -> moves widget into g2.
+      final w1Rect = tester.getRect(find.text(LayoutZone.playerBar.labelForWidget('playPause')));
+      final g2Rect = tester.getRect(find.text('Group Two'));
+      drag = await tester.startGesture(w1Rect.center, kind: .mouse);
+      await drag.moveTo(g2Rect.center);
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      final g1 = LayoutOps.findNode(controller.draft, 'g1')! as GroupContainer;
+      final g2 = LayoutOps.findNode(controller.draft, 'g2')! as GroupContainer;
+      expect(g1.items.map((i) => i.id), ['w2']);
+      expect(g2.items.map((i) => i.id), ['w1']);
     });
   });
 }

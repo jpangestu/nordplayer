@@ -65,7 +65,6 @@ class const EditorIconButton({
   required final String tooltip,
   required final VoidCallback? onPressed,
   final bool active = false,
-  final bool muted = false,
   final Color? color,
   final double iconSize = 13.0,
   final Size? size,
@@ -77,11 +76,7 @@ class const EditorIconButton({
     final enabled = onPressed != null;
     final foreground = color ?? (active ? colorScheme.primary : colorScheme.onSurfaceVariant);
     final hoverBase = color ?? colorScheme.onSurface;
-    final iconColor = !enabled
-        ? colorScheme.onSurface.withValues(alpha: 0.32)
-        : muted
-        ? foreground.withValues(alpha: 0.45)
-        : foreground;
+    final iconColor = !enabled ? colorScheme.onSurface.withValues(alpha: 0.32) : foreground;
 
     final iconWidget = Icon(icon, size: iconSize, color: iconColor);
 
@@ -346,7 +341,7 @@ class const InspectorNumberInput({
   final String? placeholder,
   required final double? value,
   final double min = 0.0,
-  required final double max,
+  final double? max,
   final double step = 1.0,
   final bool decimal = false,
   final bool allowEmpty = false,
@@ -362,7 +357,11 @@ class const InspectorNumberInput({
   }
 
   double _normalize(double raw) {
-    final clamped = raw.clamp(min, max).toDouble();
+    final clamped = raw < min
+        ? min
+        : (max != null && raw > max!)
+        ? max!
+        : raw;
     return decimal ? (clamped * 100).round() / 100 : clamped.roundToDouble();
   }
 

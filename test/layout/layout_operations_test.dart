@@ -42,13 +42,14 @@ void main() {
         final parsed = LayoutNode.tryFromJson({
           'node': 'split',
           'axis': 'vertical',
-          'spacing': 999,
-          'padding': [4, 'bad', 8, 12],
+          'spacing': -12,
+          'padding': [-4, 'bad', 8, 12],
           'bounds': {'minWidth': 500, 'maxWidth': 100},
           'children': [
             {
               'node': 'group',
               'id': 'g_9000',
+              'spacing': 120,
               'size': {'type': 'fixed', 'pixels': 99999},
               'items': [
                 {
@@ -68,11 +69,12 @@ void main() {
         }) as SplitContainer?;
 
         expect(parsed, isNotNull);
-        expect(parsed!.spacing, 64.0);
-        expect(parsed.padding, const EdgeInsets.fromLTRB(4, 0, 8, 12));
+        expect(parsed!.spacing, 0.0);
+        expect(parsed.padding, const EdgeInsets.fromLTRB(0, 0, 8, 12));
         expect(parsed.bounds, const LayoutBounds(minWidth: 500, maxWidth: 500));
 
         final first = parsed.children[0] as GroupContainer;
+        expect(first.spacing, 120.0);
         expect(first.size, const FixedSize(4000.0));
         expect(first.items, hasLength(1));
         expect(first.items.single.size, const WidgetFixedSize(16.0));
@@ -184,35 +186,16 @@ void main() {
           decodeZoneLayoutJson(.titleBar, missingRequired).error,
           contains('Missing required widget'),
         );
-        const tooDeep = SplitContainer(
-          id: 'd0',
-          children: [
-            SplitContainer(
-              id: 'd1',
-              children: [
-                SplitContainer(
-                  id: 'd2',
-                  children: [
-                    SplitContainer(
-                      id: 'd3',
-                      children: [
-                        GroupContainer(id: 'd4a'),
-                        GroupContainer(id: 'd4b'),
-                      ],
-                    ),
-                    GroupContainer(id: 'd3b'),
-                  ],
-                ),
-                GroupContainer(id: 'd2b'),
-              ],
-            ),
-            GroupContainer(id: 'd1b'),
-          ],
-        );
-        expect(
-          decodeZoneLayoutJson(.shell, encodeZoneLayoutJson(tooDeep)).error,
-          contains('max nesting depth'),
-        );
+        // Pathologically deep JSON (>32 levels) is rejected safely by tryFromJson.
+        Map<String, dynamic> deepJson = {'node': 'group', 'id': 'leaf', 'items': const []};
+        for (var i = 0; i < 34; i++) {
+          deepJson = {
+            'node': 'split',
+            'id': 's_$i',
+            'children': [deepJson],
+          };
+        }
+        expect(LayoutNode.tryFromJson(deepJson), isNull);
 
         // All-zones decode is all-or-nothing when any included zone fails validation.
         final badBundle = jsonEncode({
@@ -296,7 +279,7 @@ void main() {
       },
     );
 
-    test('splitNode and unwrapNode handle flat, nested, insertBefore, and cross-axis cases', () {
+    test('splitNode and unwrapNode handle flat, nested, and cross-axis cases', () {
       const base = SplitContainer(
         id: 'root',
         axis: .horizontal,
@@ -306,10 +289,10 @@ void main() {
         ],
       );
 
-      // Flat split along parent's axis inserts a sibling directly into root.
-      final flat = LayoutOps.splitNode(base, 'a', axis: .horizontal, insertBefore: true);
+      // Flat split along parent's axis inserts a sibling directly after target inside root.
+      final flat = LayoutOps.splitNode(base, 'a', axis: .horizontal);
       final flatRoot = flat.root as SplitContainer;
-      expect(flatRoot.children.map((c) => c.id), [flat.createdId, 'a', 'b']);
+      expect(flatRoot.children.map((c) => c.id), ['a', flat.createdId, 'b']);
 
       // Nested split wraps 'a' in a same-axis child split preserving 'a''s size.
       final nested = LayoutOps.splitNode(base, 'a', axis: .horizontal, nest: true);
@@ -413,7 +396,224 @@ void main() {
       expect(LayoutOps.moveNode(tree, sourceId: 'b', targetId: 'right', zone: .swap), tree);
     });
 
-    test('placeWidget, reorderWidget, and removeWidget preserve sizes and adjust indices', () {
+    test(
+      'moveNodeToSplit reorders siblings, reparents across subtrees, and rejects illegal moves',
+      () {
+        const tree = SplitContainer(
+          id: 'root',
+          axis: .horizontal,
+          children: [
+            SplitContainer(
+              id: 'left',
+              axis: .vertical,
+              children: [
+                GroupContainer(id: 'a'),
+                GroupContainer(id: 'b'),
+              ],
+            ),
+            GroupContainer(id: 'c'),
+            GroupContainer(id: 'd'),
+          ],
+        );
+
+        // In-place forward reorder adjusts index for removal.
+        final reordered = LayoutOps.moveNodeToSplit(
+          tree,
+          sourceId: 'left',
+          targetSplitId: 'root',
+          targetIndex: 3,
+        ) as SplitContainer;
+        expect(reordered.children.map((c) => c.id), ['c', 'd', 'left']);
+
+        // Cross-subtree reparenting inserts at exact index and unwraps single-child source split.
+        final reparented = LayoutOps.moveNodeToSplit(
+          tree,
+          sourceId: 'a',
+          targetSplitId: 'root',
+          targetIndex: 2,
+        ) as SplitContainer;
+        expect(reparented.children.map((c) => c.id), ['b', 'c', 'a', 'd']);
+
+        // Moving into a child split works and preserves source subtree.
+        final nested = LayoutOps.moveNodeToSplit(
+          tree,
+          sourceId: 'd',
+          targetSplitId: 'left',
+          targetIndex: 1,
+        ) as SplitContainer;
+        expect(nested.children.map((c) => c.id), ['left', 'c']);
+        expect((nested.children.first as SplitContainer).children.map((c) => c.id), [
+          'a',
+          'd',
+          'b',
+        ]);
+
+        // Reject root as source, unknown target split, and moving a split into itself/descendant.
+        expect(
+          LayoutOps.moveNodeToSplit(tree, sourceId: 'root', targetSplitId: 'left', targetIndex: 0),
+          tree,
+        );
+        expect(
+          LayoutOps.moveNodeToSplit(tree, sourceId: 'left', targetSplitId: 'left', targetIndex: 0),
+          tree,
+        );
+        expect(
+          LayoutOps.moveNodeToSplit(tree, sourceId: 'c', targetSplitId: 'missing', targetIndex: 0),
+          tree,
+        );
+      },
+    );
+
+    test('moveNode preserves FitContentSize when wrapping a fit-content target', () {
+      // Three-child trees force creating a nested wrapper around fit_target.
+      const fixedMoverTree = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          GroupContainer(id: 'fit_target', size: FitContentSize()),
+          GroupContainer(id: 'mid', size: FlexSize(1)),
+          GroupContainer(id: 'mover', size: FixedSize(80)),
+        ],
+      );
+      final fixedWrap = LayoutOps.moveNode(
+        fixedMoverTree,
+        sourceId: 'mover',
+        targetId: 'fit_target',
+        zone: .top,
+      ) as SplitContainer;
+      final fixedWrapper = fixedWrap.children.first as SplitContainer;
+      expect(fixedWrapper.size, const FitContentSize());
+      expect(fixedWrapper.children[1].id, 'fit_target');
+      expect(fixedWrapper.children[1].size, const FitContentSize());
+
+      // Wrapping a FitContentSize target with a FlexSize mover promotes the wrapper to FlexSize(1)
+      // so the flex child can fill space while fit_target keeps FitContentSize.
+      const flexMoverTree = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          GroupContainer(id: 'fit_target', size: FitContentSize()),
+          GroupContainer(id: 'mid', size: FlexSize(1)),
+          GroupContainer(id: 'mover', size: FlexSize(2)),
+        ],
+      );
+      final flexWrap = LayoutOps.moveNode(
+        flexMoverTree,
+        sourceId: 'mover',
+        targetId: 'fit_target',
+        zone: .bottom,
+      ) as SplitContainer;
+      final flexWrapper = flexWrap.children.first as SplitContainer;
+      expect(flexWrapper.size, const FlexSize(1.0));
+      expect(flexWrapper.children.first.id, 'fit_target');
+      expect(flexWrapper.children.first.size, const FitContentSize());
+    });
+
+    test('resolveCanvasSelection implements Figma top-down selection, drill-down, and LCA jumps', () {
+      const tree = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          SplitContainer(
+            id: 'left_col',
+            axis: .vertical,
+            children: [
+              GroupContainer(
+                id: 'art',
+                items: [LayoutWidgetItem(id: 'w_art', type: 'art')],
+              ),
+              GroupContainer(
+                id: 'controls',
+                items: [
+                  LayoutWidgetItem(id: 'w_play', type: 'play'),
+                  LayoutWidgetItem(id: 'w_next', type: 'next'),
+                ],
+              ),
+            ],
+          ),
+          GroupContainer(
+            id: 'lyrics',
+            items: [LayoutWidgetItem(id: 'w_lyrics', type: 'lyrics')],
+          ),
+        ],
+      );
+
+      LayoutSelectionTarget select(
+        String selNode,
+        String? selWidget,
+        String hitNode,
+        String? hitWidget, {
+        bool drill = false,
+        bool direct = false,
+      }) => LayoutOps.resolveCanvasSelection(
+        root: tree,
+        selectedNodeId: selNode,
+        selectedWidgetId: selWidget,
+        hitNodeId: hitNode,
+        hitWidgetId: hitWidget,
+        drillDown: drill,
+        directSelect: direct,
+      );
+
+      // Root -> top-level child; clicking inside a selected non-root container keeps it selected.
+      expect(select('root', null, 'controls', 'w_play'), (nodeId: 'left_col', widgetId: null));
+      expect(select('left_col', null, 'art', 'w_art'), (nodeId: 'left_col', widgetId: null));
+
+      // Double-click drills one level deeper: left_col -> controls -> w_play.
+      expect(select('left_col', null, 'controls', 'w_play', drill: true), (
+        nodeId: 'controls',
+        widgetId: null,
+      ));
+      expect(select('controls', null, 'controls', 'w_play', drill: true), (
+        nodeId: 'controls',
+        widgetId: 'w_play',
+      ));
+
+      // Single-clicking siblings jumps via same-group widget switch or LCA peer.
+      expect(select('controls', 'w_play', 'controls', 'w_next'), (
+        nodeId: 'controls',
+        widgetId: 'w_next',
+      ));
+      expect(select('controls', 'w_play', 'art', 'w_art'), (nodeId: 'art', widgetId: null));
+      expect(select('controls', 'w_play', 'lyrics', 'w_lyrics'), (
+        nodeId: 'lyrics',
+        widgetId: null,
+      ));
+
+      // Ctrl+Click direct-selects the leaf widget immediately.
+      expect(select('root', null, 'controls', 'w_play', direct: true), (
+        nodeId: 'controls',
+        widgetId: 'w_play',
+      ));
+
+      // Single-GroupContainer root lets single-click pick widgets directly or empty space -> root.
+      const singleGroup = GroupContainer(
+        id: 'only',
+        items: [LayoutWidgetItem(id: 'w1', type: 'play')],
+      );
+      expect(
+        LayoutOps.resolveCanvasSelection(
+          root: singleGroup,
+          selectedNodeId: 'only',
+          selectedWidgetId: null,
+          hitNodeId: 'only',
+          hitWidgetId: 'w1',
+        ),
+        (nodeId: 'only', widgetId: 'w1'),
+      );
+      expect(
+        LayoutOps.resolveCanvasSelection(
+          root: singleGroup,
+          selectedNodeId: 'only',
+          selectedWidgetId: 'w1',
+          hitNodeId: 'only',
+          hitWidgetId: null,
+        ),
+        (nodeId: 'only', widgetId: null),
+      );
+    });
+
+    test('placeWidget and removeWidget preserve sizes and adjust indices', () {
       const root = SplitContainer(
         id: 'root',
         children: [
@@ -467,13 +667,8 @@ void main() {
       );
       expect(LayoutOps.countWidgetType(multiInsert, 'c'), 2);
 
-      // reorderWidget + removeWidget.
-      final reordered = LayoutOps.reorderWidget(multiInsert, 'w_dup_c', 0);
-      expect((LayoutOps.findNode(reordered, 'g2')! as GroupContainer).items.map((i) => i.id), [
-        'w_dup_c',
-        'w_new_b',
-      ]);
-      final removed = LayoutOps.removeWidget(reordered, 'w_dup_c');
+      // removeWidget drops the target item cleanly.
+      final removed = LayoutOps.removeWidget(multiInsert, 'w_dup_c');
       expect((LayoutOps.findNode(removed, 'g2')! as GroupContainer).items.map((i) => i.id), [
         'w_new_b',
       ]);
@@ -641,7 +836,7 @@ void main() {
       expect(controller.value.undoStack, hasLength(1));
     });
 
-    test('enforces maxNestingDepth, requiredWidgetTypes locks, and renameNode normalization', () {
+    test('enforces move validation, requiredWidgetTypes locks, and renameNode normalization', () {
       const initial = SplitContainer(
         id: 'root',
         axis: .horizontal,
@@ -655,14 +850,28 @@ void main() {
       );
       final controller = LayoutEditController(
         initialRoot: initial,
-        maxNestingDepth: 1,
         requiredWidgetTypes: const {'windowControls'},
       );
       addTearDown(controller.dispose);
 
-      // Cross-axis split on child would reach depth 2 > maxNestingDepth(1), so it is blocked.
-      expect(controller.canSplit('other', .vertical), isFalse);
-      expect(controller.canSplit('other', .horizontal), isTrue);
+      // Valid swaps and reorders pass; no-op target indices are rejected.
+      expect(
+        controller.canMoveNode(sourceId: 'other', targetId: 'required_group', zone: .swap),
+        isTrue,
+      );
+      expect(
+        controller.canMoveNodeToSplit(sourceId: 'other', targetSplitId: 'root', targetIndex: 0),
+        isTrue,
+      );
+      expect(
+        controller.canMoveNodeToSplit(sourceId: 'other', targetSplitId: 'root', targetIndex: 2),
+        isFalse, // No-op (already last child).
+      );
+      controller.moveNodeToSplit(sourceId: 'other', targetSplitId: 'root', targetIndex: 0);
+      expect((controller.draft as SplitContainer).children.first.id, 'other');
+      expect(controller.selectedNode.id, 'other');
+      controller.undo();
+      expect(controller.draft, initial);
 
       // Last required widget and its containing group cannot be removed.
       expect(controller.canRemoveWidget('wc1'), isFalse);

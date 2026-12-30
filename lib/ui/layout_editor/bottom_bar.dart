@@ -565,6 +565,8 @@ class const _ShortcutsMenu() extends StatelessWidget {
     (action: 'Undo / Redo', keys: 'Ctrl+Z / Ctrl+Y'),
     (action: 'Save all zones', keys: 'Ctrl+S'),
     (action: 'Toggle preview', keys: 'Ctrl+P'),
+    (action: 'Drill into container', keys: 'Double-click'),
+    (action: 'Deep-select / drop', keys: 'Ctrl + Click / Drag'),
     (action: 'Select parent', keys: 'Esc'),
     (action: 'Rename in tree', keys: 'F2'),
     (action: 'Remove selected', keys: 'Del'),

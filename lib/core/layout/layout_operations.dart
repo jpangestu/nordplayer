@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart' show EdgeInsets;
 import 'package:nordplayer/core/layout/layout_node.dart';
 
@@ -6,6 +8,9 @@ enum LayoutDropZone { left, right, top, bottom, swap }
 
 /// Location of a [LayoutWidgetItem] within its owning [GroupContainer].
 typedef LayoutWidgetLocation = ({GroupContainer group, LayoutWidgetItem item, int index});
+
+/// Resolved target of a canvas click or hover under Figma-style top-down selection.
+typedef LayoutSelectionTarget = ({String nodeId, String? widgetId});
 
 /// Pure, immutable tree queries and operations with automatic invariant cleanup.
 ///
@@ -46,26 +51,6 @@ abstract final class LayoutOps {
       }
     }
     return const [];
-  }
-
-  /// Nesting depth of [nodeId] within [root] (`0` for root, `-1` if not found).
-  static int depthOf(LayoutNode root, String nodeId) {
-    final path = pathTo(root, nodeId);
-    return path.isEmpty ? -1 : path.length - 1;
-  }
-
-  /// Maximum nesting depth of any node in [root] (a single root node has depth `0`).
-  static int maxDepth(LayoutNode root) {
-    return switch (root) {
-      GroupContainer() => 0,
-      SplitContainer(:final children) =>
-        children.isEmpty
-            ? 0
-            : children.fold<int>(0, (best, child) {
-                final childDepth = 1 + maxDepth(child);
-                return childDepth > best ? childDepth : best;
-              }),
-    };
   }
 
   /// Locates [widgetId] across all [GroupContainer]s in [root], or returns `null` if absent.
@@ -213,19 +198,17 @@ abstract final class LayoutOps {
     return normalize(visit(root));
   }
 
-  /// Splits [targetId] along [axis], inserting a new empty [GroupContainer] before or after it
-  /// according to [insertBefore].
+  /// Splits [targetId] along [axis], appending a new empty [GroupContainer].
   ///
   /// When [nest] is `false`:
-  /// - If [targetId] is a [SplitContainer] with matching [axis], appends/prepends directly inside it.
-  /// - Else if [targetId]'s parent shares [axis], inserts directly as a sibling.
+  /// - If [targetId] is a [SplitContainer] with matching [axis], appends directly inside it.
+  /// - Else if [targetId]'s parent shares [axis], inserts directly after [targetId] as a sibling.
   /// Otherwise (including [nest] == `true`), wraps [targetId] in a new [SplitContainer] that
   /// preserves [targetId]'s size.
   static ({LayoutNode root, String createdId}) splitNode(
     LayoutNode root,
     String targetId, {
     required LayoutAxis axis,
-    bool insertBefore = false,
     bool nest = false,
   }) {
     final newGroup = GroupContainer(
@@ -240,9 +223,7 @@ abstract final class LayoutOps {
       if (target is SplitContainer && target.axis == axis) {
         final nextRoot = updateNode(root, target.id, (n) {
           final s = n as SplitContainer;
-          final list = List<LayoutNode>.of(s.children);
-          list.insert(insertBefore ? 0 : list.length, newGroup);
-          return s.copyWith(children: list);
+          return s.copyWith(children: [...s.children, newGroup]);
         });
         return (root: nextRoot, createdId: newGroup.id);
       }
@@ -253,8 +234,7 @@ abstract final class LayoutOps {
           final s = n as SplitContainer;
           final idx = s.children.indexWhere((c) => c.id == targetId);
           if (idx == -1) return s;
-          final list = List<LayoutNode>.of(s.children);
-          list.insert(insertBefore ? idx : idx + 1, newGroup);
+          final list = List<LayoutNode>.of(s.children)..insert(idx + 1, newGroup);
           return s.copyWith(children: list);
         });
         return (root: nextRoot, createdId: newGroup.id);
@@ -267,7 +247,7 @@ abstract final class LayoutOps {
         id: nextLayoutId('s'),
         size: target.size,
         axis: axis,
-        children: insertBefore ? [newGroup, existingAsChild] : [existingAsChild, newGroup],
+        children: [existingAsChild, newGroup],
       );
     });
     return (root: nextRoot, createdId: newGroup.id);
@@ -456,18 +436,110 @@ abstract final class LayoutOps {
     });
   }
 
-  /// Reorders [widgetId] to [targetIndex] within its owning [GroupContainer].
-  static LayoutNode reorderWidget(LayoutNode root, String widgetId, int targetIndex) {
-    final loc = findWidget(root, widgetId);
-    if (loc == null) return root;
-    final clamped = targetIndex.clamp(0, loc.group.items.length - 1);
-    if (clamped == loc.index) return root;
-    return updateNode(root, loc.group.id, (node) {
-      if (node is! GroupContainer) return node;
-      final list = List<LayoutWidgetItem>.of(node.items);
-      final moved = list.removeAt(loc.index);
-      list.insert(clamped, moved);
-      return node.copyWith(items: list);
+  /// Returns the direct child of `LCA(anchorId, targetId)` along [targetId]'s branch, or `null`
+  /// if [targetId] is not in [root].
+  ///
+  /// Used by both Figma-style canvas selection and LCA-scoped container drop targeting.
+  static LayoutNode? peerUnderLca(
+    LayoutNode root, {
+    required String anchorId,
+    required String targetId,
+  }) {
+    final targetPath = pathTo(root, targetId);
+    if (targetPath.isEmpty) return null;
+    final anchorPath = pathTo(root, anchorId);
+    var lcaIndex = 0;
+    final maxCommon = math.min(anchorPath.length, targetPath.length);
+    while (lcaIndex + 1 < maxCommon && anchorPath[lcaIndex + 1].id == targetPath[lcaIndex + 1].id) {
+      lcaIndex++;
+    }
+    return targetPath[math.min(lcaIndex + 1, targetPath.length - 1)];
+  }
+
+  /// Resolves which container or widget should be selected when clicking [hitNodeId] (and
+  /// optionally [hitWidgetId] inside it) under Figma-style top-down selection rules.
+  ///
+  /// - [directSelect] (`Ctrl+Click`): immediately selects [hitWidgetId] if non-null, else
+  ///   [hitNodeId].
+  /// - [drillDown] (double-click): steps one level deeper from the current selection toward the
+  ///   clicked target, or selects [hitWidgetId] when its owning group is already selected.
+  /// - Single click:
+  ///   - On a single-[GroupContainer] root, selects [hitWidgetId] directly when clicked.
+  ///   - Inside the group of an already-selected widget, switches directly to [hitWidgetId] (or
+  ///     back to [hitNodeId] when clicking empty space).
+  ///   - Inside an already-selected non-root container, keeps that container selected so dragging
+  ///     moves it directly.
+  ///   - Otherwise selects the direct child of `LCA(selectedNodeId, hitNodeId)` via [peerUnderLca].
+  static LayoutSelectionTarget resolveCanvasSelection({
+    required LayoutNode root,
+    required String selectedNodeId,
+    required String? selectedWidgetId,
+    required String hitNodeId,
+    required String? hitWidgetId,
+    bool drillDown = false,
+    bool directSelect = false,
+  }) {
+    if (directSelect) {
+      return (nodeId: hitNodeId, widgetId: hitWidgetId);
+    }
+
+    final hitPath = pathTo(root, hitNodeId);
+    if (hitPath.isEmpty) return (nodeId: hitNodeId, widgetId: hitWidgetId);
+
+    if (selectedWidgetId == null) {
+      final selIndexInHit = hitPath.indexWhere((n) => n.id == selectedNodeId);
+      if (selIndexInHit != -1) {
+        if (drillDown || selectedNodeId == root.id) {
+          return selIndexInHit + 1 < hitPath.length
+              ? (nodeId: hitPath[selIndexInHit + 1].id, widgetId: null)
+              : (nodeId: hitNodeId, widgetId: hitWidgetId);
+        }
+        return (nodeId: selectedNodeId, widgetId: null);
+      }
+    } else if (selectedNodeId == hitNodeId) {
+      return (nodeId: hitNodeId, widgetId: hitWidgetId);
+    }
+
+    final peer = peerUnderLca(root, anchorId: selectedNodeId, targetId: hitNodeId);
+    return (nodeId: peer?.id ?? hitNodeId, widgetId: null);
+  }
+
+  /// Moves [sourceId] into [targetSplitId] at [targetIndex], preserving [targetSplitId]'s axis,
+  /// spacing, padding, and sibling sizes.
+  static LayoutNode moveNodeToSplit(
+    LayoutNode root, {
+    required String sourceId,
+    required String targetSplitId,
+    required int targetIndex,
+  }) {
+    if (sourceId == root.id || sourceId == targetSplitId) return root;
+    final source = findNode(root, sourceId);
+    final targetSplit = findNode(root, targetSplitId);
+    if (source == null || targetSplit is! SplitContainer) return root;
+    if (findNode(source, targetSplitId) != null) return root;
+
+    // Fast path: reorder in place when source is already a direct child of targetSplitId.
+    final oldIndex = targetSplit.children.indexWhere((c) => c.id == sourceId);
+    if (oldIndex != -1) {
+      final adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
+      final clamped = adjusted.clamp(0, targetSplit.children.length - 1);
+      if (clamped == oldIndex) return root;
+      return updateNode(root, targetSplitId, (n) {
+        final s = n as SplitContainer;
+        final list = List<LayoutNode>.of(s.children)..removeAt(oldIndex);
+        list.insert(clamped, source);
+        return s.copyWith(children: list);
+      });
+    }
+
+    final withoutSource = removeNode(root, sourceId);
+    if (findNode(withoutSource, targetSplitId) is! SplitContainer) return root;
+
+    return updateNode(withoutSource, targetSplitId, (n) {
+      final s = n as SplitContainer;
+      final list = List<LayoutNode>.of(s.children);
+      list.insert(targetIndex.clamp(0, list.length), source);
+      return s.copyWith(children: list);
     });
   }
 
@@ -512,6 +584,21 @@ abstract final class LayoutOps {
     final LayoutAxis axis = (zone == .left || zone == .right) ? .horizontal : .vertical;
     final insertBefore = zone == .left || zone == .top;
 
+    SplitContainer wrapPair(LayoutNode existing) {
+      final wrapperSize = (existing.size is FitContentSize && source.size is FlexSize)
+          ? const FlexSize(1.0)
+          : existing.size;
+      final existingAsChild = existing.size is FitContentSize
+          ? existing
+          : existing.copyWith(size: const FlexSize(1.0));
+      return SplitContainer(
+        id: nextLayoutId('s'),
+        size: wrapperSize,
+        axis: axis,
+        children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
+      );
+    }
+
     if (targetId == null) {
       // Reorder or re-orient in place when source is a direct child of root so root preserves
       // its id, name, spacing, and padding instead of being unwrapped and recreated.
@@ -544,15 +631,7 @@ abstract final class LayoutOps {
         return normalize(withoutSource.copyWith(children: nextChildren));
       }
 
-      final existingAsChild = withoutSource.copyWith(size: const FlexSize(1.0));
-      return normalize(
-        SplitContainer(
-          id: nextLayoutId('s'),
-          size: withoutSource.size,
-          axis: axis,
-          children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
-        ),
-      );
+      return normalize(wrapPair(withoutSource));
     }
 
     if (sourceId == targetId) return root;
@@ -604,14 +683,6 @@ abstract final class LayoutOps {
       });
     }
 
-    return updateNode(withoutSource, targetId, (t) {
-      final existingAsChild = t.copyWith(size: const FlexSize(1.0));
-      return SplitContainer(
-        id: nextLayoutId('s'),
-        size: t.size,
-        axis: axis,
-        children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
-      );
-    });
+    return updateNode(withoutSource, targetId, wrapPair);
   }
 }

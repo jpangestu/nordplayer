@@ -68,7 +68,6 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
       for (final zone in LayoutZone.values)
         zone: LayoutEditController(
           initialRoot: zone.configEntry(layoutConfig).value,
-          maxNestingDepth: zone.maxNestingDepth,
           requiredWidgetTypes: zone.requiredWidgetTypes,
         )..addListener(_onControllerChanged),
     };
@@ -314,6 +313,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
                             selectedNodeId: editState.selectedNode.id,
                             selectedWidgetId: editState.selectedWidget?.item.id,
                             onCursorOverrideChanged: _setCursorOverride,
+                            onRemovableDragChanged: _setDraggingRemovable,
                             isPreview: _isPreview,
                           ),
                         )

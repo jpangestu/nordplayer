@@ -17,6 +17,7 @@
 library;
 
 export 'layout_edit_controller.dart';
+export 'layout_edit_overlays.dart' show ContainerDragFeedback, LayoutDraggable;
 export 'layout_node.dart';
 export 'layout_operations.dart';
 export 'layout_renderer.dart';

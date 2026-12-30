@@ -1,10 +1,59 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nordplayer/core/layout/layout_edit_controller.dart';
 import 'package:nordplayer/core/layout/layout_node.dart';
 import 'package:nordplayer/core/layout/layout_operations.dart';
+
+// ====== Drag Primitives ==========================================================================
+
+/// [Draggable] variant requiring a small pointer movement threshold (`8px`) before initiating a
+/// drag, preventing 1px mouse jitter during fast clicks from starting accidental drags.
+class const LayoutDraggable<T extends Object>({
+  super.key,
+  required super.child,
+  required super.feedback,
+  super.data,
+  super.childWhenDragging,
+  super.dragAnchorStrategy,
+  super.onDragStarted,
+  super.onDragCompleted,
+  super.onDraggableCanceled,
+}) extends Draggable<T> {
+  static const double _dragThreshold = 8.0;
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
+      _ThresholdMultiDragGestureRecognizer(debugOwner: this)..onStart = onStart;
+}
+
+class _ThresholdMultiDragGestureRecognizer({required super.debugOwner})
+    extends MultiDragGestureRecognizer {
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
+      _ThresholdPointerState(event.position, event.kind, gestureSettings);
+
+  @override
+  String get debugDescription => 'threshold multidrag';
+}
+
+class _ThresholdPointerState(super.initialPosition, super.kind, super.gestureSettings)
+    extends MultiDragPointerState {
+  @override
+  void checkForResolutionAfterMove() {
+    assert(pendingDelta != null);
+    final slop = math.max(LayoutDraggable._dragThreshold, computeHitSlop(kind, gestureSettings));
+    if (pendingDelta!.distance > slop) {
+      resolve(GestureDisposition.accepted);
+    }
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) => starter(initialPosition);
+}
+
+// ====== Drop Previews & Overlays =================================================================
 
 /// Floating feedback pill shown under the pointer while dragging a container node.
 class const ContainerDragFeedback({super.key, required final String label})
@@ -44,10 +93,13 @@ class const ContainerDragFeedback({super.key, required final String label})
   }
 }
 
-/// Half-plane or full-box docking overlay (`DOCK LEFT/RIGHT/TOP/BOTTOM` or `SWAP`) painted
-/// over a target container during a container drag.
-class const ContainerDropPreview({super.key, required final LayoutDropZone zone})
-    extends StatelessWidget {
+/// Half-plane or full-box docking overlay (`DOCK ...` or `SWAP WITH ...`) rendered over a
+/// target container rect during a container drag.
+class const ContainerBoxDropPreview({
+  super.key,
+  required final LayoutDropZone zone,
+  required final String label,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -59,38 +111,160 @@ class const ContainerDropPreview({super.key, required final LayoutDropZone zone}
       .swap => (.center, 1.0, 1.0),
     };
 
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: Align(
-          alignment: alignment,
-          child: FractionallySizedBox(
-            widthFactor: widthFactor,
-            heightFactor: heightFactor,
-            child: Container(
-              alignment: .center,
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: 0.22),
-                border: .all(color: colorScheme.primary, width: 2),
-              ),
-              child: Container(
-                padding: const .symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: colorScheme.primary, borderRadius: .circular(4)),
-                child: Text(
-                  zone == .swap ? 'SWAP' : 'DOCK ${zone.name.toUpperCase()}',
-                  style: TextStyle(
-                    fontFamily: 'jetbrains_mono',
-                    fontSize: 9.5,
-                    fontWeight: .w700,
-                    color: colorScheme.onPrimary,
-                  ),
-                ),
-              ),
+    return IgnorePointer(
+      child: Align(
+        alignment: alignment,
+        child: FractionallySizedBox(
+          widthFactor: widthFactor,
+          heightFactor: heightFactor,
+          child: Container(
+            alignment: .center,
+            decoration: BoxDecoration(
+              color: colorScheme.primary.withValues(alpha: 0.20),
+              border: .all(color: colorScheme.primary, width: 2),
+            ),
+            child: Padding(
+              padding: const .all(4),
+              child: _DropLabelPill(label: label),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Crisp 1D seam insertion line + floating pill rendered inside the root layout stack when
+/// dragging a container between sibling panes of a [SplitContainer] or along a root edge.
+class const ContainerSeamDropPreview({
+  super.key,
+  required final Rect seamRect,
+  required final LayoutAxis axis,
+  required final String label,
+}) extends StatelessWidget {
+  static const double _pillWidth = 192.0;
+  static const double _pillHeight = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isVerticalLine = axis == .horizontal;
+
+    return IgnorePointer(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final canvasSize = constraints.biggest;
+          final halfWidth = math.min(_pillWidth / 2, canvasSize.width / 2);
+          final halfHeight = math.min(_pillHeight / 2, canvasSize.height / 2);
+          final pillCenterX = seamRect.center.dx.clamp(
+            halfWidth,
+            math.max(halfWidth, canvasSize.width - halfWidth),
+          );
+          final pillCenterY = seamRect.center.dy.clamp(
+            halfHeight,
+            math.max(halfHeight, canvasSize.height - halfHeight),
+          );
+
+          return Stack(
+            clipBehavior: .none,
+            children: [
+              Positioned.fromRect(
+                rect: seamRect,
+                child: CustomPaint(
+                  painter: _SeamLinePainter(
+                    isVertical: isVerticalLine,
+                    color: colorScheme.primary,
+                    haloColor: colorScheme.surface.withValues(alpha: 0.9),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: pillCenterX - _pillWidth / 2,
+                top: pillCenterY - _pillHeight / 2,
+                width: _pillWidth,
+                height: _pillHeight,
+                child: Center(child: _DropLabelPill(label: label)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class const _DropLabelPill({required final String label}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      padding: const .symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: colorScheme.primary,
+        borderRadius: .circular(4),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: .ellipsis,
+        style: TextStyle(
+          fontFamily: 'jetbrains_mono',
+          fontSize: 9.5,
+          fontWeight: .w700,
+          color: colorScheme.onPrimary,
+        ),
+      ),
+    );
+  }
+}
+
+class const _SeamLinePainter({
+  required final bool isVertical,
+  required final Color color,
+  required final Color haloColor,
+}) extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    const capRadius = 3.5;
+    final p1 = isVertical ? Offset(size.width / 2, capRadius) : Offset(capRadius, size.height / 2);
+    final p2 = isVertical
+        ? Offset(size.width / 2, math.max(capRadius, size.height - capRadius))
+        : Offset(math.max(capRadius, size.width - capRadius), size.height / 2);
+
+    final haloLine = Paint()
+      ..color = haloColor
+      ..style = .stroke
+      ..strokeWidth = 5.5
+      ..strokeCap = .round;
+    final haloDot = Paint()..color = haloColor;
+    canvas.drawLine(p1, p2, haloLine);
+    canvas.drawCircle(p1, capRadius + 1.5, haloDot);
+    canvas.drawCircle(p2, capRadius + 1.5, haloDot);
+
+    final line = Paint()
+      ..color = color
+      ..style = .stroke
+      ..strokeWidth = 3.0
+      ..strokeCap = .round;
+    final dot = Paint()..color = color;
+    canvas.drawLine(p1, p2, line);
+    canvas.drawCircle(p1, capRadius, dot);
+    canvas.drawCircle(p2, capRadius, dot);
+  }
+
+  @override
+  bool shouldRepaint(_SeamLinePainter oldDelegate) =>
+      isVertical != oldDelegate.isVertical ||
+      color != oldDelegate.color ||
+      haloColor != oldDelegate.haloColor;
 }
 
 /// Paints either a solid or dashed rectangular/rounded outline frame with a fill tint.
@@ -313,130 +487,4 @@ class const WidgetInsertionCaretPainter({
       isOuterEdge != oldDelegate.isOuterEdge ||
       color != oldDelegate.color ||
       haloColor != oldDelegate.haloColor;
-}
-
-/// Progressive top-left badge on a [GroupContainer] in edit mode.
-///
-/// Shows full `Row · fit`, short `Row`, or grip-only depending on [availableWidth], supports
-/// click-to-select, and serves as the container drag handle when [canDrag] is `true`.
-class const ContainerTagBadge({
-  super.key,
-  required final GroupContainer group,
-  required final bool isSelected,
-  required final bool isHovered,
-  required final bool canDrag,
-  required final double availableWidth,
-  required final bool hasCursorOverride,
-  required final VoidCallback onSelect,
-  required final ValueChanged<bool> onHoverChanged,
-  required final VoidCallback onDragStarted,
-  required final VoidCallback onDragEnded,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isHorizontal = group.axis == .horizontal;
-    final shortTag = isHorizontal ? 'Row' : 'Col';
-    final fullTag = '$shortTag · ${group.size.shortLabel}';
-    final fullDescriptor = (group.name != null && group.name!.isNotEmpty)
-        ? '${group.name} · $fullTag'
-        : fullTag;
-
-    final baseWidth = canDrag ? 21.0 : 10.0;
-    final estimatedFullWidth = baseWidth + fullTag.length * 5.8 + 4.0;
-    final estimatedShortWidth = baseWidth + shortTag.length * 5.8 + 4.0;
-
-    final String? displayLabel;
-    if (availableWidth >= estimatedFullWidth) {
-      displayLabel = fullTag;
-    } else if (availableWidth >= estimatedShortWidth || !canDrag) {
-      displayLabel = shortTag;
-    } else {
-      displayLabel = null;
-    }
-
-    final badgeBg = isSelected
-        ? colorScheme.primary
-        : isHovered
-        ? colorScheme.primaryContainer
-        : colorScheme.surfaceContainerHigh;
-    final badgeFg = isSelected
-        ? colorScheme.onPrimary
-        : isHovered
-        ? colorScheme.onPrimaryContainer
-        : colorScheme.onSurfaceVariant;
-
-    final badge = AnimatedContainer(
-      duration: const Duration(milliseconds: 100),
-      padding: displayLabel == null
-          ? const .symmetric(horizontal: 3, vertical: 3)
-          : const .symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: badgeBg,
-        borderRadius: const .only(bottomRight: .circular(4)),
-        border: isHovered && !isSelected
-            ? Border(
-                right: BorderSide(color: colorScheme.primary.withValues(alpha: 0.75)),
-                bottom: BorderSide(color: colorScheme.primary.withValues(alpha: 0.75)),
-              )
-            : null,
-      ),
-      child: Row(
-        mainAxisSize: .min,
-        children: [
-          if (canDrag) ...[
-            Icon(LucideIcons.gripVertical, size: 9, color: badgeFg),
-            if (displayLabel != null) const SizedBox(width: 2),
-          ],
-          if (displayLabel != null)
-            Flexible(
-              child: Text(
-                displayLabel,
-                maxLines: 1,
-                softWrap: false,
-                overflow: .ellipsis,
-                style: TextStyle(
-                  fontFamily: 'jetbrains_mono',
-                  fontSize: 9,
-                  fontWeight: .w600,
-                  color: badgeFg,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-
-    final interactiveBadge = MouseRegion(
-      cursor: hasCursorOverride
-          ? MouseCursor.defer
-          : (canDrag ? SystemMouseCursors.grab : SystemMouseCursors.click),
-      onEnter: (_) => onHoverChanged(true),
-      onExit: (_) => onHoverChanged(false),
-      child: GestureDetector(behavior: .opaque, onTap: onSelect, child: badge),
-    );
-
-    if (!canDrag) {
-      return Tooltip(
-        message: '$fullDescriptor — Click to select',
-        waitDuration: const Duration(milliseconds: 500),
-        child: interactiveBadge,
-      );
-    }
-
-    return Tooltip(
-      message: '$fullDescriptor — Drag to move or swap',
-      waitDuration: const Duration(milliseconds: 500),
-      child: Draggable<LayoutNodeDragPayload>(
-        data: LayoutNodeDragPayload(nodeId: group.id, label: fullTag),
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        onDragStarted: onDragStarted,
-        // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
-        onDragCompleted: onDragEnded,
-        onDraggableCanceled: (_, _) => onDragEnded(),
-        feedback: ContainerDragFeedback(label: fullDescriptor),
-        child: interactiveBadge,
-      ),
-    );
-  }
 }

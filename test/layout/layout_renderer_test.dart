@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
@@ -323,7 +324,7 @@ void main() {
     );
 
     testWidgets(
-      'supports WidgetFillSize, WidgetFixedSize, lifted Flexible, and click/double-click selection',
+      'supports WidgetFillSize, WidgetFixedSize, lifted Flexible, and single-group widget clicks',
       (tester) async {
         const root = GroupContainer(
           id: 'row',
@@ -358,16 +359,193 @@ void main() {
           closeTo(680 * (100 / 101), 0.5),
         );
 
-        // Single-click selects widget; immediate second click climbs selection to parent group.
+        // On a single-GroupContainer root, single-clicking a widget selects it directly, and
+        // clicking empty space in the group returns selection to the group.
         final fixedCenter = tester.getCenter(find.byKey(const ValueKey('widget_fixed_item')));
         await tester.tapAt(fixedCenter);
         await tester.pump();
         expect(controller.selectedWidget?.item.id, 'fixed_item');
 
-        await tester.tapAt(fixedCenter);
+        await tester.tapAt(const Offset(400, 350));
         await tester.pump();
         expect(controller.selectedWidget, isNull);
         expect(controller.selectedNode.id, 'row');
+      },
+    );
+
+    testWidgets('Figma top-down selection: single-click, double-click drill-down, and Ctrl+Click', (
+      tester,
+    ) async {
+      const root = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          SplitContainer(
+            id: 'left_col',
+            name: 'Player Column',
+            axis: .vertical,
+            children: [
+              GroupContainer(
+                id: 'art',
+                name: 'Art Group',
+                items: [LayoutWidgetItem(id: 'w_art', type: 'wideBox')],
+              ),
+              GroupContainer(
+                id: 'controls',
+                name: 'Controls',
+                items: [LayoutWidgetItem(id: 'w_play', type: 'wideBox')],
+              ),
+            ],
+          ),
+          GroupContainer(
+            id: 'lyrics',
+            name: 'Lyrics',
+            items: [LayoutWidgetItem(id: 'w_lyrics', type: 'wideBox')],
+          ),
+        ],
+      );
+      final controller = LayoutEditController(initialRoot: root);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          ValueListenableBuilder<LayoutEditState>(
+            valueListenable: controller,
+            builder: (_, state, _) => LayoutTreeView(
+              root: state.draft,
+              widgetBuilder: _fakeWidgetBuilder,
+              editController: controller,
+            ),
+          ),
+        ),
+      );
+
+      // Single-click inside Controls selects top-level child Player Column (left_col).
+      final playCenter = tester.getCenter(find.byKey(const ValueKey('widget_w_play')));
+      await tester.tapAt(playCenter);
+      await tester.pump();
+      expect(controller.selectedNode.id, 'left_col');
+      expect(controller.selectedWidget, isNull);
+
+      // Rapid second click (double-click) drills one level deeper into Controls group.
+      await tester.tapAt(playCenter);
+      await tester.pump();
+      expect(controller.selectedNode.id, 'controls');
+      expect(controller.selectedWidget, isNull);
+
+      // Rapid third click drills into the leaf widget w_play.
+      await tester.tapAt(playCenter);
+      await tester.pump();
+      expect(controller.selectedWidget?.item.id, 'w_play');
+
+      // Single-click on Lyrics jumps via LCA to the Lyrics sibling.
+      final lyricsCenter = tester.getCenter(find.byKey(const ValueKey('widget_w_lyrics')));
+      await tester.tapAt(lyricsCenter);
+      await tester.pump();
+      expect(controller.selectedNode.id, 'lyrics');
+      expect(controller.selectedWidget, isNull);
+
+      // Ctrl+Click deep-selects w_play immediately regardless of current selection.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tapAt(playCenter);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(controller.selectedWidget?.item.id, 'w_play');
+    });
+
+    testWidgets(
+      'dragging a selected SplitContainer (from empty margins or child groups) moves and docks it',
+      (tester) async {
+        const root = SplitContainer(
+          id: 'root',
+          axis: .horizontal,
+          children: [
+            SplitContainer(
+              id: 'left_col',
+              name: 'Left Column',
+              axis: .vertical,
+              mainAlignment: .center,
+              crossAlignment: .center,
+              spacing: 24,
+              children: [
+                GroupContainer(
+                  id: 'top_g',
+                  size: FitContentSize(),
+                  bounds: LayoutBounds(maxWidth: 120),
+                  items: [LayoutWidgetItem(id: 'w_top', type: 'wideBox')],
+                ),
+                GroupContainer(
+                  id: 'bot_g',
+                  size: FitContentSize(),
+                  bounds: LayoutBounds(maxWidth: 120),
+                  items: [LayoutWidgetItem(id: 'w_bot', type: 'wideBox')],
+                ),
+              ],
+            ),
+            GroupContainer(
+              id: 'right_g',
+              name: 'Right Pane',
+              items: [LayoutWidgetItem(id: 'w_right', type: 'fixedBox')],
+            ),
+          ],
+        );
+        final controller = LayoutEditController(initialRoot: root);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          _wrapApp(
+            ValueListenableBuilder<LayoutEditState>(
+              valueListenable: controller,
+              builder: (_, state, _) => LayoutTreeView(
+                root: state.draft,
+                widgetBuilder: _fakeWidgetBuilder,
+                editController: controller,
+              ),
+            ),
+          ),
+        );
+
+        // left_col spans x=0..400 while its centered maxWidth children occupy only x=150..250.
+        // A jittery click (5px drift < 8px drag threshold) in the empty margin selects left_col
+        // cleanly instead of starting an accidental drag.
+        final jitterClick = await tester.startGesture(const Offset(30, 100), kind: .mouse);
+        await jitterClick.moveBy(const Offset(4, 3));
+        await tester.pump();
+        expect(find.byType(ContainerDragFeedback), findsNothing);
+        await jitterClick.up();
+        await tester.pump();
+        expect(controller.selectedNode.id, 'left_col');
+
+        // Dragging from the empty margin over to the right seam of right_g moves left_col intact.
+        final drag = await tester.startGesture(const Offset(30, 100), kind: .mouse);
+        await drag.moveTo(const Offset(50, 100));
+        await tester.pump();
+        await drag.moveTo(const Offset(760, 200));
+        await tester.pump();
+        await drag.up();
+        await tester.pumpAndSettle();
+
+        final updatedRoot = controller.draft as SplitContainer;
+        expect(updatedRoot.children.map((c) => c.id), ['right_g', 'left_col']);
+        final movedSplit = updatedRoot.children[1] as SplitContainer;
+        expect(movedSplit.children.map((c) => c.id), ['top_g', 'bot_g']);
+        expect(controller.selectedNode.id, 'left_col');
+
+        // Dragging from inside a child group (top_g) into the upper ~20% (y=80 of 400px) of
+        // right_g docks perpendicularly on top (verifying proportional bands).
+        final topGroupCenter = tester.getCenter(find.byKey(const ValueKey('top_g')));
+        final topDockDrag = await tester.startGesture(topGroupCenter, kind: .mouse);
+        await topDockDrag.moveTo(topGroupCenter - const Offset(20, 0));
+        await tester.pump();
+        await topDockDrag.moveTo(const Offset(200, 80));
+        await tester.pump();
+        expect(find.text('DOCK TOP · RIGHT PANE'), findsOneWidget);
+        await topDockDrag.up();
+        await tester.pumpAndSettle();
+
+        final verticalRoot = controller.draft as SplitContainer;
+        expect(verticalRoot.axis, LayoutAxis.vertical);
+        expect(verticalRoot.children.map((c) => c.id), ['left_col', 'right_g']);
       },
     );
   });

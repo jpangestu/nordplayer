@@ -160,7 +160,7 @@ class _OverlayResizeHandleState extends State<_OverlayResizeHandle> {
   }
 }
 
-// ====== Editable Group Container & Container Drag/Drop ==========================================
+// ====== Editable Group Container ================================================================
 
 typedef _GroupFrameStyle = ({
   Color borderColor,
@@ -181,18 +181,28 @@ class const _EditableGroupContainerView({
 }
 
 class _EditableGroupContainerViewState extends State<_EditableGroupContainerView> {
-  bool _hovered = false;
-  bool _badgeHovered = false;
   String? _hoveredWidgetId;
   String? _dropTargetWidgetId;
   bool _emptySpaceInsertBefore = false;
-  LayoutDropZone? _nodeDropZone;
+  void Function(String id, BuildContext ctx)? _unregister;
 
   bool get _isHorizontal => widget.group.axis == .horizontal;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = _LayoutTreeScope.read(context);
+    _unregister = scope?.onUnregisterNodeContext;
+    scope?.onRegisterNodeContext?.call(widget.group.id, context);
+  }
+
+  @override
   void didUpdateWidget(_EditableGroupContainerView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.group.id != widget.group.id) {
+      _unregister?.call(oldWidget.group.id, context);
+      _LayoutTreeScope.read(context)?.onRegisterNodeContext?.call(widget.group.id, context);
+    }
     if (_hoveredWidgetId != null && !widget.group.items.any((i) => i.id == _hoveredWidgetId)) {
       _hoveredWidgetId = null;
     }
@@ -202,12 +212,18 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
     }
   }
 
+  @override
+  void dispose() {
+    _unregister?.call(widget.group.id, context);
+    super.dispose();
+  }
+
   void _onWidgetHoverChanged(String itemId, bool hovered) {
     if (!mounted) return;
     if (hovered) {
-      if (_hoveredWidgetId != itemId) setState(() => _hoveredWidgetId = itemId);
+      _hoveredWidgetId = itemId;
     } else if (_hoveredWidgetId == itemId) {
-      setState(() => _hoveredWidgetId = null);
+      _hoveredWidgetId = null;
     }
   }
 
@@ -230,37 +246,6 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
     }
   }
 
-  void _updateNodeDropZone(Offset globalOffset) {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || box.size.width <= 0 || box.size.height <= 0) return;
-    final local = box.globalToLocal(globalOffset);
-    final nx = (local.dx / box.size.width).clamp(0.0, 1.0);
-    final ny = (local.dy / box.size.height).clamp(0.0, 1.0);
-
-    final dLeft = nx;
-    final dRight = 1.0 - nx;
-    final dTop = ny;
-    final dBottom = 1.0 - ny;
-    final minEdge = math.min(math.min(dLeft, dRight), math.min(dTop, dBottom));
-
-    final LayoutDropZone nextZone;
-    if (minEdge >= 0.28) {
-      nextZone = .swap;
-    } else if (minEdge == dLeft) {
-      nextZone = .left;
-    } else if (minEdge == dRight) {
-      nextZone = .right;
-    } else if (minEdge == dTop) {
-      nextZone = .top;
-    } else {
-      nextZone = .bottom;
-    }
-
-    if (_nodeDropZone != nextZone) {
-      setState(() => _nodeDropZone = nextZone);
-    }
-  }
-
   _GroupFrameStyle _resolveFrameStyle(
     ColorScheme colorScheme, {
     required bool isSelected,
@@ -268,7 +253,6 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
     required bool isWidgetDropHover,
     required bool isContainerHovered,
     required bool dimSelection,
-    required bool hasActiveCursorOverride,
   }) {
     final defaultLabelColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
     if (isWidgetDropHover) {
@@ -302,10 +286,10 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
       );
     }
 
-    if (!dimSelection && !hasActiveCursorOverride && (isContainerHovered || _badgeHovered)) {
+    if (!dimSelection && isContainerHovered) {
       return (
-        borderColor: colorScheme.primary.withValues(alpha: _badgeHovered ? 0.90 : 0.80),
-        fillColor: colorScheme.primary.withValues(alpha: _badgeHovered ? 0.06 : 0.04),
+        borderColor: colorScheme.primary.withValues(alpha: 0.80),
+        fillColor: colorScheme.primary.withValues(alpha: 0.04),
         borderWidth: 1.5,
         dashed: true,
         emptyLabelColor: colorScheme.primary,
@@ -323,159 +307,119 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
     );
   }
 
-  Widget _buildGroupBody(
-    BuildContext context,
-    _LayoutTreeScope scope, {
-    required bool isSelected,
-    required bool hasSelectedWidget,
-    required bool isWidgetDropHover,
-    required bool showEmptySpaceCaret,
-    required LayoutDropZone? nodeZone,
-  }) {
-    final group = widget.group;
-    final colorScheme = Theme.of(context).colorScheme;
-    final canDragContainer = !widget.isRoot;
-    final dimSelection = scope.isDraggingWidget;
-    final isContainerHovered = _hovered && _hoveredWidgetId == null;
-    final frame = _resolveFrameStyle(
-      colorScheme,
-      isSelected: isSelected,
-      hasSelectedWidget: hasSelectedWidget,
-      isWidgetDropHover: isWidgetDropHover,
-      isContainerHovered: isContainerHovered,
-      dimSelection: dimSelection,
-      hasActiveCursorOverride: scope.activeCursorOverride != null,
-    );
-
-    return Stack(
-      fit: .passthrough,
-      clipBehavior: .none,
-      children: [
-        if (group.items.isEmpty)
-          Center(
-            widthFactor: widget.hasBoundedWidth ? null : 1.0,
-            heightFactor: widget.hasBoundedHeight ? null : 1.0,
-            child: Padding(
-              padding: const .symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                isWidgetDropHover
-                    ? (widget.hasBoundedWidth ? 'Drop widget here' : 'Drop here')
-                    : 'Empty ${_isHorizontal ? 'Row' : 'Col'}',
-                maxLines: 1,
-                softWrap: false,
-                overflow: .ellipsis,
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: frame.emptyLabelColor),
-              ),
-            ),
-          )
-        else
-          _GroupFlexContent(
-            group: group,
-            hasBoundedWidth: widget.hasBoundedWidth,
-            hasBoundedHeight: widget.hasBoundedHeight,
-            isEditing: true,
-            suppressWidgetHover: _badgeHovered,
-            showEmptySpaceCaret: showEmptySpaceCaret,
-            emptySpaceInsertBefore: _emptySpaceInsertBefore,
-            onWidgetHoverChanged: _onWidgetHoverChanged,
-            onWidgetDropTargetChanged: _onWidgetDropTargetChanged,
-          ),
-
-        // Overlaid outer container frame — dashed primary on hover, solid primary when selected.
-        Positioned.fill(
-          child: IgnorePointer(
-            child: frame.dashed
-                ? CustomPaint(
-                    painter: OutlineFramePainter(
-                      color: frame.borderColor,
-                      fillColor: frame.fillColor,
-                      strokeWidth: frame.borderWidth,
-                      dashed: true,
-                    ),
-                  )
-                : AnimatedContainer(
-                    duration: const Duration(milliseconds: 110),
-                    decoration: BoxDecoration(
-                      color: frame.fillColor,
-                      border: .all(color: frame.borderColor, width: frame.borderWidth),
-                    ),
-                  ),
-          ),
-        ),
-
-        if (nodeZone != null) ContainerDropPreview(zone: nodeZone),
-
-        if (isSelected ||
-            hasSelectedWidget ||
-            isContainerHovered ||
-            _badgeHovered ||
-            canDragContainer)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < 14) return const SizedBox.shrink();
-                return Align(
-                  alignment: .topLeft,
-                  child: AnimatedOpacity(
-                    opacity: dimSelection
-                        ? 0.25
-                        : (isSelected || _badgeHovered || isContainerHovered)
-                        ? 1.0
-                        : hasSelectedWidget
-                        ? 0.80
-                        : 0.50,
-                    duration: const Duration(milliseconds: 110),
-                    child: ContainerTagBadge(
-                      group: group,
-                      isSelected: isSelected,
-                      isHovered: _badgeHovered,
-                      canDrag: canDragContainer,
-                      availableWidth: constraints.maxWidth,
-                      hasCursorOverride: scope.activeCursorOverride != null,
-                      onSelect: () => scope.editController?.selectNode(group.id),
-                      onHoverChanged: (hovered) => setState(() => _badgeHovered = hovered),
-                      onDragStarted: () {
-                        if (_badgeHovered) setState(() => _badgeHovered = false);
-                        scope.onDragKindChanged?.call(
-                          (scope.editController?.canRemoveNode(group.id) ?? false)
-                              ? .container
-                              : .lockedContainer,
-                        );
-                      },
-                      onDragEnded: () => scope.onDragKindChanged?.call(null),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final scope = _LayoutTreeScope.of(context);
     final group = widget.group;
     final edit = scope.editController!;
-    final isSelected = scope.selectedWidgetId == null && scope.selectedNodeId == group.id;
-    final hasSelectedWidget =
-        scope.selectedWidgetId != null && group.items.any((i) => i.id == scope.selectedWidgetId);
+    final colorScheme = Theme.of(context).colorScheme;
+    final selectedNodeId = scope.selectedNodeId ?? scope.root.id;
+    final selectedWidgetId = scope.selectedWidgetId;
 
-    return MouseRegion(
-      cursor: scope.activeCursorOverride != null ? MouseCursor.defer : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() {
-        _hovered = false;
+    final isSelected = selectedWidgetId == null && selectedNodeId == group.id;
+    final hasSelectedWidget =
+        selectedWidgetId != null && group.items.any((i) => i.id == selectedWidgetId);
+    final isContainerHovered =
+        scope.activeCursorOverride == null &&
+        !scope.isDraggingWidget &&
+        !scope.isDraggingContainer &&
+        scope.hoveredTarget?.widgetId == null &&
+        scope.hoveredTarget?.nodeId == group.id;
+
+    // Determine whether dragging inside this group should drag a widget or a container (either
+    // this group or an ancestor SplitContainer selected/resolved under Figma top-down rules).
+    final widgetDragsActive = hasSelectedWidget || (widget.isRoot && group.items.isNotEmpty);
+    final dragNode = (!widgetDragsActive && !widget.isRoot)
+        ? _resolveCanvasDragNode(scope, group.id)
+        : null;
+    final isDraggingSelf = scope.draggingNodeId == group.id;
+
+    Widget buildBody({required bool isWidgetDropHover, required bool showEmptySpaceCaret}) {
+      final dimSelection = scope.isDraggingWidget || scope.isDraggingContainer;
+      final frame = _resolveFrameStyle(
+        colorScheme,
+        isSelected: isSelected,
+        hasSelectedWidget: hasSelectedWidget,
+        isWidgetDropHover: isWidgetDropHover,
+        isContainerHovered: isContainerHovered,
+        dimSelection: dimSelection,
+      );
+
+      final inner = Stack(
+        fit: .passthrough,
+        clipBehavior: .none,
+        children: [
+          if (group.items.isEmpty)
+            Center(
+              widthFactor: widget.hasBoundedWidth ? null : 1.0,
+              heightFactor: widget.hasBoundedHeight ? null : 1.0,
+              child: Padding(
+                padding: const .symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  isWidgetDropHover
+                      ? (widget.hasBoundedWidth ? 'Drop widget here' : 'Drop here')
+                      : 'Empty ${_isHorizontal ? 'Row' : 'Col'}',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: .ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: frame.emptyLabelColor),
+                ),
+              ),
+            )
+          else
+            _GroupFlexContent(
+              group: group,
+              hasBoundedWidth: widget.hasBoundedWidth,
+              hasBoundedHeight: widget.hasBoundedHeight,
+              isEditing: true,
+              enableWidgetDrag: widgetDragsActive,
+              showEmptySpaceCaret: showEmptySpaceCaret,
+              emptySpaceInsertBefore: _emptySpaceInsertBefore,
+              onWidgetHoverChanged: _onWidgetHoverChanged,
+              onWidgetDropTargetChanged: _onWidgetDropTargetChanged,
+            ),
+
+          // Overlaid outer container frame — dashed primary on hover, solid primary when selected.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: frame.dashed
+                  ? CustomPaint(
+                      painter: OutlineFramePainter(
+                        color: frame.borderColor,
+                        fillColor: frame.fillColor,
+                        strokeWidth: frame.borderWidth,
+                        dashed: true,
+                      ),
+                    )
+                  : AnimatedContainer(
+                      duration: const Duration(milliseconds: 110),
+                      decoration: BoxDecoration(
+                        color: frame.fillColor,
+                        border: .all(color: frame.borderColor, width: frame.borderWidth),
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      );
+
+      return isDraggingSelf ? Opacity(opacity: 0.30, child: inner) : inner;
+    }
+
+    Widget targetContent = MouseRegion(
+      cursor: scope.activeCursorOverride != null
+          ? MouseCursor.defer
+          : (dragNode != null ? SystemMouseCursors.grab : SystemMouseCursors.click),
+      onEnter: (_) => scope.onCanvasHover?.call(hitNodeId: group.id, hitWidgetId: _hoveredWidgetId),
+      onHover: (_) => scope.onCanvasHover?.call(hitNodeId: group.id, hitWidgetId: _hoveredWidgetId),
+      onExit: (_) {
         _hoveredWidgetId = null;
-      }),
+        scope.onCanvasHover?.call();
+      },
       child: GestureDetector(
-        behavior: .translucent,
-        onTap: () => edit.selectNode(group.id),
+        behavior: .opaque,
+        onTap: () => scope.onCanvasTap?.call(hitNodeId: group.id),
         child: DragTarget<LayoutWidgetDragPayload>(
           onWillAcceptWithDetails: (_) => true,
           onMove: (details) => _updateEmptySpaceInsertSide(details.offset),
@@ -501,79 +445,26 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
                 group.items.isNotEmpty &&
                 _dropTargetWidgetId == null &&
                 !isDraggingSoleItem;
-            return DragTarget<LayoutNodeDragPayload>(
-              onWillAcceptWithDetails: (d) => d.data.nodeId != group.id,
-              onMove: (details) => _updateNodeDropZone(details.offset),
-              onLeave: (_) {
-                if (_nodeDropZone != null) setState(() => _nodeDropZone = null);
-              },
-              onAcceptWithDetails: (details) {
-                final LayoutDropZone zone = _nodeDropZone ?? .swap;
-                setState(() => _nodeDropZone = null);
-                edit.moveNode(sourceId: details.data.nodeId, targetId: group.id, zone: zone);
-              },
-              builder: (context, nodeCandidates, _) => _buildGroupBody(
-                context,
-                scope,
-                isSelected: isSelected,
-                hasSelectedWidget: hasSelectedWidget,
-                isWidgetDropHover: isWidgetDropHover,
-                showEmptySpaceCaret: showEmptySpaceCaret,
-                nodeZone: nodeCandidates.isNotEmpty ? _nodeDropZone : null,
-              ),
+            return buildBody(
+              isWidgetDropHover: isWidgetDropHover,
+              showEmptySpaceCaret: showEmptySpaceCaret,
             );
           },
         ),
       ),
     );
-  }
-}
 
-class const _RootEdgeDropStrip({required final LayoutDropZone zone}) extends StatelessWidget {
-  static const double _stripThickness = 12.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final editController = _LayoutTreeScope.of(context).editController!;
-    final colorScheme = Theme.of(context).colorScheme;
-    final isTop = zone == .top;
-    final isBottom = zone == .bottom;
-    final isLeft = zone == .left;
-    final isRight = zone == .right;
-
-    return Positioned(
-      top: isBottom ? null : 0,
-      bottom: isTop ? null : 0,
-      left: isRight ? null : 0,
-      right: isLeft ? null : 0,
-      height: (isTop || isBottom) ? _stripThickness : null,
-      width: (isLeft || isRight) ? _stripThickness : null,
-      child: DragTarget<LayoutNodeDragPayload>(
-        onWillAcceptWithDetails: (_) => true,
-        onAcceptWithDetails: (d) => editController.moveNode(sourceId: d.data.nodeId, zone: zone),
-        builder: (context, candidates, _) {
-          if (candidates.isEmpty) return const SizedBox.expand();
-          return IgnorePointer(
-            child: Container(
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: 0.45),
-                border: .all(color: colorScheme.primary, width: 1.5),
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    return _wrapContainerDraggable(scope, dragNode, targetContent);
   }
 }
 
 // ====== Editable Group Widget ===================================================================
 
 // Editable widget wrapper:
-// - Wraps the real widget in IgnorePointer so single-clicks select it, zero-lag double-clicks
-//   select its parent GroupContainer, and drags move it.
-// - Paints an inset rounded dashed (hover) or solid (selected) outline inside the outer container
-//   frame so container and widget chrome never collide.
+// - Wraps the real widget in IgnorePointer so taps delegate to Figma top-down selection
+//   (double-click drills down, Ctrl+Click deep-selects the widget immediately).
+// - Mounts a LayoutDraggable<LayoutWidgetDragPayload> only when widget dragging is active for the
+//   owning group (never competing with an ancestor container's LayoutDraggable).
 // - Detects leading-half vs trailing-half pointer hover during widget drags (or receives an
 //   empty-space fallback from its parent group) and paints a 1D barbell insertion caret.
 class const _EditableGroupWidget({
@@ -583,7 +474,7 @@ class const _EditableGroupWidget({
   required final bool isLast,
   required final String groupId,
   required final LayoutAxis axis,
-  final bool suppressHover = false,
+  required final bool enableDrag,
   final bool? externalInsertBefore,
   final ValueChanged<bool>? onHoverChanged,
   final ValueChanged<bool>? onDropTargetChanged,
@@ -594,34 +485,9 @@ class const _EditableGroupWidget({
 }
 
 class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
-  bool _hovered = false;
   bool? _insertBefore; // null = no drag over; true = leading edge; false = trailing edge
-  DateTime? _lastTapTime;
 
   bool get _isHorizontal => widget.axis == .horizontal;
-
-  @override
-  void didUpdateWidget(_EditableGroupWidget oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.item.id != widget.item.id) {
-      _lastTapTime = null;
-    }
-  }
-
-  void _handleTap(LayoutEditController editController, {required bool isSelected}) {
-    final now = DateTime.now();
-    final isDoubleTap =
-        isSelected && _lastTapTime != null && now.difference(_lastTapTime!) <= kDoubleTapTimeout;
-
-    if (isDoubleTap) {
-      _lastTapTime = null;
-      editController.selectNode(widget.groupId);
-      return;
-    }
-
-    _lastTapTime = now;
-    editController.selectWidget(widget.item.id);
-  }
 
   void _updateInsertSide(Offset globalOffset) {
     final box = context.findRenderObject() as RenderBox?;
@@ -640,125 +506,133 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
     final onDragKindChanged = scope.onDragKindChanged;
     final colorScheme = Theme.of(context).colorScheme;
     final isSelected = scope.selectedWidgetId == widget.item.id;
+    final isHovered =
+        scope.activeCursorOverride == null &&
+        !scope.isDraggingWidget &&
+        !scope.isDraggingContainer &&
+        scope.hoveredTarget?.widgetId == widget.item.id;
     final widgetLabel = scope.widgetLabelBuilder?.call(widget.item.type) ?? widget.item.type;
 
     final interactiveChild = GestureDetector(
       behavior: .opaque,
-      onTap: () => _handleTap(editController, isSelected: isSelected),
+      onTap: () => scope.onCanvasTap?.call(hitNodeId: widget.groupId, hitWidgetId: widget.item.id),
       child: MouseRegion(
-        cursor: scope.activeCursorOverride != null ? MouseCursor.defer : SystemMouseCursors.grab,
+        cursor: scope.activeCursorOverride != null
+            ? MouseCursor.defer
+            : (widget.enableDrag ? SystemMouseCursors.grab : MouseCursor.defer),
+        onEnter: (_) {
+          widget.onHoverChanged?.call(true);
+          scope.onCanvasHover?.call(hitNodeId: widget.groupId, hitWidgetId: widget.item.id);
+        },
+        onExit: (_) {
+          widget.onHoverChanged?.call(false);
+          scope.onCanvasHover?.call(hitNodeId: widget.groupId);
+        },
         child: IgnorePointer(child: widget.child),
       ),
     );
 
-    final draggable = Tooltip(
-      message: '$widgetLabel — Drag to move · Double-click for container',
-      waitDuration: const Duration(milliseconds: 500),
-      child: Draggable<LayoutWidgetDragPayload>(
-        data: LayoutWidgetDragPayload(widgetType: widget.item.type, sourceWidgetId: widget.item.id),
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        onDragStarted: () {
-          _lastTapTime = null;
-          onDragKindChanged?.call(
-            editController.canRemoveWidget(widget.item.id) ? .widget : .lockedWidget,
-          );
-        },
-        // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
-        onDragCompleted: () => onDragKindChanged?.call(null),
-        onDraggableCanceled: (_, _) => onDragKindChanged?.call(null),
-        feedback:
-            scope.dragFeedbackBuilder?.call(context, widget.item.type) ??
-            ContainerDragFeedback(label: widgetLabel),
-        childWhenDragging: Opacity(opacity: 0.25, child: IgnorePointer(child: widget.child)),
-        child: interactiveChild,
-      ),
-    );
+    final Widget content = widget.enableDrag
+        ? Tooltip(
+            message: '$widgetLabel — Drag to move · Esc for container',
+            waitDuration: const Duration(milliseconds: 500),
+            child: LayoutDraggable<LayoutWidgetDragPayload>(
+              data: LayoutWidgetDragPayload(
+                widgetType: widget.item.type,
+                sourceWidgetId: widget.item.id,
+              ),
+              dragAnchorStrategy: pointerDragAnchorStrategy,
+              onDragStarted: () {
+                editController.selectWidget(widget.item.id);
+                onDragKindChanged?.call(
+                  editController.canRemoveWidget(widget.item.id) ? .widget : .lockedWidget,
+                );
+              },
+              // Use completed + canceled (not onDragEnd) because Flutter skips onDragEnd if unmounted.
+              onDragCompleted: () => onDragKindChanged?.call(null),
+              onDraggableCanceled: (_, _) => onDragKindChanged?.call(null),
+              feedback:
+                  scope.dragFeedbackBuilder?.call(context, widget.item.type) ??
+                  ContainerDragFeedback(label: widgetLabel),
+              childWhenDragging: Opacity(opacity: 0.25, child: IgnorePointer(child: widget.child)),
+              child: interactiveChild,
+            ),
+          )
+        : interactiveChild;
 
-    return MouseRegion(
-      onEnter: (_) {
-        setState(() => _hovered = true);
-        widget.onHoverChanged?.call(true);
+    return DragTarget<LayoutWidgetDragPayload>(
+      onWillAcceptWithDetails: (details) => details.data.sourceWidgetId != widget.item.id,
+      onMove: (details) {
+        final wasNull = _insertBefore == null;
+        _updateInsertSide(details.offset);
+        if (wasNull) widget.onDropTargetChanged?.call(true);
       },
-      onExit: (_) {
-        setState(() => _hovered = false);
-        widget.onHoverChanged?.call(false);
+      onLeave: (_) {
+        if (_insertBefore != null) setState(() => _insertBefore = null);
+        widget.onDropTargetChanged?.call(false);
       },
-      child: DragTarget<LayoutWidgetDragPayload>(
-        onWillAcceptWithDetails: (details) => details.data.sourceWidgetId != widget.item.id,
-        onMove: (details) {
-          final wasNull = _insertBefore == null;
-          _updateInsertSide(details.offset);
-          if (wasNull) widget.onDropTargetChanged?.call(true);
-        },
-        onLeave: (_) {
-          if (_insertBefore != null) setState(() => _insertBefore = null);
-          widget.onDropTargetChanged?.call(false);
-        },
-        onAcceptWithDetails: (details) {
-          final targetIdx = (_insertBefore ?? true) ? widget.index : widget.index + 1;
-          setState(() => _insertBefore = null);
-          widget.onDropTargetChanged?.call(false);
-          editController.placeWidget(
-            payload: details.data,
-            targetGroupId: widget.groupId,
-            targetIndex: targetIdx,
-          );
-        },
-        builder: (context, candidateData, _) {
-          final directInsert = candidateData.isNotEmpty ? _insertBefore : null;
-          final effectiveInsertBefore = directInsert ?? widget.externalInsertBefore;
-          final showInsert = effectiveInsertBefore != null;
-          final showWidgetHover =
-              _hovered && !widget.suppressHover && scope.activeCursorOverride == null;
-          final showSelected = isSelected && !scope.isDraggingContainer && !showInsert;
+      onAcceptWithDetails: (details) {
+        final targetIdx = (_insertBefore ?? true) ? widget.index : widget.index + 1;
+        setState(() => _insertBefore = null);
+        widget.onDropTargetChanged?.call(false);
+        editController.placeWidget(
+          payload: details.data,
+          targetGroupId: widget.groupId,
+          targetIndex: targetIdx,
+        );
+      },
+      builder: (context, candidateData, _) {
+        final directInsert = candidateData.isNotEmpty ? _insertBefore : null;
+        final effectiveInsertBefore = directInsert ?? widget.externalInsertBefore;
+        final showInsert = effectiveInsertBefore != null;
+        final showSelected = isSelected && !scope.isDraggingContainer && !showInsert;
 
-          return Stack(
-            fit: .passthrough,
-            clipBehavior: .none,
-            children: [
-              draggable,
+        return Stack(
+          fit: .passthrough,
+          clipBehavior: .none,
+          children: [
+            content,
 
-              // Inset widget outline: solid tertiary when selected, dashed tertiary when hovered.
-              if (showSelected || showWidgetHover)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: OutlineFramePainter(
-                        color: showSelected
-                            ? colorScheme.tertiary
-                            : colorScheme.tertiary.withValues(alpha: 0.90),
-                        fillColor: showSelected
-                            ? colorScheme.tertiary.withValues(alpha: 0.12)
-                            : colorScheme.tertiary.withValues(alpha: 0.08),
-                        inset: 2.5,
-                        radius: 3.0,
-                        dashed: !showSelected,
-                      ),
+            // Inset widget outline: solid tertiary when selected, dashed tertiary when hovered.
+            if (showSelected || isHovered)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: OutlineFramePainter(
+                      color: showSelected
+                          ? colorScheme.tertiary
+                          : colorScheme.tertiary.withValues(alpha: 0.90),
+                      fillColor: showSelected
+                          ? colorScheme.tertiary.withValues(alpha: 0.12)
+                          : colorScheme.tertiary.withValues(alpha: 0.08),
+                      inset: 2.5,
+                      radius: 3.0,
+                      dashed: !showSelected,
                     ),
                   ),
                 ),
+              ),
 
-              // 1D barbell insertion caret + directional glow
-              if (showInsert)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: WidgetInsertionCaretPainter(
-                        axis: widget.axis,
-                        before: effectiveInsertBefore,
-                        isOuterEdge:
-                            (effectiveInsertBefore && widget.isFirst) ||
-                            (!effectiveInsertBefore && widget.isLast),
-                        color: colorScheme.tertiary,
-                        haloColor: colorScheme.surface.withValues(alpha: 0.88),
-                      ),
+            // 1D barbell insertion caret + directional glow
+            if (showInsert)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: WidgetInsertionCaretPainter(
+                      axis: widget.axis,
+                      before: effectiveInsertBefore,
+                      isOuterEdge:
+                          (effectiveInsertBefore && widget.isFirst) ||
+                          (!effectiveInsertBefore && widget.isLast),
+                      color: colorScheme.tertiary,
+                      haloColor: colorScheme.surface.withValues(alpha: 0.88),
                     ),
                   ),
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -60,10 +60,16 @@ sealed class const LayoutNode({
 
   Map<String, dynamic> toJson();
 
-  static LayoutNode? tryFromJson(dynamic json) {
-    if (json is! Map) return null;
+  static const int _maxJsonDepth = 32;
+
+  /// Parses a serialized [LayoutNode] tree, clamping negative spacing/padding to `0` and
+  /// rejecting malformed or excessively nested (`> 32` levels) payloads.
+  static LayoutNode? tryFromJson(dynamic json) => _tryFromJson(json, 0);
+
+  static LayoutNode? _tryFromJson(dynamic json, int depth) {
+    if (json is! Map || depth > _maxJsonDepth) return null;
     return switch (json['node']) {
-      'split' => SplitContainer.tryFromJson(json),
+      'split' => SplitContainer._tryFromJson(json, depth),
       'group' => GroupContainer.tryFromJson(json),
       _ => null,
     };
@@ -89,17 +95,17 @@ sealed class const LayoutNode({
     final crossAlignment =
         LayoutCrossAlign.values.where((a) => a.name == json['crossAlignment']).firstOrNull ??
         defaultCrossAlignment;
-    final spacing = _readNum(json['spacing'])?.clamp(0.0, 64.0) ?? defaultSpacing;
+    final spacing = math.max(0.0, _readNum(json['spacing']) ?? defaultSpacing);
     final size = LayoutSize.fromJson(json['size']);
     final bounds = LayoutBounds.fromJson(json['bounds']);
 
     var padding = EdgeInsets.zero;
     if (json['padding'] case [final l, final t, final r, final b]) {
       padding = .fromLTRB(
-        _readNum(l) ?? 0.0,
-        _readNum(t) ?? 0.0,
-        _readNum(r) ?? 0.0,
-        _readNum(b) ?? 0.0,
+        math.max(0.0, _readNum(l) ?? 0.0),
+        math.max(0.0, _readNum(t) ?? 0.0),
+        math.max(0.0, _readNum(r) ?? 0.0),
+        math.max(0.0, _readNum(b) ?? 0.0),
       );
     }
 
@@ -179,12 +185,12 @@ final class const SplitContainer({
     'children': [for (final child in children) child.toJson()],
   };
 
-  static SplitContainer? tryFromJson(dynamic json) {
+  static SplitContainer? _tryFromJson(dynamic json, int depth) {
     if (json is! Map) return null;
     final parsedChildren = <LayoutNode>[];
     if (json['children'] is List) {
       for (final raw in json['children'] as List) {
-        final node = LayoutNode.tryFromJson(raw);
+        final node = LayoutNode._tryFromJson(raw, depth + 1);
         if (node != null) parsedChildren.add(node);
       }
     }
@@ -523,7 +529,7 @@ class const LayoutBounds({
   int get hashCode => Object.hash(minWidth, maxWidth, minHeight, maxHeight);
 }
 
-double? _readNum(dynamic value) => value is num ? value.toDouble() : null;
+double? _readNum(dynamic value) => value is num && value.isFinite ? value.toDouble() : null;
 
 String _formatFlexLabel(double weight) {
   final fixed = weight.toStringAsFixed(2);
