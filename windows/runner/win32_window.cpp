@@ -115,7 +115,6 @@ class WindowClassRegistrar {
   static WindowClassRegistrar* instance_;
 
   bool class_registered_ = false;
-  HBRUSH background_brush_ = nullptr;
 };
 
 WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
@@ -125,17 +124,19 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     WNDCLASS window_class{};
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
     window_class.lpszClassName = kWindowClassName;
-    window_class.style = CS_HREDRAW | CS_VREDRAW;
+    // Omit CS_HREDRAW | CS_VREDRAW so resizing does not invalidate the entire
+    // parent client area on every pixel move; the hosted Flutter view owns all
+    // client-area rendering.
+    window_class.style = 0;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
 
-    // Dynamic background brush based on last active theme
-    COLORREF theme_color = GetSavedThemeColor();
-    background_brush_ = CreateSolidBrush(theme_color);
-    window_class.hbrBackground = background_brush_;
+    // Leave hbrBackground null so DefWindowProc never paints a solid GDI fill
+    // during interactive resizes.
+    window_class.hbrBackground = nullptr;
 
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
@@ -147,10 +148,6 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
 
 void WindowClassRegistrar::UnregisterWindowClass() {
   UnregisterClass(kWindowClassName, nullptr);
-  if (background_brush_ != nullptr) {
-    DeleteObject(background_brush_);
-    background_brush_ = nullptr;
-  }
   class_registered_ = false;
 }
 
@@ -195,8 +192,10 @@ bool Win32Window::Create(const std::wstring& title,
             (monitor_info.rcWork.bottom - monitor_info.rcWork.top - scaled_height) / 2
           : Scale(origin.y, scale_factor);
 
+  // Clip child window regions so the parent never paints over the hosted
+  // Flutter view during interactive resizes.
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
       x, y,
       scaled_width, scaled_height,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
@@ -258,12 +257,23 @@ Win32Window::MessageHandler(HWND hwnd,
 
       return 0;
     }
+
+    case WM_ERASEBKGND:
+      // Returning 1 prevents Win32 from flashing a GDI fill during live resize
+      // or corrupting DWM glass alpha when system backdrops are active.
+      return 1;
+
     case WM_SIZE: {
       if (wparam != SIZE_MINIMIZED && child_content_ != nullptr) {
         RECT rect = GetClientArea();
-        // Size and position the child window.
-        MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
-                   rect.bottom - rect.top, TRUE);
+        int width = rect.right - rect.left;
+        int height = rect.bottom - rect.top;
+        if (width > 0 && height > 0) {
+          // Resize the child Flutter view without copying stale GDI bits.
+          SetWindowPos(child_content_, nullptr, rect.left, rect.top, width,
+                       height,
+                       SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        }
       }
       return 0;
     }

@@ -169,25 +169,20 @@ class const _PlainLyricsView({
       color: colorScheme.onSurface.withValues(alpha: 0.88),
     );
 
-    return LyricsEdgeFade(
-      builder: (fadeHeight) => ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(horizontal: 24, vertical: fadeHeight),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final line in document.lines)
-                if (line.isEmpty)
-                  const SizedBox(height: 18)
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(line.text, textAlign: textAlign, style: lineStyle),
-                  ),
-            ],
-          ),
-        ),
+    return LyricsScrollView(
+      horizontalPadding: 24,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final line in document.lines)
+            if (line.isEmpty)
+              const SizedBox(height: 18)
+            else
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(line.text, textAlign: textAlign, style: lineStyle),
+              ),
+        ],
       ),
     );
   }
@@ -316,55 +311,48 @@ class _SyncedLyricsViewState extends ConsumerState<_SyncedLyricsView>
           return false;
         },
         child: RepaintBoundary(
-          child: LyricsEdgeFade(
-            builder: (fadeHeight) => ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                padding: EdgeInsets.symmetric(horizontal: 12, vertical: fadeHeight),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < lines.length; i++) ...[
-                      if (_gaps[i] case final gap?)
-                        RepaintBoundary(
-                          child: InstrumentalDotsSlot(
-                            key: _gapKeys[i],
-                            gap: gap,
-                            visible: _activeGap?.beforeLineIndex == i,
-                            positionListenable: _smoothPosition,
-                            offset: widget.offset,
-                            textAlign: widget.textAlign,
-                            upcomingLine: lines[i],
-                            hasDuet: hasDuet,
-                          ),
-                        ),
-                      RepaintBoundary(
-                        child: LyricLine(
-                          key: _lineKeys[i],
-                          line: lines[i],
-                          state: _activeIndices.contains(i)
-                              ? LyricLineState.active
-                              : i <= _lastStartedIndex
-                              ? LyricLineState.passed
-                              : LyricLineState.upcoming,
-                          blurSigma: _blurForLine(i, focusStart: focusStart, focusEnd: focusEnd),
-                          interactive:
-                              !widget.previewOnly &&
-                              (lines[i].startTime != null ||
-                                  lines[i].backgroundLines.any((b) => b.startTime != null)),
-                          textAlign: widget.textAlign,
-                          hasDuet: hasDuet,
-                          positionListenable: _smoothPosition,
-                          offset: widget.offset,
-                          previewOnly: widget.previewOnly,
-                          onSeek: (startTime) => _handleLineSeek(i, startTime),
-                        ),
+          child: LyricsScrollView(
+            controller: _scrollController,
+            child: ViewportCulledColumn(
+              children: [
+                for (var i = 0; i < lines.length; i++) ...[
+                  if (_gaps[i] case final gap?)
+                    RepaintBoundary(
+                      child: InstrumentalDotsSlot(
+                        key: _gapKeys[i],
+                        gap: gap,
+                        visible: _activeGap?.beforeLineIndex == i,
+                        positionListenable: _smoothPosition,
+                        offset: widget.offset,
+                        textAlign: widget.textAlign,
+                        upcomingLine: lines[i],
+                        hasDuet: hasDuet,
                       ),
-                    ],
-                  ],
-                ),
-              ),
+                    ),
+                  RepaintBoundary(
+                    child: LyricLine(
+                      key: _lineKeys[i],
+                      line: lines[i],
+                      state: _activeIndices.contains(i)
+                          ? LyricLineState.active
+                          : i <= _lastStartedIndex
+                          ? LyricLineState.passed
+                          : LyricLineState.upcoming,
+                      blurSigma: _blurForLine(i, focusStart: focusStart, focusEnd: focusEnd),
+                      interactive:
+                          !widget.previewOnly &&
+                          (lines[i].startTime != null ||
+                              lines[i].backgroundLines.any((b) => b.startTime != null)),
+                      textAlign: widget.textAlign,
+                      hasDuet: hasDuet,
+                      positionListenable: _smoothPosition,
+                      offset: widget.offset,
+                      previewOnly: widget.previewOnly,
+                      onSeek: (startTime) => _handleLineSeek(i, startTime),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),

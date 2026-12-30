@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/lyrics/lyrics.dart';
@@ -383,39 +384,112 @@ class const LyricsMessageState({
   }
 }
 
-// ====== Edge Fade ================================================================================
+// ====== Scroll Container & Viewport Culling ======================================================
 
-/// Applies a responsive top/bottom fade mask and passes the resolved `fadeHeight` to [builder]
-/// so scroll padding keeps the first and last lines outside the fade zone.
-class const LyricsEdgeFade({super.key, required final Widget Function(double fadeHeight) builder})
-    extends StatelessWidget {
+/// Scrollable lyrics container with hidden scrollbars and a responsive top/bottom fade mask.
+///
+/// Applies matching vertical scroll padding so the first and last lines can scroll clear of the
+/// fade zone, while forwarding [child] unchanged through [LayoutBuilder] so viewport resizes never
+/// rebuild the lyrics subtree.
+class const LyricsScrollView({
+  super.key,
+  final ScrollController? controller,
+  final double horizontalPadding = 12.0,
+  required final Widget child,
+}) extends StatelessWidget {
   static const double _fraction = 0.1;
   static const double _minHeight = 16.0;
   static const double _maxHeight = 128.0;
 
+  static double _fadeHeightFor(double height) {
+    if (!height.isFinite || height <= 0) return _minHeight;
+    return (height * _fraction)
+        .clamp(_minHeight, _maxHeight)
+        .clamp(0.0, height * 0.45)
+        .floorToDouble();
+  }
+
+  static Shader _createFadeShader(Rect bounds) {
+    final fadeHeight = _fadeHeightFor(bounds.height);
+    final stop = bounds.height > 0 ? (fadeHeight / bounds.height).clamp(0.0, 0.45) : 0.0;
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: const [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
+      stops: [0.0, stop, 1.0 - stop, 1.0],
+    ).createShader(bounds);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (_, constraints) {
-        final height = constraints.maxHeight;
-        final fadeHeight = height.isFinite && height > 0
-            ? (height * _fraction).clamp(_minHeight, _maxHeight).clamp(0.0, height * 0.45)
-            : _minHeight;
-
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) {
-            final stop = bounds.height > 0 ? (fadeHeight / bounds.height).clamp(0.0, 0.45) : 0.0;
-            return LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: const [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
-              stops: [0.0, stop, 1.0 - stop, 1.0],
-            ).createShader(bounds);
-          },
-          child: builder(fadeHeight),
-        );
-      },
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: _createFadeShader,
+        child: LayoutBuilder(
+          builder: (_, constraints) => SingleChildScrollView(
+            controller: controller,
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: _fadeHeightFor(constraints.maxHeight),
+            ),
+            child: child,
+          ),
+        ),
+      ),
     );
+  }
+}
+
+/// Vertical full-width column for [SingleChildScrollView] that keeps every child mounted and laid
+/// out (preserving [Scrollable.ensureVisible] targets) while skipping painting children outside
+/// the visible viewport plus [cacheExtent].
+class const ViewportCulledColumn({
+  super.key,
+  final double cacheExtent = 128.0,
+  required super.children,
+}) extends MultiChildRenderObjectWidget {
+  @override
+  RenderFlex createRenderObject(BuildContext context) {
+    return _RenderViewportCulledColumn(cacheExtent: cacheExtent);
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFlex renderObject) {
+    (renderObject as _RenderViewportCulledColumn).cacheExtent = cacheExtent;
+  }
+}
+
+class _RenderViewportCulledColumn({required var double _cacheExtent}) extends RenderFlex {
+  this : super(direction: Axis.vertical, crossAxisAlignment: CrossAxisAlignment.stretch);
+
+  set cacheExtent(double value) {
+    if (_cacheExtent == value) return;
+    _cacheExtent = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final clipRect = context.estimatedBounds;
+    if (!clipRect.top.isFinite || !clipRect.bottom.isFinite) {
+      super.paint(context, offset);
+      return;
+    }
+
+    final visibleTop = clipRect.top - offset.dy - _cacheExtent;
+    final visibleBottom = clipRect.bottom - offset.dy + _cacheExtent;
+
+    var child = firstChild;
+    while (child != null) {
+      final pd = child.parentData! as FlexParentData;
+      final childTop = pd.offset.dy;
+      if (childTop + child.size.height >= visibleTop) {
+        if (childTop > visibleBottom) break;
+        context.paintChild(child, pd.offset + offset);
+      }
+      child = pd.nextSibling;
+    }
   }
 }

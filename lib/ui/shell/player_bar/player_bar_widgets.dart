@@ -419,8 +419,11 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
   @override
   void didUpdateWidget(AlbumArt oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.image != widget.image || oldWidget.decodeMaxExtent != widget.decodeMaxExtent) {
-      _syncImage(widget.image);
+    final imageChanged = oldWidget.image != widget.image;
+    if (imageChanged || oldWidget.decodeMaxExtent != widget.decodeMaxExtent) {
+      // Only crossfade when the artwork source actually changes; resolution-tier changes during
+      // window resize swap immediately without allocating a FadeTransition OpacityLayer.
+      _syncImage(widget.image, animate: imageChanged);
     }
   }
 
@@ -446,11 +449,11 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
     if (mounted) setState(() {});
   }
 
-  void _syncImage(ImageProvider? provider, {bool inBuildPhase = false}) {
+  void _syncImage(ImageProvider? provider, {bool inBuildPhase = false, bool animate = true}) {
     if (provider == null) {
       _detachStream();
       if (_currentInfo != null) {
-        _transitionTo(null, animate: !inBuildPhase, updateState: !inBuildPhase);
+        _transitionTo(null, animate: animate && !inBuildPhase, updateState: !inBuildPhase);
       }
       return;
     }
@@ -473,14 +476,14 @@ class _AlbumArtState extends State<AlbumArt> with SingleTickerProviderStateMixin
           info.dispose();
           return;
         }
-        final canAnimate = !inBuildPhase || !synchronousCall;
-        _transitionTo(info, animate: canAnimate, updateState: canAnimate);
+        final canUpdateState = !inBuildPhase || !synchronousCall;
+        _transitionTo(info, animate: animate && canUpdateState, updateState: canUpdateState);
       },
       onError: (_, _) {
         if (!mounted) return;
         if (_currentInfo != null) {
           final canUpdateState = !(inBuildPhase && isResolvingSync);
-          _transitionTo(null, animate: canUpdateState, updateState: canUpdateState);
+          _transitionTo(null, animate: animate && canUpdateState, updateState: canUpdateState);
         }
       },
     );

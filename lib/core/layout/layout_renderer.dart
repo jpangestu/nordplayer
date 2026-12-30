@@ -201,6 +201,7 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
   DateTime? _lastTapTime;
 
   LayoutNode? _prunedRoot;
+  _LayoutNodeView? _cachedRootView;
 
   @override
   void initState() {
@@ -211,6 +212,9 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
   @override
   void didUpdateWidget(LayoutTreeView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Invalidate on parent rebuilds so widgetBuilder tear-offs reading parent state (e.g. Shell's
+    // active route child) re-run; constraint-only resizes skip didUpdateWidget and reuse the cache.
+    _cachedRootView = null;
     final wasEditing = oldWidget.editController != null;
     final isEditing = widget.editController != null;
     if (!identical(oldWidget.root, widget.root) ||
@@ -521,16 +525,26 @@ class _LayoutTreeViewState extends State<LayoutTreeView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final nodeView = _LayoutNodeView(
-          node: pruned,
-          isRoot: true,
-          widthSizing: (constraints.hasBoundedWidth || pruned.bounds.maxWidth != null)
-              ? .fill
-              : .unbounded,
-          heightSizing: (constraints.hasBoundedHeight || pruned.bounds.maxHeight != null)
-              ? .fill
-              : .unbounded,
-        );
+        final _AxisSizing widthSizing =
+            (constraints.hasBoundedWidth || pruned.bounds.maxWidth != null) ? .fill : .unbounded;
+        final _AxisSizing heightSizing =
+            (constraints.hasBoundedHeight || pruned.bounds.maxHeight != null) ? .fill : .unbounded;
+
+        // Reuse the identical _LayoutNodeView instance while only pixel constraints change (e.g.
+        // live window resizing) so Flutter skips rebuilding the entire widget subtree and only
+        // re-runs render-object layout.
+        final cached = _cachedRootView;
+        final nodeView =
+            (cached != null &&
+                cached.widthSizing == widthSizing &&
+                cached.heightSizing == heightSizing)
+            ? cached
+            : _cachedRootView = _LayoutNodeView(
+                node: pruned,
+                isRoot: true,
+                widthSizing: widthSizing,
+                heightSizing: heightSizing,
+              );
         if (!pruned.bounds.isEmpty) {
           return Center(
             child: ConstrainedBox(

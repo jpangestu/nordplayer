@@ -655,5 +655,112 @@ void main() {
         expect(verticalRoot.children.map((c) => c.id), ['left_col', 'right_g']);
       },
     );
+
+    testWidgets('skips widget subtree rebuilds when only viewport dimensions change', (
+      tester,
+    ) async {
+      const root = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          GroupContainer(
+            id: 'left',
+            size: FixedSize(160),
+            items: [LayoutWidgetItem(id: 'w_left', type: 'fixedBox')],
+          ),
+          GroupContainer(
+            id: 'right',
+            size: FlexSize(1),
+            items: [LayoutWidgetItem(id: 'w_right', type: 'flexWidget')],
+          ),
+        ],
+      );
+
+      var buildCalls = 0;
+      Widget countingBuilder(
+        BuildContext context,
+        LayoutWidgetItem item,
+        LayoutWidgetRenderContext ctx,
+      ) {
+        buildCalls++;
+        return _fakeWidgetBuilder(context, item, ctx);
+      }
+
+      final sizeNotifier = ValueNotifier(const Size(600, 400));
+      addTearDown(sizeNotifier.dispose);
+
+      // Keep the LayoutTreeView instance constant so only its incoming constraints change.
+      final tree = LayoutTreeView(root: root, widgetBuilder: countingBuilder);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<Size>(
+              valueListenable: sizeNotifier,
+              builder: (_, size, child) => Align(
+                alignment: .topLeft,
+                child: SizedBox(width: size.width, height: size.height, child: child),
+              ),
+              child: tree,
+            ),
+          ),
+        ),
+      );
+      expect(buildCalls, 2);
+      expect(tester.getRect(find.byKey(const ValueKey('right'))).width, 440);
+
+      sizeNotifier.value = const Size(800, 500);
+      await tester.pump();
+      expect(buildCalls, 2);
+      expect(tester.getRect(find.byKey(const ValueKey('right'))).width, 640);
+
+      sizeNotifier.value = const Size(480, 360);
+      await tester.pump();
+      expect(buildCalls, 2);
+      expect(tester.getRect(find.byKey(const ValueKey('right'))).width, 320);
+    });
+
+    testWidgets(
+      'rebuilds widget subtree when parent updates with same root and method tear-off builder',
+      (tester) async {
+        const root = GroupContainer(
+          id: 'root',
+          items: [LayoutWidgetItem(id: 'content', type: 'content')],
+        );
+        final pageNotifier = ValueNotifier('library');
+        addTearDown(pageNotifier.dispose);
+
+        await tester.pumpWidget(
+          _wrapApp(
+            ValueListenableBuilder<String>(
+              valueListenable: pageNotifier,
+              builder: (_, page, _) => _TearOffBuilderHost(root: root, page: page),
+            ),
+          ),
+        );
+        expect(find.text('library'), findsOneWidget);
+
+        pageNotifier.value = 'albums';
+        await tester.pump();
+        expect(find.text('albums'), findsOneWidget);
+        expect(find.text('library'), findsNothing);
+      },
+    );
   });
+}
+
+class const _TearOffBuilderHost({required final LayoutNode root, required final String page})
+    extends StatefulWidget {
+  @override
+  State<_TearOffBuilderHost> createState() => _TearOffBuilderHostState();
+}
+
+class _TearOffBuilderHostState extends State<_TearOffBuilderHost> {
+  Widget _buildItem(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) =>
+      Text(widget.page);
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutTreeView(root: widget.root, widgetBuilder: _buildItem);
+  }
 }
