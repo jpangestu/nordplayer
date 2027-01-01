@@ -180,20 +180,13 @@ bool canResizeDivider(LayoutSize first, LayoutSize second) {
   targetFirst = clampExtent(combinedExtent - targetSecond, firstBounds);
 
   return switch ((firstSize, secondSize)) {
-    (FlexSize f1, FlexSize f2) => () {
-      final combinedWeight = f1.weight + f2.weight;
-      final ratio = (targetFirst / combinedExtent).clamp(0.0, 1.0);
-      var newW1 = combinedWeight * ratio;
-      var newW2 = combinedWeight - newW1;
-      if (newW1 < minFlexWeight) {
-        newW1 = minFlexWeight;
-        newW2 = math.max(minFlexWeight, combinedWeight - newW1);
-      } else if (newW2 < minFlexWeight) {
-        newW2 = minFlexWeight;
-        newW1 = math.max(minFlexWeight, combinedWeight - newW2);
-      }
-      return (first: FlexSize(_round2(newW1)), second: FlexSize(_round2(newW2)));
-    }(),
+    (FlexSize f1, FlexSize f2) => _resizeFlexPair(
+      first: f1,
+      second: f2,
+      targetFirst: targetFirst,
+      combinedExtent: combinedExtent,
+      minFlexWeight: minFlexWeight,
+    ),
     (FixedSize(), FlexSize f2) => (first: FixedSize(targetFirst.roundToDouble()), second: f2),
     (FlexSize f1, FixedSize()) => (first: f1, second: FixedSize(targetSecond.roundToDouble())),
     (FixedSize(), FixedSize()) => (
@@ -202,6 +195,27 @@ bool canResizeDivider(LayoutSize first, LayoutSize second) {
     ),
     _ => (first: firstSize, second: secondSize),
   };
+}
+
+({LayoutSize first, LayoutSize second}) _resizeFlexPair({
+  required FlexSize first,
+  required FlexSize second,
+  required double targetFirst,
+  required double combinedExtent,
+  required double minFlexWeight,
+}) {
+  final combinedWeight = first.weight + second.weight;
+  final ratio = (targetFirst / combinedExtent).clamp(0.0, 1.0);
+  var newW1 = combinedWeight * ratio;
+  var newW2 = combinedWeight - newW1;
+  if (newW1 < minFlexWeight) {
+    newW1 = minFlexWeight;
+    newW2 = math.max(minFlexWeight, combinedWeight - newW1);
+  } else if (newW2 < minFlexWeight) {
+    newW2 = minFlexWeight;
+    newW1 = math.max(minFlexWeight, combinedWeight - newW2);
+  }
+  return (first: FlexSize(_round2(newW1)), second: FlexSize(_round2(newW2)));
 }
 
 double _round2(double v) => (v * 100).round() / 100;

@@ -349,13 +349,10 @@ void main() {
 
       await tester.pumpWidget(
         _wrapApp(
-          ValueListenableBuilder<LayoutEditState>(
-            valueListenable: controller,
-            builder: (_, state, _) => LayoutTreeView(
-              root: state.draft,
-              widgetBuilder: _fakeWidgetBuilder,
-              editController: controller,
-            ),
+          LayoutTreeView(
+            root: initial,
+            widgetBuilder: _fakeWidgetBuilder,
+            editController: controller,
           ),
         ),
       );
@@ -448,13 +445,10 @@ void main() {
 
         await tester.pumpWidget(
           _wrapApp(
-            ValueListenableBuilder<LayoutEditState>(
-              valueListenable: controller,
-              builder: (_, state, _) => LayoutTreeView(
-                root: state.draft,
-                widgetBuilder: _fakeWidgetBuilder,
-                editController: controller,
-              ),
+            LayoutTreeView(
+              root: root,
+              widgetBuilder: _fakeWidgetBuilder,
+              editController: controller,
             ),
           ),
         );
@@ -516,14 +510,7 @@ void main() {
 
       await tester.pumpWidget(
         _wrapApp(
-          ValueListenableBuilder<LayoutEditState>(
-            valueListenable: controller,
-            builder: (_, state, _) => LayoutTreeView(
-              root: state.draft,
-              widgetBuilder: _fakeWidgetBuilder,
-              editController: controller,
-            ),
-          ),
+          LayoutTreeView(root: root, widgetBuilder: _fakeWidgetBuilder, editController: controller),
         ),
       );
 
@@ -601,13 +588,10 @@ void main() {
 
         await tester.pumpWidget(
           _wrapApp(
-            ValueListenableBuilder<LayoutEditState>(
-              valueListenable: controller,
-              builder: (_, state, _) => LayoutTreeView(
-                root: state.draft,
-                widgetBuilder: _fakeWidgetBuilder,
-                editController: controller,
-              ),
+            LayoutTreeView(
+              root: root,
+              widgetBuilder: _fakeWidgetBuilder,
+              editController: controller,
             ),
           ),
         );
@@ -746,6 +730,42 @@ void main() {
         expect(find.text('library'), findsNothing);
       },
     );
+
+    testWidgets('updates rendered tree directly from editController without an outer listener', (
+      tester,
+    ) async {
+      const initial = GroupContainer(
+        id: 'root',
+        items: [LayoutWidgetItem(id: 'w1', type: 'fixedBox')],
+      );
+      final controller = LayoutEditController(initialRoot: initial);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          LayoutTreeView(
+            root: initial,
+            widgetBuilder: _fakeWidgetBuilder,
+            editController: controller,
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('widget_w1')), findsOneWidget);
+
+      // Mutating the controller updates the rendered tree even though widget.root stays `initial`.
+      controller.splitNode('root', axis: .horizontal);
+      final newGroupId = controller.selectedNode.id;
+      controller.placeWidget(
+        payload: const LayoutWidgetDragPayload(widgetType: 'wideBox'),
+        targetGroupId: newGroupId,
+        targetIndex: 0,
+      );
+      await tester.pump();
+
+      final placedId = controller.selectedWidget!.item.id;
+      expect(find.byKey(ValueKey('widget_$placedId')), findsOneWidget);
+      expect(tester.getRect(find.byKey(ValueKey(newGroupId))).width, 400);
+    });
   });
 }
 

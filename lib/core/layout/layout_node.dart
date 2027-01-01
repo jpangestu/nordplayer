@@ -4,17 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart'
     show BoxConstraints, CrossAxisAlignment, EdgeInsets, MainAxisAlignment;
 
-typedef _LayoutNodeBaseFields = ({
-  String id,
-  String? name,
-  LayoutSize size,
-  LayoutBounds bounds,
-  LayoutAxis axis,
-  LayoutAlign mainAlignment,
-  LayoutCrossAlign crossAlignment,
-  double spacing,
-  EdgeInsets padding,
-});
+// ====== Container Nodes ==========================================================================
 
 /// Base class for all container nodes in a layout tree.
 @immutable
@@ -70,7 +60,7 @@ sealed class const LayoutNode({
     if (json is! Map || depth > _maxJsonDepth) return null;
     return switch (json['node']) {
       'split' => SplitContainer._tryFromJson(json, depth),
-      'group' => GroupContainer.tryFromJson(json),
+      'group' => GroupContainer._tryFromJson(json),
       _ => null,
     };
   }
@@ -99,7 +89,7 @@ sealed class const LayoutNode({
     final size = LayoutSize.fromJson(json['size']);
     final bounds = LayoutBounds.fromJson(json['bounds']);
 
-    var padding = EdgeInsets.zero;
+    EdgeInsets padding = .zero;
     if (json['padding'] case [final l, final t, final r, final b]) {
       padding = .fromLTRB(
         math.max(0.0, _readNum(l) ?? 0.0),
@@ -307,7 +297,7 @@ final class const GroupContainer({
     'items': [for (final item in items) item.toJson()],
   };
 
-  static GroupContainer? tryFromJson(dynamic json) {
+  static GroupContainer? _tryFromJson(dynamic json) {
     if (json is! Map) return null;
     final base = LayoutNode._parseBaseJson(
       json,
@@ -369,6 +359,8 @@ final class const GroupContainer({
   );
 }
 
+// ====== Axis & Alignment =========================================================================
+
 /// Direction along which a container lays out its children.
 enum LayoutAxis(final String label) {
   horizontal('Horizontal'),
@@ -408,6 +400,8 @@ enum LayoutCrossAlign(final String label) {
     .stretch => .stretch,
   };
 }
+
+// ====== Size Bounds ==============================================================================
 
 /// Optional 2D pixel size bounds for a [LayoutNode].
 ///
@@ -529,12 +523,7 @@ class const LayoutBounds({
   int get hashCode => Object.hash(minWidth, maxWidth, minHeight, maxHeight);
 }
 
-double? _readNum(dynamic value) => value is num && value.isFinite ? value.toDouble() : null;
-
-String _formatFlexLabel(double weight) {
-  final fixed = weight.toStringAsFixed(2);
-  return '${fixed.endsWith('0') ? fixed.substring(0, fixed.length - 1) : fixed}fr';
-}
+// ====== Pane & Widget Sizing =====================================================================
 
 /// Sizing policy of a pane inside a [SplitContainer].
 @immutable
@@ -680,21 +669,12 @@ class const LayoutWidgetItem({
   int get hashCode => Object.hash(id, type, size);
 }
 
-int _layoutIdCounter = 0;
+// ====== ID Generation ============================================================================
 
 /// Generates a unique layout ID with [prefix] using the monotonic counter.
 ///
 /// Call [syncLayoutIdCounter] after loading a serialized or preset tree to avoid collisions.
 String nextLayoutId([String prefix = 'n']) => '${prefix}_${++_layoutIdCounter}';
-
-void _bumpLayoutIdCounter(String id) {
-  final sep = id.lastIndexOf('_');
-  if (sep == -1) return;
-  final parsed = int.tryParse(id.substring(sep + 1));
-  if (parsed != null && parsed > _layoutIdCounter) {
-    _layoutIdCounter = parsed;
-  }
-}
 
 /// Advances the internal ID generator past every numeric suffix already present in [root]
 /// so newly generated IDs cannot collide with loaded or preset trees.
@@ -710,4 +690,36 @@ void syncLayoutIdCounter(LayoutNode root) {
         _bumpLayoutIdCounter(item.id);
       }
   }
+}
+
+// ====== Private Helpers ==========================================================================
+
+typedef _LayoutNodeBaseFields = ({
+  String id,
+  String? name,
+  LayoutSize size,
+  LayoutBounds bounds,
+  LayoutAxis axis,
+  LayoutAlign mainAlignment,
+  LayoutCrossAlign crossAlignment,
+  double spacing,
+  EdgeInsets padding,
+});
+
+int _layoutIdCounter = 0;
+
+void _bumpLayoutIdCounter(String id) {
+  final sep = id.lastIndexOf('_');
+  if (sep == -1) return;
+  final parsed = int.tryParse(id.substring(sep + 1));
+  if (parsed != null && parsed > _layoutIdCounter) {
+    _layoutIdCounter = parsed;
+  }
+}
+
+double? _readNum(dynamic value) => value is num && value.isFinite ? value.toDouble() : null;
+
+String _formatFlexLabel(double weight) {
+  final fixed = weight.toStringAsFixed(2);
+  return '${fixed.endsWith('0') ? fixed.substring(0, fixed.length - 1) : fixed}fr';
 }

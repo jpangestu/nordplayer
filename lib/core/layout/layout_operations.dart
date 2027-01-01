@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show EdgeInsets;
 import 'package:nordplayer/core/layout/layout_node.dart';
 
 /// Where a dragged container should land relative to its target container.
@@ -17,6 +16,8 @@ typedef LayoutSelectionTarget = ({String nodeId, String? widgetId});
 /// - Preserves nested same-axis [SplitContainer]s so sections can be sized independently.
 /// - Auto-unwraps empty or single-child [SplitContainer]s.
 abstract final class LayoutOps {
+  // ====== Queries ================================================================================
+
   /// Returns the container node with [nodeId] anywhere in [root], or `null` if absent.
   static LayoutNode? findNode(LayoutNode root, String nodeId) {
     if (root.id == nodeId) return root;
@@ -91,6 +92,8 @@ abstract final class LayoutOps {
   static bool containsAllWidgetTypes(LayoutNode root, Iterable<String> widgetTypes) =>
       widgetTypes.every((type) => containsWidgetType(root, type));
 
+  // ====== Normalization & Pruning ================================================================
+
   /// Normalizes [node] to preserve layout tree invariants.
   ///
   /// - Replaces empty [SplitContainer]s with an empty [GroupContainer].
@@ -159,7 +162,7 @@ abstract final class LayoutOps {
           if (nextChildren.isEmpty) return null;
           if (nextChildren.length == 1) {
             final canUnwrap =
-                node.padding == EdgeInsets.zero &&
+                node.padding == .zero &&
                 node.mainAlignment == .start &&
                 node.crossAlignment == .stretch &&
                 node.bounds.isEmpty;
@@ -174,6 +177,8 @@ abstract final class LayoutOps {
     return visit(root);
   }
 
+  // ====== Container Mutations ====================================================================
+
   /// Transforms the node matching [targetId] and normalizes the tree.
   static LayoutNode updateNode(
     LayoutNode root,
@@ -182,17 +187,7 @@ abstract final class LayoutOps {
   ) {
     LayoutNode visit(LayoutNode current) {
       if (current.id == targetId) return transform(current);
-      if (current is SplitContainer) {
-        var changed = false;
-        final next = <LayoutNode>[];
-        for (final child in current.children) {
-          final updated = visit(child);
-          if (!identical(updated, child)) changed = true;
-          next.add(updated);
-        }
-        return changed ? current.copyWith(children: next) : current;
-      }
-      return current;
+      return current is SplitContainer ? _mapChildren(current, visit) : current;
     }
 
     return normalize(visit(root));
@@ -323,6 +318,39 @@ abstract final class LayoutOps {
     });
   }
 
+  /// Whether [splitId] is a [SplitContainer] with at least two [FlexSize] children whose weights
+  /// are not already equalized to `1.0`.
+  static bool canEqualizeSplit(LayoutNode root, String splitId) {
+    final node = findNode(root, splitId);
+    if (node is! SplitContainer) return false;
+    var flexCount = 0;
+    var hasNonDefault = false;
+    for (final child in node.children) {
+      if (child.size case FlexSize(:final weight)) {
+        flexCount++;
+        if ((weight - 1.0).abs() > 0.001) hasNonDefault = true;
+      }
+    }
+    return flexCount >= 2 && hasNonDefault;
+  }
+
+  /// Resets all [FlexSize] children of [splitId] to weight `1.0`, leaving fixed and fit-content
+  /// siblings unchanged.
+  static LayoutNode equalizeSplit(LayoutNode root, String splitId) {
+    if (!canEqualizeSplit(root, splitId)) return root;
+    return updateNode(root, splitId, (node) {
+      final split = node as SplitContainer;
+      return split.copyWith(
+        children: [
+          for (final child in split.children)
+            child.size is FlexSize ? child.copyWith(size: const FlexSize(1.0)) : child,
+        ],
+      );
+    });
+  }
+
+  // ====== Widget Mutations =======================================================================
+
   /// Removes a widget item by [widgetId] from whichever [GroupContainer] owns it.
   static LayoutNode removeWidget(LayoutNode root, String widgetId) {
     final loc = findWidget(root, widgetId);
@@ -341,25 +369,16 @@ abstract final class LayoutOps {
   /// Removes all widget items of [widgetType] across the entire tree.
   static LayoutNode removeWidgetTypeEverywhere(LayoutNode root, String widgetType) {
     LayoutNode visit(LayoutNode current) {
-      return switch (current) {
-        GroupContainer(:final items) => () {
+      switch (current) {
+        case GroupContainer(:final items):
           final filtered = [
             for (final item in items)
               if (item.type != widgetType) item,
           ];
           return filtered.length == items.length ? current : current.copyWith(items: filtered);
-        }(),
-        SplitContainer(:final children) => () {
-          var changed = false;
-          final next = <LayoutNode>[];
-          for (final c in children) {
-            final updated = visit(c);
-            if (!identical(updated, c)) changed = true;
-            next.add(updated);
-          }
-          return changed ? current.copyWith(children: next) : current;
-        }(),
-      };
+        case SplitContainer():
+          return _mapChildren(current, visit);
+      }
     }
 
     return visit(root);
@@ -436,6 +455,8 @@ abstract final class LayoutOps {
     });
   }
 
+  // ====== Selection & Lowest Common Ancestor =====================================================
+
   /// Returns the direct child of `LCA(anchorId, targetId)` along [targetId]'s branch, or `null`
   /// if [targetId] is not in [root].
   ///
@@ -504,6 +525,34 @@ abstract final class LayoutOps {
     return (nodeId: peer?.id ?? hitNodeId, widgetId: null);
   }
 
+  // ====== Moving & Docking =======================================================================
+
+  /// Whether moving [sourceId] into [targetSplitId] at [targetIndex] is valid and changes [root].
+  ///
+  /// Performs a pure structural check without allocating candidate trees or advancing layout IDs.
+  static bool canMoveNodeToSplit(
+    LayoutNode root, {
+    required String sourceId,
+    required String targetSplitId,
+    required int targetIndex,
+  }) {
+    if (sourceId == root.id || sourceId == targetSplitId) return false;
+    final source = findNode(root, sourceId);
+    final targetSplit = findNode(root, targetSplitId);
+    if (source == null || targetSplit is! SplitContainer) return false;
+    if (findNode(source, targetSplitId) != null) return false;
+
+    final oldIndex = targetSplit.children.indexWhere((c) => c.id == sourceId);
+    if (oldIndex != -1) {
+      final adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
+      final clamped = adjusted.clamp(0, targetSplit.children.length - 1);
+      return clamped != oldIndex;
+    }
+
+    final surviving = targetSplit.children.where((c) => !_wouldEliminate(c, sourceId)).length;
+    return surviving >= 2;
+  }
+
   /// Moves [sourceId] into [targetSplitId] at [targetIndex], preserving [targetSplitId]'s axis,
   /// spacing, padding, and sibling sizes.
   static LayoutNode moveNodeToSplit(
@@ -543,6 +592,62 @@ abstract final class LayoutOps {
     });
   }
 
+  /// Whether docking or swapping [sourceId] relative to [targetId] (or along the root outer edge
+  /// when [targetId] is `null`) is valid and changes [root].
+  ///
+  /// Performs a pure structural check without allocating candidate trees or advancing layout IDs.
+  static bool canMoveNode(
+    LayoutNode root, {
+    required String sourceId,
+    String? targetId,
+    required LayoutDropZone zone,
+  }) {
+    if (sourceId == root.id) return false;
+    final source = findNode(root, sourceId);
+    if (source == null) return false;
+
+    if (zone == .swap) {
+      if (targetId == null || sourceId == targetId) return false;
+      final target = findNode(root, targetId);
+      if (target == null) return false;
+      return findNode(source, targetId) == null && findNode(target, sourceId) == null;
+    }
+
+    final LayoutAxis axis = (zone == .left || zone == .right) ? .horizontal : .vertical;
+    final insertBefore = zone == .left || zone == .top;
+
+    if (targetId == null) {
+      if (_wouldEliminate(root, sourceId)) return false;
+      if (root is SplitContainer && root.children.any((c) => c.id == sourceId)) {
+        if (root.axis == axis) {
+          return insertBefore
+              ? root.children.first.id != sourceId
+              : root.children.last.id != sourceId;
+        }
+        return true;
+      }
+      return true;
+    }
+
+    if (sourceId == targetId) return false;
+    final target = findNode(root, targetId);
+    if (target == null) return false;
+    if (findNode(source, targetId) != null || findNode(target, sourceId) != null) return false;
+
+    final sourceParent = parentOf(root, sourceId);
+    final targetParent = parentOf(root, targetId);
+    if (sourceParent != null &&
+        targetParent != null &&
+        sourceParent.id == targetParent.id &&
+        sourceParent.axis == axis) {
+      final sourceIdx = sourceParent.children.indexWhere((c) => c.id == sourceId);
+      final targetIdx = sourceParent.children.indexWhere((c) => c.id == targetId);
+      return insertBefore ? sourceIdx != targetIdx - 1 : sourceIdx != targetIdx + 1;
+    }
+
+    return true;
+  }
+
   /// Moves [sourceId] to dock beside [targetId] (or swap with it).
   ///
   /// When [targetId] is `null`, docks [sourceId] along the outer edge of the entire root tree.
@@ -557,81 +662,14 @@ abstract final class LayoutOps {
     if (source == null) return root;
 
     if (zone == .swap) {
-      if (targetId == null || sourceId == targetId) return root;
-      final target = findNode(root, targetId);
-      if (target == null) return root;
-      if (findNode(source, targetId) != null || findNode(target, sourceId) != null) return root;
-
-      LayoutNode swapVisit(LayoutNode current) {
-        if (current.id == sourceId) return target.copyWith(size: source.size);
-        if (current.id == targetId) return source.copyWith(size: target.size);
-        if (current is SplitContainer) {
-          var changed = false;
-          final next = <LayoutNode>[];
-          for (final child in current.children) {
-            final updated = swapVisit(child);
-            if (!identical(updated, child)) changed = true;
-            next.add(updated);
-          }
-          return changed ? current.copyWith(children: next) : current;
-        }
-        return current;
-      }
-
-      return normalize(swapVisit(root));
+      return _swapNodes(root, source: source, targetId: targetId);
     }
 
     final LayoutAxis axis = (zone == .left || zone == .right) ? .horizontal : .vertical;
     final insertBefore = zone == .left || zone == .top;
 
-    SplitContainer wrapPair(LayoutNode existing) {
-      final wrapperSize = (existing.size is FitContentSize && source.size is FlexSize)
-          ? const FlexSize(1.0)
-          : existing.size;
-      final existingAsChild = existing.size is FitContentSize
-          ? existing
-          : existing.copyWith(size: const FlexSize(1.0));
-      return SplitContainer(
-        id: nextLayoutId('s'),
-        size: wrapperSize,
-        axis: axis,
-        children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
-      );
-    }
-
     if (targetId == null) {
-      // Reorder or re-orient in place when source is a direct child of root so root preserves
-      // its id, name, spacing, and padding instead of being unwrapped and recreated.
-      if (root is SplitContainer && root.children.any((c) => c.id == sourceId)) {
-        if (root.axis == axis) {
-          final nextChildren = [
-            for (final c in root.children)
-              if (c.id != sourceId) c,
-          ];
-          nextChildren.insert(insertBefore ? 0 : nextChildren.length, source);
-          return normalize(root.copyWith(children: nextChildren));
-        }
-        if (root.children.length == 2) {
-          final remaining = root.children.firstWhere((c) => c.id != sourceId);
-          return normalize(
-            root.copyWith(
-              axis: axis,
-              children: insertBefore ? [source, remaining] : [remaining, source],
-            ),
-          );
-        }
-      }
-
-      final withoutSource = removeNode(root, sourceId);
-      if (withoutSource == root) return root;
-
-      if (withoutSource is SplitContainer && withoutSource.axis == axis) {
-        final nextChildren = List<LayoutNode>.of(withoutSource.children);
-        nextChildren.insert(insertBefore ? 0 : nextChildren.length, source);
-        return normalize(withoutSource.copyWith(children: nextChildren));
-      }
-
-      return normalize(wrapPair(withoutSource));
+      return _dockToRootEdge(root, source: source, axis: axis, insertBefore: insertBefore);
     }
 
     if (sourceId == targetId) return root;
@@ -683,6 +721,110 @@ abstract final class LayoutOps {
       });
     }
 
-    return updateNode(withoutSource, targetId, wrapPair);
+    return updateNode(
+      withoutSource,
+      targetId,
+      (existing) =>
+          _wrapPair(existing: existing, source: source, axis: axis, insertBefore: insertBefore),
+    );
+  }
+
+  // ====== Private Helpers ========================================================================
+
+  static LayoutNode _mapChildren(SplitContainer split, LayoutNode Function(LayoutNode child) fn) {
+    var changed = false;
+    final next = <LayoutNode>[];
+    for (final child in split.children) {
+      final updated = fn(child);
+      if (!identical(updated, child)) changed = true;
+      next.add(updated);
+    }
+    return changed ? split.copyWith(children: next) : split;
+  }
+
+  static bool _wouldEliminate(LayoutNode node, String removedId) {
+    if (node.id == removedId) return true;
+    return node is SplitContainer && node.children.every((c) => _wouldEliminate(c, removedId));
+  }
+
+  static SplitContainer _wrapPair({
+    required LayoutNode existing,
+    required LayoutNode source,
+    required LayoutAxis axis,
+    required bool insertBefore,
+  }) {
+    final wrapperSize = (existing.size is FitContentSize && source.size is FlexSize)
+        ? const FlexSize(1.0)
+        : existing.size;
+    final existingAsChild = existing.size is FitContentSize
+        ? existing
+        : existing.copyWith(size: const FlexSize(1.0));
+    return SplitContainer(
+      id: nextLayoutId('s'),
+      size: wrapperSize,
+      axis: axis,
+      children: insertBefore ? [source, existingAsChild] : [existingAsChild, source],
+    );
+  }
+
+  static LayoutNode _swapNodes(
+    LayoutNode root, {
+    required LayoutNode source,
+    required String? targetId,
+  }) {
+    if (targetId == null || source.id == targetId) return root;
+    final target = findNode(root, targetId);
+    if (target == null) return root;
+    if (findNode(source, targetId) != null || findNode(target, source.id) != null) return root;
+
+    LayoutNode visit(LayoutNode current) {
+      if (current.id == source.id) return target.copyWith(size: source.size);
+      if (current.id == targetId) return source.copyWith(size: target.size);
+      return current is SplitContainer ? _mapChildren(current, visit) : current;
+    }
+
+    return normalize(visit(root));
+  }
+
+  static LayoutNode _dockToRootEdge(
+    LayoutNode root, {
+    required LayoutNode source,
+    required LayoutAxis axis,
+    required bool insertBefore,
+  }) {
+    // Reorder or re-orient in place when source is a direct child of root so root preserves
+    // its id, name, spacing, and padding instead of being unwrapped and recreated.
+    if (root is SplitContainer && root.children.any((c) => c.id == source.id)) {
+      if (root.axis == axis) {
+        final nextChildren = [
+          for (final c in root.children)
+            if (c.id != source.id) c,
+        ];
+        nextChildren.insert(insertBefore ? 0 : nextChildren.length, source);
+        return normalize(root.copyWith(children: nextChildren));
+      }
+      if (root.children.length == 2) {
+        final remaining = root.children.firstWhere((c) => c.id != source.id);
+        return normalize(
+          root.copyWith(
+            axis: axis,
+            children: insertBefore ? [source, remaining] : [remaining, source],
+          ),
+        );
+      }
+    }
+
+    final withoutSource = removeNode(root, source.id);
+    if (withoutSource == root) return root;
+
+    if (withoutSource is SplitContainer && withoutSource.axis == axis) {
+      final nextChildren = List<LayoutNode>.of(withoutSource.children);
+      nextChildren.insert(insertBefore ? 0 : nextChildren.length, source);
+      return normalize(withoutSource.copyWith(children: nextChildren));
+    }
+
+    return normalize(
+      _wrapPair(existing: withoutSource, source: source, axis: axis, insertBefore: insertBefore),
+    );
   }
 }

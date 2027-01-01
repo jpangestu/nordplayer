@@ -239,25 +239,17 @@ class const _SeamLinePainter({
         ? Offset(size.width / 2, math.max(capRadius, size.height - capRadius))
         : Offset(math.max(capRadius, size.width - capRadius), size.height / 2);
 
-    final haloLine = Paint()
-      ..color = haloColor
-      ..style = .stroke
-      ..strokeWidth = 5.5
-      ..strokeCap = .round;
-    final haloDot = Paint()..color = haloColor;
-    canvas.drawLine(p1, p2, haloLine);
-    canvas.drawCircle(p1, capRadius + 1.5, haloDot);
-    canvas.drawCircle(p2, capRadius + 1.5, haloDot);
-
-    final line = Paint()
-      ..color = color
-      ..style = .stroke
-      ..strokeWidth = 3.0
-      ..strokeCap = .round;
-    final dot = Paint()..color = color;
-    canvas.drawLine(p1, p2, line);
-    canvas.drawCircle(p1, capRadius, dot);
-    canvas.drawCircle(p2, capRadius, dot);
+    _paintBarbell(
+      canvas,
+      p1,
+      p2,
+      color: color,
+      haloColor: haloColor,
+      strokeWidth: 3.0,
+      haloStrokeWidth: 5.5,
+      capRadius: capRadius,
+      haloCapPadding: 1.5,
+    );
   }
 
   @override
@@ -266,6 +258,8 @@ class const _SeamLinePainter({
       color != oldDelegate.color ||
       haloColor != oldDelegate.haloColor;
 }
+
+// ====== Custom Painters ==========================================================================
 
 /// Paints either a solid or dashed rectangular/rounded outline frame with a fill tint.
 ///
@@ -457,27 +451,17 @@ class const WidgetInsertionCaretPainter({
     final p1 = isHorizontal ? Offset(pos, startCross) : Offset(startCross, pos);
     final p2 = isHorizontal ? Offset(pos, endCross) : Offset(endCross, pos);
 
-    // Contrast halo behind the caret so it reads cleanly over icons, art, and dark surfaces.
-    final haloLinePaint = Paint()
-      ..color = haloColor
-      ..style = .stroke
-      ..strokeWidth = 4.5
-      ..strokeCap = .round;
-    final haloDotPaint = Paint()..color = haloColor;
-    canvas.drawLine(p1, p2, haloLinePaint);
-    canvas.drawCircle(p1, capRadius + 1.2, haloDotPaint);
-    canvas.drawCircle(p2, capRadius + 1.2, haloDotPaint);
-
-    // Barbell line + circular end-caps.
-    final linePaint = Paint()
-      ..color = color
-      ..style = .stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = .round;
-    final dotPaint = Paint()..color = color;
-    canvas.drawLine(p1, p2, linePaint);
-    canvas.drawCircle(p1, capRadius, dotPaint);
-    canvas.drawCircle(p2, capRadius, dotPaint);
+    _paintBarbell(
+      canvas,
+      p1,
+      p2,
+      color: color,
+      haloColor: haloColor,
+      strokeWidth: 2.5,
+      haloStrokeWidth: 4.5,
+      capRadius: capRadius,
+      haloCapPadding: 1.2,
+    );
   }
 
   @override
@@ -487,4 +471,36 @@ class const WidgetInsertionCaretPainter({
       isOuterEdge != oldDelegate.isOuterEdge ||
       color != oldDelegate.color ||
       haloColor != oldDelegate.haloColor;
+}
+
+void _paintBarbell(
+  Canvas canvas,
+  Offset p1,
+  Offset p2, {
+  required Color color,
+  required Color haloColor,
+  required double strokeWidth,
+  required double haloStrokeWidth,
+  required double capRadius,
+  required double haloCapPadding,
+}) {
+  final haloLine = Paint()
+    ..color = haloColor
+    ..style = .stroke
+    ..strokeWidth = haloStrokeWidth
+    ..strokeCap = .round;
+  final haloDot = Paint()..color = haloColor;
+  canvas.drawLine(p1, p2, haloLine);
+  canvas.drawCircle(p1, capRadius + haloCapPadding, haloDot);
+  canvas.drawCircle(p2, capRadius + haloCapPadding, haloDot);
+
+  final line = Paint()
+    ..color = color
+    ..style = .stroke
+    ..strokeWidth = strokeWidth
+    ..strokeCap = .round;
+  final dot = Paint()..color = color;
+  canvas.drawLine(p1, p2, line);
+  canvas.drawCircle(p1, capRadius, dot);
+  canvas.drawCircle(p2, capRadius, dot);
 }

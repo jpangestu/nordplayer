@@ -396,6 +396,77 @@ void main() {
       expect(LayoutOps.moveNode(tree, sourceId: 'b', targetId: 'right', zone: .swap), tree);
     });
 
+    test('canMoveNode detects no-ops and illegal moves without advancing layout IDs', () {
+      const tree = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          GroupContainer(id: 'a'),
+          GroupContainer(id: 'b'),
+          GroupContainer(id: 'c'),
+        ],
+      );
+
+      final beforeId = nextLayoutId('probe');
+      final beforeNum = int.parse(beforeId.split('_').last);
+
+      // Same-axis no-ops (already adjacent on that side or already on that root edge).
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'a', targetId: 'b', zone: .left), isFalse);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'b', targetId: 'a', zone: .right), isFalse);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'a', zone: .left), isFalse);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'c', zone: .right), isFalse);
+
+      // Valid reorders and perpendicular wraps (would call wrapPair in moveNode).
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'a', targetId: 'b', zone: .right), isTrue);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'a', targetId: 'b', zone: .top), isTrue);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'c', zone: .top), isTrue);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'a', targetId: 'c', zone: .swap), isTrue);
+
+      // Illegal moves.
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'root', targetId: 'a', zone: .left), isFalse);
+      expect(LayoutOps.canMoveNode(tree, sourceId: 'a', targetId: 'a', zone: .swap), isFalse);
+
+      // Pure predicate checks must never advance the monotonic ID counter.
+      final afterId = nextLayoutId('probe');
+      final afterNum = int.parse(afterId.split('_').last);
+      expect(afterNum, beforeNum + 1);
+    });
+
+    test('equalizeSplit resets weighted flex children while keeping fixed and fit panes', () {
+      const mixed = SplitContainer(
+        id: 'root',
+        axis: .horizontal,
+        children: [
+          GroupContainer(id: 'fixed', size: FixedSize(120)),
+          GroupContainer(id: 'f1', size: FlexSize(2.5)),
+          GroupContainer(id: 'fit', size: FitContentSize()),
+          GroupContainer(id: 'f2', size: FlexSize(0.5)),
+        ],
+      );
+
+      expect(LayoutOps.canEqualizeSplit(mixed, 'root'), isTrue);
+      final equalized = LayoutOps.equalizeSplit(mixed, 'root') as SplitContainer;
+      expect(equalized.children.map((c) => c.size).toList(), const [
+        FixedSize(120),
+        FlexSize(1.0),
+        FitContentSize(),
+        FlexSize(1.0),
+      ]);
+      // Already equalized -> cannot equalize again.
+      expect(LayoutOps.canEqualizeSplit(equalized, 'root'), isFalse);
+      expect(LayoutOps.equalizeSplit(equalized, 'root'), equalized);
+
+      // Single flex child cannot be equalized.
+      const singleFlex = SplitContainer(
+        id: 'single',
+        children: [
+          GroupContainer(id: 'a', size: FixedSize(100)),
+          GroupContainer(id: 'b', size: FlexSize(3.0)),
+        ],
+      );
+      expect(LayoutOps.canEqualizeSplit(singleFlex, 'single'), isFalse);
+    });
+
     test(
       'moveNodeToSplit reorders siblings, reparents across subtrees, and rejects illegal moves',
       () {
@@ -894,6 +965,26 @@ void main() {
       expect(LayoutOps.findNode(controller.draft, 'other')!.name, 'Custom');
       controller.renameNode('other', 'Row Group'); // Matches defaultLabel -> cleared to null.
       expect(LayoutOps.findNode(controller.draft, 'other')!.name, isNull);
+
+      // equalizeSplit resets flex weights in a single undoable step.
+      const weighted = SplitContainer(
+        id: 'eq_root',
+        children: [
+          GroupContainer(id: 'l', size: FlexSize(3.0)),
+          GroupContainer(id: 'r', size: FlexSize(1.0)),
+        ],
+      );
+      final eqController = LayoutEditController(initialRoot: weighted);
+      addTearDown(eqController.dispose);
+      expect(eqController.canEqualizeSplit('eq_root'), isTrue);
+      eqController.equalizeSplit('eq_root');
+      expect(eqController.canEqualizeSplit('eq_root'), isFalse);
+      expect((eqController.draft as SplitContainer).children.map((c) => c.size).toList(), const [
+        FlexSize(1.0),
+        FlexSize(1.0),
+      ]);
+      eqController.undo();
+      expect(eqController.draft, weighted);
     });
   });
 }

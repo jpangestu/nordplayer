@@ -3,46 +3,7 @@ import 'package:nordplayer/core/layout/layout_node.dart';
 import 'package:nordplayer/core/layout/layout_operations.dart';
 import 'package:nordplayer/core/layout/layout_solver.dart';
 
-/// Drag payload for moving or inserting widgets across [GroupContainer]s.
-@immutable
-class const LayoutWidgetDragPayload({
-  required final String widgetType,
-  final String? sourceWidgetId,
-  final bool allowMultiple = false,
-});
-
-/// Drag payload for dragging and docking an entire container node inside a layout tree.
-@immutable
-class const LayoutNodeDragPayload({required final String nodeId});
-
-/// Immutable editing state for any zone using the reusable layout system.
-@immutable
-class const LayoutEditState({
-  required final LayoutNode draft,
-  final String? selectedNodeId,
-  final String? selectedWidgetId,
-  final List<LayoutNode> undoStack = const [],
-  final List<LayoutNode> redoStack = const [],
-}) {
-  bool get canUndo => undoStack.isNotEmpty;
-  bool get canRedo => redoStack.isNotEmpty;
-
-  /// Currently selected container node, falling back to [draft] root if [selectedNodeId] is
-  /// unset or no longer present in the tree.
-  LayoutNode get selectedNode {
-    if (selectedNodeId != null) {
-      final found = LayoutOps.findNode(draft, selectedNodeId!);
-      if (found != null) return found;
-    }
-    return draft;
-  }
-
-  /// Currently selected widget item and its owning group, or `null` when a container is selected.
-  LayoutWidgetLocation? get selectedWidget {
-    final id = selectedWidgetId;
-    return id != null ? LayoutOps.findWidget(draft, id) : null;
-  }
-}
+// ====== Edit Controller ==========================================================================
 
 /// Reusable [ValueNotifier] controller for editing a [LayoutNode] tree with draft state,
 /// undo/redo, live zero-spam divider resizing, and tree invariants.
@@ -59,11 +20,6 @@ class LayoutEditController({
   LayoutNode? _preResizeSnapshot;
   Object? _lastCoalesceKey;
   DateTime? _lastCoalesceTime;
-
-  void _clearCoalesce() {
-    _lastCoalesceKey = null;
-    _lastCoalesceTime = null;
-  }
 
   LayoutNode get draft => value.draft;
   LayoutNode get selectedNode => value.selectedNode;
@@ -126,24 +82,6 @@ class LayoutEditController({
       undoStack: current.undoStack,
       redoStack: current.redoStack,
     );
-  }
-
-  ({String nodeId, String? widgetId}) _resolveSelection(
-    LayoutNode targetRoot, {
-    required String? desiredNodeId,
-    required String? desiredWidgetId,
-  }) {
-    if (desiredWidgetId != null) {
-      final loc = LayoutOps.findWidget(targetRoot, desiredWidgetId);
-      if (loc != null) {
-        return (nodeId: loc.group.id, widgetId: loc.item.id);
-      }
-    }
-    final validNodeId =
-        desiredNodeId != null && LayoutOps.findNode(targetRoot, desiredNodeId) != null
-        ? desiredNodeId
-        : targetRoot.id;
-    return (nodeId: validNodeId, widgetId: null);
   }
 
   /// Records [nextRoot] as the new draft and pushes the prior draft onto the undo stack.
@@ -265,6 +203,15 @@ class LayoutEditController({
     push(LayoutOps.unwrapNode(root, nodeId), selectNodeId: parent.id);
   }
 
+  /// Whether [splitId] is a [SplitContainer] with flex children that can be equalized to `1.0`.
+  bool canEqualizeSplit(String splitId) => LayoutOps.canEqualizeSplit(value.draft, splitId);
+
+  /// Resets all [FlexSize] children of [splitId] to equal `1.0` weights.
+  void equalizeSplit(String splitId) {
+    if (!canEqualizeSplit(splitId)) return;
+    push(LayoutOps.equalizeSplit(value.draft, splitId));
+  }
+
   /// Removes [nodeId] (unless it is the root or contains the last instance of a required widget)
   /// and selects its parent container.
   void removeNode(String nodeId) {
@@ -328,8 +275,7 @@ class LayoutEditController({
 
   /// Whether docking or swapping [sourceId] relative to [targetId] changes the layout tree.
   bool canMoveNode({required String sourceId, String? targetId, required LayoutDropZone zone}) =>
-      LayoutOps.moveNode(value.draft, sourceId: sourceId, targetId: targetId, zone: zone) !=
-      value.draft;
+      LayoutOps.canMoveNode(value.draft, sourceId: sourceId, targetId: targetId, zone: zone);
 
   /// Docks or swaps [sourceId] relative to [targetId], or docks to the root edge when [targetId]
   /// is `null`.
@@ -345,14 +291,12 @@ class LayoutEditController({
     required String sourceId,
     required String targetSplitId,
     required int targetIndex,
-  }) =>
-      LayoutOps.moveNodeToSplit(
-        value.draft,
-        sourceId: sourceId,
-        targetSplitId: targetSplitId,
-        targetIndex: targetIndex,
-      ) !=
-      value.draft;
+  }) => LayoutOps.canMoveNodeToSplit(
+    value.draft,
+    sourceId: sourceId,
+    targetSplitId: targetSplitId,
+    targetIndex: targetIndex,
+  );
 
   /// Moves [sourceId] directly into [targetSplitId] at [targetIndex] and selects [sourceId].
   void moveNodeToSplit({
@@ -433,4 +377,70 @@ class LayoutEditController({
       redoStack: const [],
     );
   }
+
+  void _clearCoalesce() {
+    _lastCoalesceKey = null;
+    _lastCoalesceTime = null;
+  }
+
+  ({String nodeId, String? widgetId}) _resolveSelection(
+    LayoutNode targetRoot, {
+    required String? desiredNodeId,
+    required String? desiredWidgetId,
+  }) {
+    if (desiredWidgetId != null) {
+      final loc = LayoutOps.findWidget(targetRoot, desiredWidgetId);
+      if (loc != null) {
+        return (nodeId: loc.group.id, widgetId: loc.item.id);
+      }
+    }
+    final validNodeId =
+        desiredNodeId != null && LayoutOps.findNode(targetRoot, desiredNodeId) != null
+        ? desiredNodeId
+        : targetRoot.id;
+    return (nodeId: validNodeId, widgetId: null);
+  }
 }
+
+// ====== Edit State & Drag Payloads ===============================================================
+
+/// Immutable editing state for any zone using the reusable layout system.
+@immutable
+class const LayoutEditState({
+  required final LayoutNode draft,
+  final String? selectedNodeId,
+  final String? selectedWidgetId,
+  final List<LayoutNode> undoStack = const [],
+  final List<LayoutNode> redoStack = const [],
+}) {
+  bool get canUndo => undoStack.isNotEmpty;
+  bool get canRedo => redoStack.isNotEmpty;
+
+  /// Currently selected container node, falling back to [draft] root if [selectedNodeId] is
+  /// unset or no longer present in the tree.
+  LayoutNode get selectedNode {
+    if (selectedNodeId != null) {
+      final found = LayoutOps.findNode(draft, selectedNodeId!);
+      if (found != null) return found;
+    }
+    return draft;
+  }
+
+  /// Currently selected widget item and its owning group, or `null` when a container is selected.
+  LayoutWidgetLocation? get selectedWidget {
+    final id = selectedWidgetId;
+    return id != null ? LayoutOps.findWidget(draft, id) : null;
+  }
+}
+
+/// Drag payload for moving or inserting widgets across [GroupContainer]s.
+@immutable
+class const LayoutWidgetDragPayload({
+  required final String widgetType,
+  final String? sourceWidgetId,
+  final bool allowMultiple = false,
+});
+
+/// Drag payload for dragging and docking an entire container node inside a layout tree.
+@immutable
+class const LayoutNodeDragPayload({required final String nodeId});
