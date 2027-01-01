@@ -2,8 +2,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
+import 'package:nordplayer/ui/layout_editor/editor_controller.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
-import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/layout_editor/shell_preview.dart';
 import 'package:nordplayer/ui/now_playing/now_playing_view.dart';
 import 'package:nordplayer/ui/shell/player_bar/player_bar.dart';
@@ -12,24 +12,9 @@ import 'package:nordplayer/ui/shell/sidebar/sidebar.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 
-class const EditorCanvas({
-  super.key,
-  required final LayoutZone zone,
-  required final LayoutNode root,
-  required final LayoutNode titleBarRoot,
-  required final LayoutNode sidebarRoot,
-  required final LayoutNode playerBarRoot,
-  required final LayoutEditController editController,
-  required final CanvasViewportController viewportController,
-  required final Size contentSize,
-  final double minContentHeight = minSimulatedWindowHeight,
-  final double maxContentHeight = maxSimulatedWindowHeight,
-  required final ValueChanged<Size> onContentSizeResized,
-  required final ValueChanged<MouseCursor?> onCursorOverrideChanged,
-  final ValueChanged<bool>? onRemovableDragChanged,
-  final bool isDraggingRemovable = false,
-  final bool isPreview = false,
-}) extends StatelessWidget {
+// ====== Editor Canvas ============================================================================
+
+class const EditorCanvas({super.key}) extends StatelessWidget {
   static const TitleBarWidgetBuilder _titleBarPreviewBuilder = TitleBarWidgetBuilder(
     previewOnly: true,
   );
@@ -45,11 +30,16 @@ class const EditorCanvas({
 
   @override
   Widget build(BuildContext context) {
+    final editor = LayoutEditorScope.of(context);
+    final zone = editor.activeZone;
+    final isPreview = editor.isPreview;
+    final editController = editor.activeController;
+    final windowSize = MediaQuery.sizeOf(context);
+    final metrics = editor.resolveFrameMetrics(windowSize);
     final colorScheme = Theme.of(context).colorScheme;
-    final showRemovePill = !isPreview && isDraggingRemovable;
 
     final LayoutItemBuilder widgetBuilder = switch (zone) {
-      .shell => _buildShellPreviewWidget,
+      .shell => (ctx, item, renderCtx) => _buildShellPreviewWidget(editor, ctx, item, renderCtx),
       .titleBar => _titleBarPreviewBuilder.build,
       .sidebar => _sidebarPreviewBuilder.build,
       .playerBar => _playerBarPreviewBuilder.build,
@@ -58,13 +48,14 @@ class const EditorCanvas({
 
     final treeView = LayoutTreeView(
       key: ValueKey(zone),
-      root: root,
+      root: editController.draft,
       widgetBuilder: widgetBuilder,
-      dragFeedbackBuilder: _buildDragFeedback,
+      dragFeedbackBuilder: (_, widgetType) =>
+          EditorWidgetDragFeedback(label: zone.labelForWidget(widgetType)),
       widgetLabelBuilder: zone.labelForWidget,
       editController: isPreview ? null : editController,
-      onCursorOverrideChanged: onCursorOverrideChanged,
-      onRemovableDragChanged: onRemovableDragChanged,
+      onCursorOverrideChanged: editor.setCursorOverride,
+      onRemovableDragChanged: editor.setDraggingRemovable,
     );
 
     final canvasContent = zone == .shell
@@ -73,7 +64,7 @@ class const EditorCanvas({
               SizedBox(
                 height: defaultTitleBarHeight,
                 child: ShellEmbeddedPreview(
-                  root: titleBarRoot,
+                  root: editor.draftOf(.titleBar),
                   widgetBuilder: _titleBarPreviewBuilder.build,
                   interactive: isPreview,
                   border: Border(bottom: BorderSide(color: colorScheme.outlineVariant, width: 1)),
@@ -85,49 +76,52 @@ class const EditorCanvas({
           )
         : Material(type: .transparency, child: treeView);
 
-    final canResizeWidth = zone != .sidebar;
-    final canResizeHeight =
-        zone == .shell ||
-        zone == .nowPlaying ||
-        (zone == .sidebar && maxContentHeight > minContentHeight);
-
     return Stack(
       fit: .expand,
       children: [
         CanvasViewport(
-          controller: viewportController,
-          onCursorOverrideChanged: onCursorOverrideChanged,
-          contentSize: contentSize,
+          controller: editor.activeViewport,
+          onCursorOverrideChanged: editor.setCursorOverride,
+          contentSize: metrics.contentSize,
           contentLabel: zone.label.toUpperCase(),
           contentBackground: zone == .shell || zone == .nowPlaying
               ? colorScheme.surface
               : colorScheme.surfaceContainer,
-          canResizeWidth: canResizeWidth,
-          canResizeHeight: canResizeHeight,
-          minContentHeight: minContentHeight,
-          maxContentHeight: maxContentHeight,
-          onContentSizeResized: onContentSizeResized,
+          canResizeWidth: metrics.canResizeWidth,
+          canResizeHeight: metrics.canResizeHeight,
+          minContentHeight: metrics.minContentHeight,
+          maxContentHeight: metrics.maxContentHeight,
+          onContentSizeResized: (size) => editor.updateWindowSizeFromContent(size, windowSize),
           child: canvasContent,
         ),
         Positioned(
           left: 0,
           right: 0,
           bottom: 20,
-          child: IgnorePointer(
-            ignoring: !showRemovePill,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOutCubic,
-              opacity: showRemovePill ? 1.0 : 0.0,
-              child: AnimatedSlide(
-                duration: const Duration(milliseconds: 140),
-                curve: Curves.easeOutCubic,
-                offset: showRemovePill ? .zero : const Offset(0, 0.35),
-                child: Center(
-                  child: _DropToRemovePill(enabled: showRemovePill, editController: editController),
+          child: ValueListenableBuilder<bool>(
+            valueListenable: editor.isDraggingRemovable,
+            builder: (context, isDraggingRemovable, _) {
+              final showRemovePill = !isPreview && isDraggingRemovable;
+              return IgnorePointer(
+                ignoring: !showRemovePill,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  opacity: showRemovePill ? 1.0 : 0.0,
+                  child: AnimatedSlide(
+                    duration: const Duration(milliseconds: 140),
+                    curve: Curves.easeOutCubic,
+                    offset: showRemovePill ? .zero : const Offset(0, 0.35),
+                    child: Center(
+                      child: _DropToRemovePill(
+                        enabled: showRemovePill,
+                        editController: editController,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ],
@@ -135,6 +129,7 @@ class const EditorCanvas({
   }
 
   Widget _buildShellPreviewWidget(
+    LayoutEditorController editor,
     BuildContext context,
     LayoutWidgetItem item,
     LayoutWidgetRenderContext renderContext,
@@ -142,12 +137,12 @@ class const EditorCanvas({
     final panelType = ShellPanelType.tryFromName(item.type);
     final preview = ShellPanelPreview(
       panelType: panelType,
-      fallbackLabel: zone.labelForWidget(item.type),
-      sidebarRoot: sidebarRoot,
+      fallbackLabel: editor.activeZone.labelForWidget(item.type),
+      sidebarRoot: editor.draftOf(.sidebar),
       sidebarWidgetBuilder: _sidebarPreviewBuilder.build,
-      playerBarRoot: playerBarRoot,
+      playerBarRoot: editor.draftOf(.playerBar),
       playerBarWidgetBuilder: _playerBarPreviewBuilder.build,
-      isPreview: isPreview,
+      isPreview: editor.isPreview,
     );
 
     return wrapShellPanel(
@@ -156,10 +151,9 @@ class const EditorCanvas({
       fallbackSize: panelType?.fallbackSize ?? const Size(240.0, 160.0),
     );
   }
-
-  Widget _buildDragFeedback(BuildContext context, String widgetType) =>
-      EditorWidgetDragFeedback(label: zone.labelForWidget(widgetType));
 }
+
+// ====== Drop-to-Remove Pill ======================================================================
 
 class const _DropToRemovePill({
   required final bool enabled,

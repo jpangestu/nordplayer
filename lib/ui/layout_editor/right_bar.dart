@@ -1,24 +1,20 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/layout_editor/editor_controller.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 
-class const EditorRightBar({
-  super.key,
-  required final LayoutZone zone,
-  required final LayoutNode root,
-  required final LayoutNode selectedNode,
-  final LayoutWidgetLocation? selectedWidget,
-  required final LayoutEditController controller,
-  final bool isPreview = false,
-  final double width = 260.0,
-}) extends StatelessWidget {
+// ====== Inspector Panel ==========================================================================
+
+class const EditorRightBar({super.key, final double width = 260.0}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final editor = LayoutEditorScope.of(context);
+    final controller = editor.activeController;
+    final zone = editor.activeZone;
+    final enabled = !editor.isPreview;
     final colorScheme = Theme.of(context).colorScheme;
-    final isRoot = selectedNode.id == root.id;
-    final enabled = !isPreview;
 
     return Container(
       width: width,
@@ -31,52 +27,66 @@ class const EditorRightBar({
         children: [
           const EditorPanelHeader(title: 'INSPECTOR'),
           Expanded(
-            child: selectedWidget != null
-                ? ListView(
+            child: ValueListenableBuilder<LayoutEditState>(
+              valueListenable: controller,
+              builder: (context, editState, _) {
+                final selectedWidget = editState.selectedWidget;
+                if (selectedWidget != null) {
+                  return ListView(
                     padding: const .fromLTRB(12, 2, 12, 16),
                     children: [
                       _WidgetInspector(
                         zone: zone,
-                        location: selectedWidget!,
+                        location: selectedWidget,
                         controller: controller,
                         enabled: enabled,
                       ),
                     ],
-                  )
-                : ListView(
-                    padding: const .fromLTRB(12, 2, 12, 16),
-                    children: [
-                      _HeaderSection(
-                        root: root,
+                  );
+                }
+
+                final root = editState.draft;
+                final selectedNode = editState.selectedNode;
+                final isRoot = selectedNode.id == root.id;
+                final parent = isRoot ? null : LayoutOps.parentOf(root, selectedNode.id);
+
+                return ListView(
+                  padding: const .fromLTRB(12, 2, 12, 16),
+                  children: [
+                    _HeaderSection(
+                      node: selectedNode,
+                      parent: parent,
+                      controller: controller,
+                      enabled: enabled,
+                    ),
+                    _ActionsSection(
+                      node: selectedNode,
+                      parent: parent,
+                      isRoot: isRoot,
+                      controller: controller,
+                      enabled: enabled,
+                    ),
+                    if (!isRoot)
+                      _SizingSection(
                         node: selectedNode,
-                        isRoot: isRoot,
+                        parent: parent,
                         controller: controller,
                         enabled: enabled,
                       ),
-                      _ActionsSection(
-                        root: root,
-                        node: selectedNode,
-                        isRoot: isRoot,
-                        controller: controller,
-                        enabled: enabled,
-                      ),
-                      if (!isRoot)
-                        _SizingSection(
-                          root: root,
-                          node: selectedNode,
-                          controller: controller,
-                          enabled: enabled,
-                        ),
-                      _BoundsSection(node: selectedNode, controller: controller, enabled: enabled),
-                      _LayoutSection(node: selectedNode, controller: controller, enabled: enabled),
-                    ],
-                  ),
+                    _BoundsSection(node: selectedNode, controller: controller, enabled: enabled),
+                    _LayoutSection(node: selectedNode, controller: controller, enabled: enabled),
+                  ],
+                );
+              },
+            ),
           ),
         ],
       ),
     );
   }
 }
+
+// ====== Widget Inspector =========================================================================
 
 enum _WidgetSizeMode { auto, fill, fixed }
 
@@ -243,16 +253,14 @@ class const _WidgetInspector({
 // ====== Header ===================================================================================
 
 class const _HeaderSection({
-  required final LayoutNode root,
   required final LayoutNode node,
-  required final bool isRoot,
+  required final SplitContainer? parent,
   required final LayoutEditController controller,
   required final bool enabled,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final parent = isRoot ? null : LayoutOps.parentOf(root, node.id);
 
     return Column(
       crossAxisAlignment: .stretch,
@@ -273,8 +281,8 @@ class const _HeaderSection({
               if (parent != null)
                 EditorIconButton(
                   icon: LucideIcons.arrowUp,
-                  tooltip: 'Select parent: ${parent.displayName} (Esc)',
-                  onPressed: () => controller.selectNode(parent.id),
+                  tooltip: 'Select parent: ${parent!.displayName} (Esc)',
+                  onPressed: () => controller.selectNode(parent!.id),
                 ),
             ],
           ),
@@ -295,26 +303,20 @@ class const _HeaderSection({
 // ====== Actions ==================================================================================
 
 class const _ActionsSection({
-  required final LayoutNode root,
   required final LayoutNode node,
+  required final SplitContainer? parent,
   required final bool isRoot,
   required final LayoutEditController controller,
   required final bool enabled,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final parent = isRoot ? null : LayoutOps.parentOf(root, node.id);
     final canDelete = controller.canRemoveNode(node.id);
     final split = switch (node) {
       final SplitContainer s => s,
       _ => null,
     };
-    final flexChildren =
-        split?.children.where((c) => c.size is FlexSize).toList() ?? const <LayoutNode>[];
-    final canEqualize =
-        enabled &&
-        flexChildren.length >= 2 &&
-        flexChildren.any((c) => ((c.size as FlexSize).weight - 1.0).abs() > 0.001);
+    final canEqualize = enabled && split != null && controller.canEqualizeSplit(split.id);
 
     return InspectorSection(
       title: 'Actions',
@@ -356,12 +358,12 @@ class const _ActionsSection({
               if (parent != null)
                 Expanded(
                   child: InspectorActionButton(
-                    icon: parent.axis == .horizontal ? LucideIcons.columns2 : LucideIcons.rows2,
-                    label: parent.axis == .horizontal ? 'Nest Row' : 'Nest Col',
+                    icon: parent!.axis == .horizontal ? LucideIcons.columns2 : LucideIcons.rows2,
+                    label: parent!.axis == .horizontal ? 'Nest Row' : 'Nest Col',
                     tooltip:
-                        'Wrap in a nested ${parent.axis == .horizontal ? 'Row' : 'Col'} Split while keeping this container\'s size',
+                        'Wrap in a nested ${parent!.axis == .horizontal ? 'Row' : 'Col'} Split while keeping this container\'s size',
                     onPressed: enabled
-                        ? () => controller.splitNode(node.id, axis: parent.axis, nest: true)
+                        ? () => controller.splitNode(node.id, axis: parent!.axis, nest: true)
                         : null,
                   ),
                 ),
@@ -374,19 +376,7 @@ class const _ActionsSection({
                         : LucideIcons.alignVerticalDistributeCenter,
                     label: 'Equalize',
                     tooltip: 'Reset flex children to equal sizes',
-                    onPressed: canEqualize
-                        ? () => controller.updateNode(split.id, (n) {
-                            final s = n as SplitContainer;
-                            return s.copyWith(
-                              children: [
-                                for (final child in s.children)
-                                  child.size is FlexSize
-                                      ? child.copyWith(size: const FlexSize(1.0))
-                                      : child,
-                              ],
-                            );
-                          })
-                        : null,
+                    onPressed: canEqualize ? () => controller.equalizeSplit(split.id) : null,
                   ),
                 ),
             ],
@@ -397,7 +387,7 @@ class const _ActionsSection({
           InspectorActionButton(
             icon: LucideIcons.ungroup,
             label: 'Unwrap',
-            tooltip: 'Move child panes directly into ${parent.displayName}',
+            tooltip: 'Move child panes directly into ${parent!.displayName}',
             onPressed: enabled ? () => controller.unwrapNode(node.id) : null,
           ),
         ],
@@ -411,14 +401,13 @@ class const _ActionsSection({
 enum _SizeMode { flex, fixed, fit }
 
 class const _SizingSection({
-  required final LayoutNode root,
   required final LayoutNode node,
+  required final SplitContainer? parent,
   required final LayoutEditController controller,
   required final bool enabled,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final parent = LayoutOps.parentOf(root, node.id);
     final size = node.size;
     final bounds = node.bounds;
     final _SizeMode mode = switch (size) {
@@ -452,7 +441,7 @@ class const _SizingSection({
             updateSize(switch (nextMode) {
               .flex => const FlexSize(1.0),
               .fixed => FixedSize(
-                parent != null ? bounds.clampExtent(200.0, parent.axis, defaultMin: 16.0) : 200.0,
+                parent != null ? bounds.clampExtent(200.0, parent!.axis, defaultMin: 16.0) : 200.0,
               ),
               .fit => const FitContentSize(),
             });
@@ -488,6 +477,8 @@ class const _SizingSection({
     );
   }
 }
+
+// ====== Bounds ===================================================================================
 
 class const _BoundsSection({
   required final LayoutNode node,
@@ -580,6 +571,20 @@ class const _LayoutSection({
 }
 
 class _LayoutSectionState extends State<_LayoutSection> {
+  static const List<(LayoutAlign, IconData, IconData)> _mainAlignSpecs = [
+    (.start, LucideIcons.alignStartVertical, LucideIcons.alignStartHorizontal),
+    (.center, LucideIcons.alignCenterVertical, LucideIcons.alignCenterHorizontal),
+    (.end, LucideIcons.alignEndVertical, LucideIcons.alignEndHorizontal),
+    (.spaceBetween, LucideIcons.alignHorizontalSpaceBetween, LucideIcons.alignVerticalSpaceBetween),
+  ];
+
+  static const List<(LayoutCrossAlign, IconData, IconData)> _crossAlignSpecs = [
+    (.start, LucideIcons.alignStartHorizontal, LucideIcons.alignStartVertical),
+    (.center, LucideIcons.alignCenterHorizontal, LucideIcons.alignCenterVertical),
+    (.end, LucideIcons.alignEndHorizontal, LucideIcons.alignEndVertical),
+    (.stretch, LucideIcons.unfoldVertical, LucideIcons.unfoldHorizontal),
+  ];
+
   bool _individualPadding = false;
 
   @override
@@ -599,37 +604,12 @@ class _LayoutSectionState extends State<_LayoutSection> {
     }
   }
 
-  bool _isUniformPadding(EdgeInsets p) =>
-      p.left == p.top && p.top == p.right && p.right == p.bottom;
-
   @override
   Widget build(BuildContext context) {
     final node = widget.node;
     final enabled = widget.enabled;
     final isSplit = node is SplitContainer;
     final isHorizontal = node.axis == .horizontal;
-    final padding = node.padding;
-
-    void updatePadding(EdgeInsets next, {Object? coalesceKey}) {
-      widget.controller.updateNode(
-        node.id,
-        (n) => n.copyWith(padding: next),
-        coalesceKey: coalesceKey,
-      );
-    }
-
-    Widget padSide(String side, double value, EdgeInsets Function(double) apply) {
-      return Expanded(
-        child: InspectorNumberInput(
-          fieldKey: '${node.id}_pad_$side',
-          label: side,
-          unit: null,
-          value: value,
-          enabled: enabled,
-          onCommit: (v, key) => updatePadding(apply(v!), coalesceKey: key),
-        ),
-      );
-    }
 
     return InspectorSection(
       title: 'Layout',
@@ -664,24 +644,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             value: node.mainAlignment,
             enabled: enabled,
             options: [
-              for (final (LayoutAlign value, hIcon, vIcon) in const [
-                (
-                  LayoutAlign.start,
-                  LucideIcons.alignStartVertical,
-                  LucideIcons.alignStartHorizontal,
-                ),
-                (
-                  LayoutAlign.center,
-                  LucideIcons.alignCenterVertical,
-                  LucideIcons.alignCenterHorizontal,
-                ),
-                (LayoutAlign.end, LucideIcons.alignEndVertical, LucideIcons.alignEndHorizontal),
-                (
-                  LayoutAlign.spaceBetween,
-                  LucideIcons.alignHorizontalSpaceBetween,
-                  LucideIcons.alignVerticalSpaceBetween,
-                ),
-              ])
+              for (final (value, hIcon, vIcon) in _mainAlignSpecs)
                 InspectorSegmentOption(
                   value: value,
                   icon: isHorizontal ? hIcon : vIcon,
@@ -702,28 +665,7 @@ class _LayoutSectionState extends State<_LayoutSection> {
             value: node.crossAlignment,
             enabled: enabled,
             options: [
-              for (final (LayoutCrossAlign value, hIcon, vIcon) in const [
-                (
-                  LayoutCrossAlign.start,
-                  LucideIcons.alignStartHorizontal,
-                  LucideIcons.alignStartVertical,
-                ),
-                (
-                  LayoutCrossAlign.center,
-                  LucideIcons.alignCenterHorizontal,
-                  LucideIcons.alignCenterVertical,
-                ),
-                (
-                  LayoutCrossAlign.end,
-                  LucideIcons.alignEndHorizontal,
-                  LucideIcons.alignEndVertical,
-                ),
-                (
-                  LayoutCrossAlign.stretch,
-                  LucideIcons.unfoldVertical,
-                  LucideIcons.unfoldHorizontal,
-                ),
-              ])
+              for (final (value, hIcon, vIcon) in _crossAlignSpecs)
                 InspectorSegmentOption(
                   value: value,
                   icon: isHorizontal ? hIcon : vIcon,
@@ -750,69 +692,102 @@ class _LayoutSectionState extends State<_LayoutSection> {
           ),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 20,
-          child: Row(
-            children: [
-              Text('Padding', style: Theme.of(context).textTheme.labelMedium),
-              const Spacer(),
-              if (padding != .zero) ...[
-                EditorIconButton(
-                  icon: LucideIcons.rotateCcw,
-                  tooltip: 'Reset padding',
-                  onPressed: enabled
-                      ? () {
-                          setState(() => _individualPadding = false);
-                          updatePadding(.zero);
-                        }
-                      : null,
-                ),
-                const SizedBox(width: 2),
-              ],
-              EditorIconButton(
-                icon: _individualPadding ? LucideIcons.scan : LucideIcons.square,
-                tooltip: _individualPadding ? 'Use uniform padding' : 'Edit individual sides',
-                active: _individualPadding,
-                onPressed: enabled
-                    ? () {
-                        final next = !_individualPadding;
-                        setState(() => _individualPadding = next);
-                        if (!next && !_isUniformPadding(padding)) {
-                          updatePadding(.all(padding.left));
-                        }
-                      }
-                    : null,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (!_individualPadding)
-          InspectorNumberInput(
-            fieldKey: '${node.id}_pad_all',
-            label: 'All',
-            value: padding.left,
-            enabled: enabled,
-            onCommit: (v, key) => updatePadding(.all(v!), coalesceKey: key),
-          )
-        else ...[
-          Row(
-            children: [
-              padSide('L', padding.left, (v) => padding.copyWith(left: v)),
-              const SizedBox(width: 6),
-              padSide('R', padding.right, (v) => padding.copyWith(right: v)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              padSide('T', padding.top, (v) => padding.copyWith(top: v)),
-              const SizedBox(width: 6),
-              padSide('B', padding.bottom, (v) => padding.copyWith(bottom: v)),
-            ],
-          ),
-        ],
+        ..._buildPaddingControls(context, node),
       ],
     );
   }
+
+  List<Widget> _buildPaddingControls(BuildContext context, LayoutNode node) {
+    final padding = node.padding;
+    final enabled = widget.enabled;
+
+    void updatePadding(EdgeInsets next, {Object? coalesceKey}) {
+      widget.controller.updateNode(
+        node.id,
+        (n) => n.copyWith(padding: next),
+        coalesceKey: coalesceKey,
+      );
+    }
+
+    Widget padSide(String side, double value, EdgeInsets Function(double) apply) {
+      return Expanded(
+        child: InspectorNumberInput(
+          fieldKey: '${node.id}_pad_$side',
+          label: side,
+          unit: null,
+          value: value,
+          enabled: enabled,
+          onCommit: (v, key) => updatePadding(apply(v!), coalesceKey: key),
+        ),
+      );
+    }
+
+    return [
+      SizedBox(
+        height: 20,
+        child: Row(
+          children: [
+            Text('Padding', style: Theme.of(context).textTheme.labelMedium),
+            const Spacer(),
+            if (padding != .zero) ...[
+              EditorIconButton(
+                icon: LucideIcons.rotateCcw,
+                tooltip: 'Reset padding',
+                onPressed: enabled
+                    ? () {
+                        setState(() => _individualPadding = false);
+                        updatePadding(.zero);
+                      }
+                    : null,
+              ),
+              const SizedBox(width: 2),
+            ],
+            EditorIconButton(
+              icon: _individualPadding ? LucideIcons.scan : LucideIcons.square,
+              tooltip: _individualPadding ? 'Use uniform padding' : 'Edit individual sides',
+              active: _individualPadding,
+              onPressed: enabled
+                  ? () {
+                      final next = !_individualPadding;
+                      setState(() => _individualPadding = next);
+                      if (!next && !_isUniformPadding(padding)) {
+                        updatePadding(.all(padding.left));
+                      }
+                    }
+                  : null,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 6),
+      if (!_individualPadding)
+        InspectorNumberInput(
+          fieldKey: '${node.id}_pad_all',
+          label: 'All',
+          value: padding.left,
+          enabled: enabled,
+          onCommit: (v, key) => updatePadding(.all(v!), coalesceKey: key),
+        )
+      else ...[
+        Row(
+          children: [
+            padSide('L', padding.left, (v) => padding.copyWith(left: v)),
+            const SizedBox(width: 6),
+            padSide('R', padding.right, (v) => padding.copyWith(right: v)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            padSide('T', padding.top, (v) => padding.copyWith(top: v)),
+            const SizedBox(width: 6),
+            padSide('B', padding.bottom, (v) => padding.copyWith(bottom: v)),
+          ],
+        ),
+      ],
+    ];
+  }
+
+  bool _isUniformPadding(EdgeInsets p) =>
+      p.left == p.top && p.top == p.right && p.right == p.bottom;
 }

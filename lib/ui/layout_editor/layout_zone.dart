@@ -14,6 +14,8 @@ import 'package:nordplayer/ui/shell/sidebar/sidebar_layout.dart';
 import 'package:nordplayer/ui/shell/title_bar/title_bar_layout.dart';
 import 'package:typed_config/typed_config.dart';
 
+// ====== Layout Zones =============================================================================
+
 /// Metadata for a placeable widget within a [LayoutZone].
 class const LayoutWidgetDescriptor({required final String type, required final String label});
 
@@ -113,16 +115,6 @@ String encodeAllZonesLayoutJson(Map<LayoutZone, LayoutNode> layouts) => _prettyJ
     if (layouts[zone] case final root?) zone.jsonKey: root.toJson(),
 });
 
-({dynamic value, String? error}) _tryDecodeJson(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return (value: null, error: 'Clipboard is empty');
-  try {
-    return (value: jsonDecode(trimmed), error: null);
-  } on FormatException {
-    return (value: null, error: 'Clipboard does not contain valid JSON');
-  }
-}
-
 /// Parses and validates a single zone's layout from [raw] JSON.
 ///
 /// Accepts either a standalone node object or an all-zones bundle containing [zone]'s key.
@@ -133,7 +125,6 @@ String encodeAllZonesLayoutJson(Map<LayoutZone, LayoutNode> layouts) => _prettyJ
   final dynamic candidate = switch (decoded.value) {
     final Map<dynamic, dynamic> map when map.containsKey('node') => map,
     final Map<dynamic, dynamic> map when map.containsKey(zone.jsonKey) => map[zone.jsonKey],
-    final Map<dynamic, dynamic> map when map.containsKey(zone.name) => map[zone.name],
     final other => other,
   };
   return _validateZoneLayout(zone, candidate);
@@ -154,10 +145,8 @@ String encodeAllZonesLayoutJson(Map<LayoutZone, LayoutNode> layouts) => _prettyJ
 
   final parsed = <LayoutZone, LayoutNode>{};
   for (final zone in LayoutZone.values) {
-    final hasKey = rawMap.containsKey(zone.jsonKey) || rawMap.containsKey(zone.name);
-    if (!hasKey) continue;
-    final entry = rawMap.containsKey(zone.jsonKey) ? rawMap[zone.jsonKey] : rawMap[zone.name];
-    final result = _validateZoneLayout(zone, entry);
+    if (!rawMap.containsKey(zone.jsonKey)) continue;
+    final result = _validateZoneLayout(zone, rawMap[zone.jsonKey]);
     if (result.error != null || result.node == null) {
       return (layouts: null, error: '${zone.label}: ${result.error}');
     }
@@ -168,6 +157,16 @@ String encodeAllZonesLayoutJson(Map<LayoutZone, LayoutNode> layouts) => _prettyJ
     return (layouts: null, error: 'No recognized layout zones found in JSON');
   }
   return (layouts: parsed, error: null);
+}
+
+({dynamic value, String? error}) _tryDecodeJson(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return (value: null, error: 'Clipboard is empty');
+  try {
+    return (value: jsonDecode(trimmed), error: null);
+  } on FormatException {
+    return (value: null, error: 'Clipboard does not contain valid JSON');
+  }
 }
 
 ({LayoutNode? node, String? error}) _validateZoneLayout(LayoutZone zone, dynamic json) {
@@ -217,27 +216,26 @@ LayoutNode _deduplicateLayoutIds(LayoutNode root) {
     switch (node) {
       case SplitContainer(:final children):
         var changed = nodeId != node.id;
-        final nextChildren = [
-          for (final child in children)
-            () {
-              final next = visit(child);
-              if (!identical(next, child)) changed = true;
-              return next;
-            }(),
-        ];
+        final nextChildren = <LayoutNode>[];
+        for (final child in children) {
+          final next = visit(child);
+          if (!identical(next, child)) changed = true;
+          nextChildren.add(next);
+        }
         return changed ? node.copyWith(id: nodeId, children: nextChildren) : node;
       case GroupContainer(:final items):
         var changed = nodeId != node.id;
-        final nextItems = [
-          for (final item in items)
-            () {
-              if (seenWidgetIds.add(item.id)) return item;
-              changed = true;
-              final nextId = nextLayoutId('w');
-              seenWidgetIds.add(nextId);
-              return LayoutWidgetItem(id: nextId, type: item.type, size: item.size);
-            }(),
-        ];
+        final nextItems = <LayoutWidgetItem>[];
+        for (final item in items) {
+          if (seenWidgetIds.add(item.id)) {
+            nextItems.add(item);
+          } else {
+            changed = true;
+            final nextId = nextLayoutId('w');
+            seenWidgetIds.add(nextId);
+            nextItems.add(LayoutWidgetItem(id: nextId, type: item.type, size: item.size));
+          }
+        }
         return changed ? node.copyWith(id: nodeId, items: nextItems) : node;
     }
   }

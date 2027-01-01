@@ -1,14 +1,14 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/ui/layout_editor/canvas_viewport.dart';
+import 'package:nordplayer/ui/layout_editor/editor_controller.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
-import 'package:nordplayer/ui/layout_editor/left_bar.dart' show EditorLeftPanel;
 import 'package:nordplayer/ui/shared/popover.dart';
 
-/// Transient feedback shown on the left side of [EditorBottomBar].
-@immutable
-class const EditorStatusMessage({required final String text, final bool isError = false});
+// ====== Bottom Bar ===============================================================================
 
 /// Unified bottom status bar for the layout editor.
 ///
@@ -17,93 +17,15 @@ class const EditorStatusMessage({required final String text, final bool isError 
 /// shortcuts, and the right-dock inspector toggle on the right.
 class const EditorBottomBar({
   super.key,
-  required final LayoutZone activeZone,
-  required final EditorLeftPanel? activeLeftPanel,
-  required final ValueChanged<EditorLeftPanel> onToggleLeftPanel,
-  required final bool showRightBar,
-  required final VoidCallback onToggleRightBar,
-  required final CanvasViewportController viewportController,
-  required final Size windowSize,
-  required final Size contentSize,
-  final double? fixedWidth,
-  final double? fixedHeight,
-  final Size Function(Size windowSize)? resolveOptionSize,
-  required final WindowSizePreset windowSizePreset,
-  required final Size? customWindowSize,
-  required final ValueChanged<WindowSizePreset> onSelectWindowSizePreset,
-  required final bool isPreview,
   required final bool useStaticTheme,
-  required final VoidCallback onToggleStaticTheme,
-  required final VoidCallback onCopyZoneJson,
-  required final VoidCallback onPasteZoneJson,
-  required final VoidCallback onCopyAllZonesJson,
-  required final VoidCallback onPasteAllZonesJson,
-  final EditorStatusMessage? statusMessage,
-  final VoidCallback? onDismissStatus,
   final double height = 28.0,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final labelMedium = theme.textTheme.labelMedium;
-
-    final Widget leftStatus;
-    if (statusMessage case final message?) {
-      final accent = message.isError ? colorScheme.error : colorScheme.primary;
-      leftStatus = MouseRegion(
-        key: ValueKey('status_${message.text}_${message.isError}'),
-        cursor: onDismissStatus != null ? SystemMouseCursors.click : MouseCursor.defer,
-        child: GestureDetector(
-          onTap: onDismissStatus,
-          child: Row(
-            mainAxisSize: .min,
-            children: [
-              Icon(
-                message.isError ? LucideIcons.circleAlert : LucideIcons.check,
-                size: 12.5,
-                color: accent,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  message.text,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: labelMedium?.copyWith(
-                    fontWeight: .w500,
-                    color: message.isError ? colorScheme.error : colorScheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (isPreview) {
-      leftStatus = Row(
-        key: const ValueKey('preview'),
-        mainAxisSize: .min,
-        children: [
-          Icon(LucideIcons.eye, size: 12, color: colorScheme.primary),
-          const SizedBox(width: 6),
-          Text(
-            'Preview mode',
-            style: labelMedium?.copyWith(fontWeight: .w600, color: colorScheme.primary),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              '· Press Ctrl+P to return to editing',
-              overflow: .ellipsis,
-              style: labelMedium?.copyWith(color: colorScheme.onSurfaceVariant),
-            ),
-          ),
-        ],
-      );
-    } else {
-      leftStatus = const SizedBox.shrink(key: ValueKey('idle'));
-    }
+    final editor = LayoutEditorScope.of(context);
+    final windowSize = MediaQuery.sizeOf(context);
+    final metrics = editor.resolveFrameMetrics(windowSize);
+    final colorScheme = Theme.of(context).colorScheme;
 
     final leftControls = Row(
       children: [
@@ -111,22 +33,19 @@ class const EditorBottomBar({
           if (i > 0) const SizedBox(width: 2),
           _StatusIconButton(
             icon: EditorLeftPanel.values[i].icon,
-            tooltip: activeLeftPanel == EditorLeftPanel.values[i]
+            tooltip: editor.activeLeftPanel == EditorLeftPanel.values[i]
                 ? 'Hide ${EditorLeftPanel.values[i].label} (Ctrl+B)'
                 : 'Show ${EditorLeftPanel.values[i].label}',
-            active: activeLeftPanel == EditorLeftPanel.values[i],
-            onPressed: () => onToggleLeftPanel(EditorLeftPanel.values[i]),
+            active: editor.activeLeftPanel == EditorLeftPanel.values[i],
+            onPressed: () => editor.toggleLeftPanel(EditorLeftPanel.values[i]),
           ),
         ],
         const SizedBox(width: 8),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 140),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            layoutBuilder: (currentChild, previousChildren) =>
-                Stack(alignment: .centerLeft, children: [...previousChildren, ?currentChild]),
-            child: leftStatus,
+          child: _LeftStatusBanner(
+            statusMessage: editor.statusMessage,
+            isPreview: editor.isPreview,
+            onDismissStatus: editor.clearStatus,
           ),
         ),
       ],
@@ -136,17 +55,14 @@ class const EditorBottomBar({
       mainAxisSize: .min,
       children: [
         _WindowSizeControl(
-          preset: windowSizePreset,
-          customSize: customWindowSize,
-          windowSize: windowSize,
-          activeSize: contentSize,
-          fixedWidth: fixedWidth,
-          fixedHeight: fixedHeight,
-          resolveOptionSize: resolveOptionSize,
-          onSelectPreset: onSelectWindowSizePreset,
+          preset: editor.windowSizePreset,
+          customSize: editor.customWindowSize,
+          activeSize: metrics.contentSize,
+          resolveOptionSize: (option) => editor.resolvePresetOptionSize(option, windowSize),
+          onSelectPreset: editor.selectWindowSizePreset,
         ),
-        const _StatusDivider(),
-        _ZoomControl(controller: viewportController),
+        const EditorBarDivider(height: 12, horizontalMargin: 4),
+        _ZoomControl(controller: editor.activeViewport),
       ],
     );
 
@@ -154,23 +70,25 @@ class const EditorBottomBar({
       mainAxisSize: .min,
       children: [
         _JsonMenu(
-          activeZone: activeZone,
-          isPreview: isPreview,
-          onCopyZone: onCopyZoneJson,
-          onPasteZone: onPasteZoneJson,
-          onCopyAllZones: onCopyAllZonesJson,
-          onPasteAllZones: onPasteAllZonesJson,
+          activeZone: editor.activeZone,
+          isPreview: editor.isPreview,
+          onCopyZone: () => unawaited(editor.copyActiveZoneJson()),
+          onPasteZone: () => unawaited(editor.pasteActiveZoneJson()),
+          onCopyAllZones: () => unawaited(editor.copyAllZonesJson()),
+          onPasteAllZones: () => unawaited(editor.pasteAllZonesJson()),
         ),
-        const _StatusDivider(),
-        _StaticThemeButton(useStaticTheme: useStaticTheme, onPressed: onToggleStaticTheme),
-        const _StatusDivider(),
+        const EditorBarDivider(height: 12, horizontalMargin: 4),
+        _StaticThemeButton(useStaticTheme: useStaticTheme, onPressed: editor.toggleStaticTheme),
+        const EditorBarDivider(height: 12, horizontalMargin: 4),
         const _ShortcutsMenu(),
-        const _StatusDivider(),
+        const EditorBarDivider(height: 12, horizontalMargin: 4),
         _StatusIconButton(
           icon: LucideIcons.slidersHorizontal,
-          tooltip: showRightBar ? 'Hide Inspector (Ctrl+Shift+B)' : 'Show Inspector (Ctrl+Shift+B)',
-          active: showRightBar,
-          onPressed: onToggleRightBar,
+          tooltip: editor.showRightBar
+              ? 'Hide Inspector (Ctrl+Shift+B)'
+              : 'Show Inspector (Ctrl+Shift+B)',
+          active: editor.showRightBar,
+          onPressed: editor.toggleRightBar,
         ),
       ],
     );
@@ -200,24 +118,94 @@ class const EditorBottomBar({
   }
 }
 
+class const _LeftStatusBanner({
+  required final EditorStatusMessage? statusMessage,
+  required final bool isPreview,
+  required final VoidCallback onDismissStatus,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final labelMedium = theme.textTheme.labelMedium;
+
+    final Widget child;
+    if (statusMessage case final message?) {
+      final accent = message.isError ? colorScheme.error : colorScheme.primary;
+      child = MouseRegion(
+        key: ValueKey('status_${message.text}_${message.isError}'),
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onDismissStatus,
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              Icon(
+                message.isError ? LucideIcons.circleAlert : LucideIcons.check,
+                size: 12.5,
+                color: accent,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  message.text,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: labelMedium?.copyWith(
+                    fontWeight: .w500,
+                    color: message.isError ? colorScheme.error : colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else if (isPreview) {
+      child = Row(
+        key: const ValueKey('preview'),
+        mainAxisSize: .min,
+        children: [
+          Icon(LucideIcons.eye, size: 12, color: colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(
+            'Preview mode',
+            style: labelMedium?.copyWith(fontWeight: .w600, color: colorScheme.primary),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              '· Press Ctrl+P to return to editing',
+              overflow: .ellipsis,
+              style: labelMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      );
+    } else {
+      child = const SizedBox.shrink(key: ValueKey('idle'));
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 140),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) =>
+          Stack(alignment: .centerLeft, children: [...previousChildren, ?currentChild]),
+      child: child,
+    );
+  }
+}
+
 // ====== Center Controls: Window Size & Zoom ======================================================
 
 class const _WindowSizeControl({
   required final WindowSizePreset preset,
   required final Size? customSize,
-  required final Size windowSize,
   required final Size activeSize,
-  final double? fixedWidth,
-  final double? fixedHeight,
-  final Size Function(Size windowSize)? resolveOptionSize,
+  required final Size Function(WindowSizePreset option) resolveOptionSize,
   required final ValueChanged<WindowSizePreset> onSelectPreset,
 }) extends StatelessWidget {
-  Size _resolvedOptionSize(WindowSizePreset option) {
-    final base = option.resolve(windowSize);
-    if (resolveOptionSize != null) return resolveOptionSize!(base);
-    return Size(fixedWidth ?? base.width, fixedHeight ?? base.height);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -276,11 +264,11 @@ class const _WindowSizeControl({
             mainAxisSize: .min,
             crossAxisAlignment: .stretch,
             children: [
-              const _PopoverSectionHeader(title: 'WINDOW SIZE'),
+              const EditorPopoverHeader(title: 'WINDOW SIZE'),
               for (final option in WindowSizePreset.values)
                 _WindowSizePresetRow(
                   label: option.label,
-                  dimensions: _resolvedOptionSize(option),
+                  dimensions: resolveOptionSize(option),
                   isSelected: customSize == null && option == preset,
                   onTap: () {
                     controller.hide();
@@ -305,55 +293,39 @@ class const _WindowSizePresetRow({
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Padding(
-      padding: const .symmetric(vertical: 1),
-      child: Material(
-        color: isSelected
-            ? colorScheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: .circular(6),
-        clipBehavior: .antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
-          splashColor: colorScheme.onSurface.withValues(alpha: 0.10),
-          child: Padding(
-            padding: const .symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: isSelected ? .w600 : .w500,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${dimensions.width.round()} × ${dimensions.height.round()}',
-                  style: TextStyle(
-                    fontFamily: 'jetbrains_mono',
-                    fontSize: 10.5,
-                    color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SizedBox(
-                  width: 18,
-                  child: isSelected
-                      ? Align(
-                          alignment: .centerRight,
-                          child: Icon(LucideIcons.check, size: 13, color: colorScheme.primary),
-                        )
-                      : null,
-                ),
-              ],
+    return EditorPopoverItem(
+      selected: isSelected,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: .ellipsis,
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: isSelected ? .w600 : .w500, color: colorScheme.onSurface),
             ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Text(
+            '${dimensions.width.round()} × ${dimensions.height.round()}',
+            style: TextStyle(
+              fontFamily: 'jetbrains_mono',
+              fontSize: 10.5,
+              color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+            ),
+          ),
+          SizedBox(
+            width: 18,
+            child: isSelected
+                ? Align(
+                    alignment: .centerRight,
+                    child: Icon(LucideIcons.check, size: 13, color: colorScheme.primary),
+                  )
+                : null,
+          ),
+        ],
       ),
     );
   }
@@ -603,7 +575,7 @@ class const _ShortcutsMenu() extends StatelessWidget {
             mainAxisSize: .min,
             crossAxisAlignment: .stretch,
             children: [
-              const _PopoverSectionHeader(title: 'EDITING'),
+              const EditorPopoverHeader(title: 'EDITING'),
               for (final item in _editingShortcuts)
                 _ShortcutRow(action: item.action, keys: item.keys),
               Divider(
@@ -611,7 +583,7 @@ class const _ShortcutsMenu() extends StatelessWidget {
                 thickness: 1,
                 color: colorScheme.outlineVariant.withValues(alpha: 0.6),
               ),
-              const _PopoverSectionHeader(title: 'VIEW & CANVAS'),
+              const EditorPopoverHeader(title: 'VIEW & CANVAS'),
               for (final item in _canvasShortcuts)
                 _ShortcutRow(action: item.action, keys: item.keys),
             ],
@@ -721,25 +693,6 @@ class const _StatusBarButton({
   }
 }
 
-class const _PopoverSectionHeader({required final String title}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const .fromLTRB(8, 3, 8, 5),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontWeight: .w600,
-          letterSpacing: 0.7,
-          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-        ),
-      ),
-    );
-  }
-}
-
 class const _PopoverActionRow({
   required final IconData icon,
   required final String label,
@@ -757,62 +710,36 @@ class const _PopoverActionRow({
         ? colorScheme.onSurfaceVariant
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
 
-    return Padding(
-      padding: const .symmetric(vertical: 1),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: .circular(6),
-        clipBehavior: .antiAlias,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
-          splashColor: colorScheme.onSurface.withValues(alpha: 0.10),
-          child: Padding(
-            padding: const .symmetric(horizontal: 8, vertical: 6),
-            child: Row(
+    return EditorPopoverItem(
+      onTap: enabled ? onTap : null,
+      child: Row(
+        children: [
+          Icon(icon, size: 13.5, color: iconColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
               children: [
-                Icon(icon, size: 13.5, color: iconColor),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    mainAxisSize: .min,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: foreground),
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                          ),
-                        ),
-                    ],
-                  ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: foreground),
                 ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
+                  ),
               ],
             ),
           ),
-        ),
+        ],
       ),
-    );
-  }
-}
-
-class const _StatusDivider() extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 12,
-      margin: const .symmetric(horizontal: 4),
-      color: Theme.of(context).colorScheme.outlineVariant,
     );
   }
 }

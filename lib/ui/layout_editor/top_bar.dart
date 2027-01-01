@@ -1,23 +1,15 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nordplayer/core/layout/layout.dart';
+import 'package:nordplayer/ui/layout_editor/editor_controller.dart';
 import 'package:nordplayer/ui/layout_editor/editor_widgets.dart';
 import 'package:nordplayer/ui/layout_editor/layout_zone.dart';
 import 'package:nordplayer/ui/shared/popover.dart';
 
+// ====== Top Bar ==================================================================================
+
 class const EditorTopBar({
   super.key,
-  required final LayoutZone activeZone,
-  required final Set<LayoutZone> dirtyZones,
-  required final Set<LayoutZone> nonDefaultZones,
-  final bool justSaved = false,
-  required final ValueChanged<LayoutZone> onSelectZone,
-  required final LayoutEditController controller,
-  required final bool isPreview,
-  required final VoidCallback onSave,
-  required final VoidCallback onRevert,
-  required final ValueChanged<LayoutZone> onResetZoneToDefault,
-  required final VoidCallback onTogglePreview,
   required final VoidCallback onClose,
   final double height = 44.0,
 }) extends StatelessWidget {
@@ -25,118 +17,132 @@ class const EditorTopBar({
 
   @override
   Widget build(BuildContext context) {
+    final editor = LayoutEditorScope.of(context);
+    final controller = editor.activeController;
     final colorScheme = Theme.of(context).colorScheme;
-    final hasAnyDirty = dirtyZones.isNotEmpty;
-    final isActiveDirty = dirtyZones.contains(activeZone);
-    final showSavedCheck = justSaved && !hasAnyDirty;
 
-    final saveTooltip = showSavedCheck
-        ? 'Saved'
-        : !hasAnyDirty
-        ? 'No unsaved changes'
-        : 'Save ${dirtyZones.map((z) => z.label).join(', ')} (Ctrl+S)';
+    return ValueListenableBuilder<LayoutEditState>(
+      valueListenable: controller,
+      builder: (context, _, _) {
+        final activeZone = editor.activeZone;
+        final isPreview = editor.isPreview;
+        final dirtyZones = editor.dirtyZones;
+        final nonDefaultZones = editor.nonDefaultZones;
+        final hasAnyDirty = dirtyZones.isNotEmpty;
+        final isActiveDirty = dirtyZones.contains(activeZone);
+        final showSavedCheck = editor.justSaved && !hasAnyDirty;
 
-    final leftControls = Container(
-      height: 30,
-      padding: const .symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHigh,
-        borderRadius: .circular(999),
-        border: .all(color: colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: .min,
-        children: [
-          EditorIconButton(
-            icon: LucideIcons.undo2,
-            tooltip: isPreview ? 'Exit preview to undo' : 'Undo (Ctrl+Z)',
-            color: colorScheme.onSurface,
-            iconSize: 15,
-            size: _toolbarButtonSize,
-            onPressed: !isPreview && controller.canUndo ? controller.undo : null,
-          ),
-          const SizedBox(width: 2),
-          EditorIconButton(
-            icon: LucideIcons.redo2,
-            tooltip: isPreview ? 'Exit preview to redo' : 'Redo (Ctrl+Y)',
-            color: colorScheme.onSurface,
-            iconSize: 15,
-            size: _toolbarButtonSize,
-            onPressed: !isPreview && controller.canRedo ? controller.redo : null,
-          ),
-          const _ToolbarDivider(),
-          _SaveToolbarButton(
-            tooltip: saveTooltip,
-            showSavedCheck: showSavedCheck,
-            onPressed: hasAnyDirty ? onSave : null,
-          ),
-          const SizedBox(width: 2),
-          EditorIconButton(
-            icon: LucideIcons.rotateCcw,
-            tooltip: isPreview
-                ? 'Exit preview to revert'
-                : isActiveDirty
-                ? 'Revert ${activeZone.label} changes'
-                : 'No unsaved changes in ${activeZone.label}',
-            color: colorScheme.onSurface,
-            iconSize: 15,
-            size: _toolbarButtonSize,
-            onPressed: !isPreview && isActiveDirty ? onRevert : null,
-          ),
-          const _ToolbarDivider(),
-          EditorIconButton(
-            icon: isPreview ? LucideIcons.eyeOff : LucideIcons.eye,
-            tooltip: isPreview ? 'Exit preview (Ctrl+P)' : 'Preview layout (Ctrl+P)',
-            color: isPreview ? colorScheme.primary : colorScheme.onSurface,
-            iconSize: 15,
-            size: _toolbarButtonSize,
-            onPressed: onTogglePreview,
-          ),
-        ],
-      ),
-    );
+        final saveTooltip = showSavedCheck
+            ? 'Saved'
+            : !hasAnyDirty
+            ? 'No unsaved changes'
+            : 'Save ${dirtyZones.map((z) => z.label).join(', ')} (Ctrl+S)';
 
-    final rightControls = EditorIconButton(
-      icon: LucideIcons.x,
-      tooltip: 'Close editor',
-      iconSize: 15,
-      size: _toolbarButtonSize,
-      onPressed: onClose,
-    );
+        final leftControls = Container(
+          height: 30,
+          padding: const .symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHigh,
+            borderRadius: .circular(999),
+            border: .all(color: colorScheme.outlineVariant),
+          ),
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              EditorIconButton(
+                icon: LucideIcons.undo2,
+                tooltip: isPreview ? 'Exit preview to undo' : 'Undo (Ctrl+Z)',
+                color: colorScheme.onSurface,
+                iconSize: 15,
+                size: _toolbarButtonSize,
+                onPressed: !isPreview && controller.canUndo ? controller.undo : null,
+              ),
+              const SizedBox(width: 2),
+              EditorIconButton(
+                icon: LucideIcons.redo2,
+                tooltip: isPreview ? 'Exit preview to redo' : 'Redo (Ctrl+Y)',
+                color: colorScheme.onSurface,
+                iconSize: 15,
+                size: _toolbarButtonSize,
+                onPressed: !isPreview && controller.canRedo ? controller.redo : null,
+              ),
+              const EditorBarDivider(),
+              _SaveToolbarButton(
+                tooltip: saveTooltip,
+                showSavedCheck: showSavedCheck,
+                onPressed: hasAnyDirty ? editor.saveAllLayouts : null,
+              ),
+              const SizedBox(width: 2),
+              EditorIconButton(
+                icon: LucideIcons.rotateCcw,
+                tooltip: isPreview
+                    ? 'Exit preview to revert'
+                    : isActiveDirty
+                    ? 'Revert ${activeZone.label} changes'
+                    : 'No unsaved changes in ${activeZone.label}',
+                color: colorScheme.onSurface,
+                iconSize: 15,
+                size: _toolbarButtonSize,
+                onPressed: !isPreview && isActiveDirty ? editor.revertActiveZone : null,
+              ),
+              const EditorBarDivider(),
+              EditorIconButton(
+                icon: isPreview ? LucideIcons.eyeOff : LucideIcons.eye,
+                tooltip: isPreview ? 'Exit preview (Ctrl+P)' : 'Preview layout (Ctrl+P)',
+                color: isPreview ? colorScheme.primary : colorScheme.onSurface,
+                iconSize: 15,
+                size: _toolbarButtonSize,
+                onPressed: editor.togglePreview,
+              ),
+            ],
+          ),
+        );
 
-    return Container(
-      height: height,
-      padding: const .symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: .centerLeft,
-              child: FittedBox(fit: .scaleDown, alignment: .centerLeft, child: leftControls),
-            ),
+        final rightControls = EditorIconButton(
+          icon: LucideIcons.x,
+          tooltip: 'Close editor',
+          iconSize: 15,
+          size: _toolbarButtonSize,
+          onPressed: onClose,
+        );
+
+        return Container(
+          height: height,
+          padding: const .symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainer,
+            border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
           ),
-          const SizedBox(width: 8),
-          _ZoneSwitcher(
-            activeZone: activeZone,
-            dirtyZones: dirtyZones,
-            nonDefaultZones: nonDefaultZones,
-            isPreview: isPreview,
-            onSelectZone: onSelectZone,
-            onResetZone: onResetZoneToDefault,
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: .centerLeft,
+                  child: FittedBox(fit: .scaleDown, alignment: .centerLeft, child: leftControls),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _ZoneSwitcher(
+                activeZone: activeZone,
+                dirtyZones: dirtyZones,
+                nonDefaultZones: nonDefaultZones,
+                isPreview: isPreview,
+                onSelectZone: editor.selectZone,
+                onResetZone: editor.resetZoneToDefault,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(alignment: .centerRight, child: rightControls),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Align(alignment: .centerRight, child: rightControls),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
+
+// ====== Toolbar Controls =========================================================================
 
 class const _SaveToolbarButton({
   required final String tooltip,
@@ -190,6 +196,8 @@ class const _SaveToolbarButton({
     );
   }
 }
+
+// ====== Zone Switcher ============================================================================
 
 class const _ZoneSwitcher({
   required final LayoutZone activeZone,
@@ -260,17 +268,7 @@ class const _ZoneSwitcher({
             mainAxisSize: .min,
             crossAxisAlignment: .stretch,
             children: [
-              Padding(
-                padding: const .fromLTRB(8, 4, 8, 6),
-                child: Text(
-                  'LAYOUT ZONE',
-                  style: textTheme.labelSmall?.copyWith(
-                    fontWeight: .w600,
-                    letterSpacing: 0.7,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
-                ),
-              ),
+              const EditorPopoverHeader(title: 'LAYOUT ZONE', padding: .fromLTRB(8, 4, 8, 6)),
               for (final zone in LayoutZone.values)
                 _ZoneOptionRow(
                   zone: zone,
@@ -305,80 +303,67 @@ class const _ZoneOptionRow({
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Padding(
-      padding: const .symmetric(vertical: 1),
-      child: Material(
-        color: isSelected
-            ? colorScheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: .circular(6),
-        clipBehavior: .antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
-          splashColor: colorScheme.onSurface.withValues(alpha: 0.10),
-          child: Padding(
-            padding: const .symmetric(horizontal: 8, vertical: 7),
-            child: Row(
+    return EditorPopoverItem(
+      selected: isSelected,
+      padding: const .symmetric(horizontal: 8, vertical: 7),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(
+            zone.icon,
+            size: 15,
+            color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
               children: [
-                Icon(
-                  zone.icon,
-                  size: 15,
-                  color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    mainAxisSize: .min,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              zone.label,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(fontWeight: isSelected ? .w600 : .w500),
-                            ),
-                          ),
-                          if (isDirty) ...[const SizedBox(width: 6), const _DirtyDot()],
-                        ],
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        zone.description,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        zone.label,
                         maxLines: 1,
                         overflow: .ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
+                        style: Theme.of(context).textTheme.labelLarge
+                            ?.copyWith(fontWeight: isSelected ? .w600 : .w500),
                       ),
-                    ],
-                  ),
+                    ),
+                    if (isDirty) ...[const SizedBox(width: 6), const _DirtyDot()],
+                  ],
                 ),
-                if (isNonDefault) ...[
-                  const SizedBox(width: 6),
-                  EditorIconButton(
-                    icon: LucideIcons.rotateCcwSquare,
-                    tooltip: isPreview ? 'Exit preview to reset' : 'Reset ${zone.label} to default',
-                    iconSize: 13.5,
-                    size: const Size(24, 24),
-                    borderRadius: 5,
-                    onPressed: isPreview ? null : onReset,
-                  ),
-                ],
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 14,
-                  child: isSelected
-                      ? Icon(LucideIcons.check, size: 14, color: colorScheme.primary)
-                      : null,
+                const SizedBox(height: 1),
+                Text(
+                  zone.description,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
                 ),
               ],
             ),
           ),
-        ),
+          if (isNonDefault) ...[
+            const SizedBox(width: 6),
+            EditorIconButton(
+              icon: LucideIcons.rotateCcwSquare,
+              tooltip: isPreview ? 'Exit preview to reset' : 'Reset ${zone.label} to default',
+              iconSize: 13.5,
+              size: const Size(24, 24),
+              borderRadius: 5,
+              onPressed: isPreview ? null : onReset,
+            ),
+          ],
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 14,
+            child: isSelected
+                ? Icon(LucideIcons.check, size: 14, color: colorScheme.primary)
+                : null,
+          ),
+        ],
       ),
     );
   }
@@ -391,18 +376,6 @@ class const _DirtyDot() extends StatelessWidget {
       width: 6,
       height: 6,
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: .circle),
-    );
-  }
-}
-
-class const _ToolbarDivider() extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 14,
-      margin: const .symmetric(horizontal: 5),
-      color: Theme.of(context).colorScheme.outlineVariant,
     );
   }
 }

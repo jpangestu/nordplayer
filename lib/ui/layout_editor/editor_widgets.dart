@@ -59,6 +59,73 @@ class const EditorPanelHeader({super.key, required final String title, final Wid
   }
 }
 
+class const EditorBarDivider({
+  super.key,
+  final double height = 14.0,
+  final double horizontalMargin = 5.0,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: height,
+      margin: .symmetric(horizontal: horizontalMargin),
+      color: Theme.of(context).colorScheme.outlineVariant,
+    );
+  }
+}
+
+class const EditorPopoverHeader({
+  super.key,
+  required final String title,
+  final EdgeInsets padding = const .fromLTRB(8, 3, 8, 5),
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: padding,
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontWeight: .w600,
+          letterSpacing: 0.7,
+          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+        ),
+      ),
+    );
+  }
+}
+
+class const EditorPopoverItem({
+  super.key,
+  final bool selected = false,
+  required final VoidCallback? onTap,
+  final EdgeInsets padding = const .symmetric(horizontal: 8, vertical: 6),
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const .symmetric(vertical: 1),
+      child: Material(
+        color: selected ? colorScheme.primaryContainer.withValues(alpha: 0.55) : Colors.transparent,
+        borderRadius: .circular(6),
+        clipBehavior: .antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
+          splashColor: colorScheme.onSurface.withValues(alpha: 0.10),
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
 class const EditorIconButton({
   super.key,
   required final IconData icon,
@@ -357,11 +424,7 @@ class const InspectorNumberInput({
   }
 
   double _normalize(double raw) {
-    final clamped = raw < min
-        ? min
-        : (max != null && raw > max!)
-        ? max!
-        : raw;
+    final clamped = raw.clamp(min, max ?? double.infinity).toDouble();
     return decimal ? (clamped * 100).round() / 100 : clamped.roundToDouble();
   }
 
@@ -445,27 +508,8 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.value);
-    _focusNode = FocusNode(
-      debugLabel: 'inspector_field',
-      onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent && event is! KeyRepeatEvent) return .ignored;
-        final key = event.logicalKey;
-
-        if (key == .escape) {
-          _skipBlurCommit = true;
-          _controller.text = widget.value;
-          _focusNode.unfocus();
-          return .handled;
-        }
-
-        if (widget.onNudge != null && (key == .arrowUp || key == .arrowDown)) {
-          widget.onNudge!(key == .arrowUp ? 1 : -1, _controller);
-          return .handled;
-        }
-
-        return .ignored;
-      },
-    )..addListener(_onFocusChanged);
+    _focusNode = FocusNode(debugLabel: 'inspector_field', onKeyEvent: _handleFocusKeyEvent)
+      ..addListener(_onFocusChanged);
   }
 
   @override
@@ -490,19 +534,6 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
     super.dispose();
   }
 
-  void _onFocusChanged() {
-    if (_focusNode.hasFocus) {
-      _skipBlurCommit = false;
-      _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
-    } else {
-      if (!_skipBlurCommit && _controller.text != widget.value) {
-        widget.onCommit(_controller.text, _controller);
-      }
-      _skipBlurCommit = false;
-    }
-    setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -511,18 +542,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
     final focused = _focusNode.hasFocus;
 
     return Listener(
-      onPointerSignal: widget.onNudge == null
-          ? null
-          : (event) {
-              if (!widget.enabled || !_focusNode.hasFocus || event is! PointerScrollEvent) return;
-              final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
-              if (delta == 0) return;
-              GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-                if (mounted && widget.enabled && _focusNode.hasFocus) {
-                  widget.onNudge!(delta < 0 ? 1 : -1, _controller);
-                }
-              });
-            },
+      onPointerSignal: widget.onNudge == null ? null : _handlePointerSignal,
       child: TapRegion(
         groupId: _focusNode,
         child: MouseRegion(
@@ -615,35 +635,7 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
                     )
                   else if (widget.prefix != null && widget.onClear == null)
                     const SizedBox(width: 7),
-                  if (widget.onClear != null)
-                    Padding(
-                      padding: const .only(right: 4),
-                      child: Tooltip(
-                        message: widget.placeholder != null
-                            ? 'Reset to ${widget.placeholder}'
-                            : 'Clear',
-                        waitDuration: const Duration(milliseconds: 400),
-                        child: InkWell(
-                          onTap: () {
-                            if (_focusNode.hasFocus) {
-                              _skipBlurCommit = true;
-                              _focusNode.unfocus();
-                            }
-                            _controller.clear();
-                            widget.onClear!();
-                          },
-                          borderRadius: .circular(3),
-                          child: Padding(
-                            padding: const .all(2),
-                            child: Icon(
-                              LucideIcons.x,
-                              size: 11,
-                              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (widget.onClear != null) _buildClearButton(colorScheme),
                 ],
               ),
             ),
@@ -651,5 +643,77 @@ class _InspectorTextInputState extends State<InspectorTextInput> {
         ),
       ),
     );
+  }
+
+  Widget _buildClearButton(ColorScheme colorScheme) {
+    return Padding(
+      padding: const .only(right: 4),
+      child: Tooltip(
+        message: widget.placeholder != null ? 'Reset to ${widget.placeholder}' : 'Clear',
+        waitDuration: const Duration(milliseconds: 400),
+        child: InkWell(
+          onTap: () {
+            if (_focusNode.hasFocus) {
+              _skipBlurCommit = true;
+              _focusNode.unfocus();
+            }
+            _controller.clear();
+            widget.onClear!();
+          },
+          borderRadius: .circular(3),
+          child: Padding(
+            padding: const .all(2),
+            child: Icon(
+              LucideIcons.x,
+              size: 11,
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  KeyEventResult _handleFocusKeyEvent(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return .ignored;
+    final key = event.logicalKey;
+
+    if (key == .escape) {
+      _skipBlurCommit = true;
+      _controller.text = widget.value;
+      _focusNode.unfocus();
+      return .handled;
+    }
+
+    if (widget.onNudge != null && (key == .arrowUp || key == .arrowDown)) {
+      widget.onNudge!(key == .arrowUp ? 1 : -1, _controller);
+      return .handled;
+    }
+
+    return .ignored;
+  }
+
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (!widget.enabled || !_focusNode.hasFocus || event is! PointerScrollEvent) return;
+    final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
+    if (delta == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (mounted && widget.enabled && _focusNode.hasFocus) {
+        widget.onNudge!(delta < 0 ? 1 : -1, _controller);
+      }
+    });
+  }
+
+  void _onFocusChanged() {
+    if (_focusNode.hasFocus) {
+      _skipBlurCommit = false;
+      _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
+    } else {
+      if (!_skipBlurCommit && _controller.text != widget.value) {
+        widget.onCommit(_controller.text, _controller);
+      }
+      _skipBlurCommit = false;
+    }
+    setState(() {});
   }
 }
