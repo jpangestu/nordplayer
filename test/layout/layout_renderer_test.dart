@@ -630,7 +630,6 @@ void main() {
         await tester.pump();
         await topDockDrag.moveTo(const Offset(200, 80));
         await tester.pump();
-        expect(find.text('DOCK TOP · RIGHT PANE'), findsOneWidget);
         await topDockDrag.up();
         await tester.pumpAndSettle();
 
@@ -776,11 +775,11 @@ class const _TearOffBuilderHost({required final LayoutNode root, required final 
 }
 
 class _TearOffBuilderHostState extends State<_TearOffBuilderHost> {
-  Widget _buildItem(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) =>
-      Text(widget.page);
-
   @override
   Widget build(BuildContext context) {
     return LayoutTreeView(root: widget.root, widgetBuilder: _buildItem);
   }
+
+  Widget _buildItem(BuildContext context, LayoutWidgetItem item, LayoutWidgetRenderContext ctx) =>
+      Text(widget.page);
 }

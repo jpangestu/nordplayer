@@ -30,13 +30,6 @@ class const EditorTopBar({
         final nonDefaultZones = editor.nonDefaultZones;
         final hasAnyDirty = dirtyZones.isNotEmpty;
         final isActiveDirty = dirtyZones.contains(activeZone);
-        final showSavedCheck = editor.justSaved && !hasAnyDirty;
-
-        final saveTooltip = showSavedCheck
-            ? 'Saved'
-            : !hasAnyDirty
-            ? 'No unsaved changes'
-            : 'Save ${dirtyZones.map((z) => z.label).join(', ')} (Ctrl+S)';
 
         final leftControls = Container(
           height: 30,
@@ -67,10 +60,21 @@ class const EditorTopBar({
                 onPressed: !isPreview && controller.canRedo ? controller.redo : null,
               ),
               const EditorBarDivider(),
-              _SaveToolbarButton(
-                tooltip: saveTooltip,
-                showSavedCheck: showSavedCheck,
-                onPressed: hasAnyDirty ? editor.saveAllLayouts : null,
+              ValueListenableBuilder<bool>(
+                valueListenable: editor.justSaved,
+                builder: (context, justSaved, _) {
+                  final showSavedCheck = justSaved && !hasAnyDirty;
+                  final saveTooltip = showSavedCheck
+                      ? 'Saved'
+                      : !hasAnyDirty
+                      ? 'No unsaved changes'
+                      : 'Save ${dirtyZones.map((z) => z.label).join(', ')} (Ctrl+S)';
+                  return _SaveToolbarButton(
+                    tooltip: saveTooltip,
+                    showSavedCheck: showSavedCheck,
+                    onPressed: hasAnyDirty ? editor.saveAllLayouts : null,
+                  );
+                },
               ),
               const SizedBox(width: 2),
               EditorIconButton(

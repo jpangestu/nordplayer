@@ -292,7 +292,7 @@ class _CanvasViewportState extends State<CanvasViewport> {
     if (event is PointerScrollEvent) {
       GestureBinding.instance.pointerSignalResolver.register(event, (_) {
         if (!mounted) return;
-        if (HardwareKeyboard.instance.isControlPressed) {
+        if (isPrimaryModifierPressed()) {
           final dy = event.scrollDelta.dy;
           if (dy == 0) return;
           final clampedDelta = dy.clamp(-240.0, 240.0);

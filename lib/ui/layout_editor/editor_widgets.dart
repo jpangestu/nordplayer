@@ -14,6 +14,12 @@ bool isEditableTextFocused() {
       (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null);
 }
 
+/// Whether the platform's primary shortcut modifier (`Ctrl` or `Cmd`) is currently held.
+bool isPrimaryModifierPressed() {
+  final keyboard = HardwareKeyboard.instance;
+  return keyboard.isControlPressed || keyboard.isMetaPressed;
+}
+
 /// Returns the icon representing a container of the given kind and [axis].
 IconData editorContainerAxisIcon({required bool isSplit, required LayoutAxis axis}) {
   if (isSplit) {
@@ -415,19 +421,6 @@ class const InspectorNumberInput({
   required final bool enabled,
   required final void Function(double? value, Object? coalesceKey) onCommit,
 }) extends StatelessWidget {
-  String _format(double? v) {
-    if (v == null) return '';
-    if (!decimal) return v.round().toString();
-    final rounded = (v * 100).round() / 100;
-    if (rounded == rounded.roundToDouble()) return rounded.toStringAsFixed(1);
-    return rounded.toString().replaceAll(RegExp(r'0+$'), '');
-  }
-
-  double _normalize(double raw) {
-    final clamped = raw.clamp(min, max ?? double.infinity).toDouble();
-    return decimal ? (clamped * 100).round() / 100 : clamped.roundToDouble();
-  }
-
   @override
   Widget build(BuildContext context) {
     return InspectorTextInput(
@@ -474,6 +467,19 @@ class const InspectorNumberInput({
         if (next != value) onCommit(next, null);
       },
     );
+  }
+
+  String _format(double? v) {
+    if (v == null) return '';
+    if (!decimal) return v.round().toString();
+    final rounded = (v * 100).round() / 100;
+    if (rounded == rounded.roundToDouble()) return rounded.toStringAsFixed(1);
+    return rounded.toString().replaceAll(RegExp(r'0+$'), '');
+  }
+
+  double _normalize(double raw) {
+    final clamped = raw.clamp(min, max ?? double.infinity).toDouble();
+    return decimal ? (clamped * 100).round() / 100 : clamped.roundToDouble();
   }
 }
 

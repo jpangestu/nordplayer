@@ -333,7 +333,7 @@ class _EditorTreePanelState extends State<EditorTreePanel> {
     if (!isDown && event is! KeyRepeatEvent) return .ignored;
 
     final key = event.logicalKey;
-    if (isDown && HardwareKeyboard.instance.isControlPressed) {
+    if (isDown && isPrimaryModifierPressed()) {
       if (key == .arrowLeft) {
         if (collapsibleIds.isNotEmpty) {
           setState(() => _collapsedIds.addAll(collapsibleIds));
@@ -450,7 +450,7 @@ class _TreeRowState extends State<_TreeRow> {
   static const double _rowHeight = 26.0;
   static const double _indentStep = 14.0;
 
-  LayoutEditorController? _editor;
+  late LayoutEditorController _editor;
   bool _hovered = false;
   bool _isDragging = false;
   TreeDropProposal? _activeDrop;
@@ -478,8 +478,8 @@ class _TreeRowState extends State<_TreeRow> {
       _isDragging = false;
       final editor = _editor;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        editor?.setCursorOverride(null);
-        editor?.setDraggingRemovable(false);
+        editor.setCursorOverride(null);
+        editor.setDraggingRemovable(false);
       });
     }
     super.dispose();
@@ -487,7 +487,7 @@ class _TreeRowState extends State<_TreeRow> {
 
   @override
   Widget build(BuildContext context) {
-    final editor = _editor ?? LayoutEditorScope.read(context);
+    final editor = _editor;
     final colorScheme = Theme.of(context).colorScheme;
     final entry = widget.entry;
     final isWidget = entry is WidgetTreeEntry;

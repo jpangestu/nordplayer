@@ -103,8 +103,7 @@ class _LayoutEditorState extends ConsumerState<LayoutEditor> {
     if (!isDown && event is! KeyRepeatEvent) return .ignored;
 
     final keyboard = HardwareKeyboard.instance;
-    final hasPrimaryModifier = keyboard.isControlPressed || keyboard.isMetaPressed;
-    if (!hasPrimaryModifier || keyboard.isAltPressed) return .ignored;
+    if (!isPrimaryModifierPressed() || keyboard.isAltPressed) return .ignored;
 
     final isShift = keyboard.isShiftPressed;
     final key = event.logicalKey;

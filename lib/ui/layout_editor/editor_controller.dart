@@ -82,6 +82,10 @@ class LayoutEditorController({
   late final ValueNotifier<double> leftBarWidth;
   final ValueNotifier<MouseCursor?> cursorOverride = ValueNotifier<MouseCursor?>(null);
   final ValueNotifier<bool> isDraggingRemovable = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> justSaved = ValueNotifier<bool>(false);
+  final ValueNotifier<EditorStatusMessage?> statusMessage = ValueNotifier<EditorStatusMessage?>(
+    null,
+  );
 
   LayoutZone _activeZone = .shell;
   WindowSizePreset _windowSizePreset = .currentWindow;
@@ -90,9 +94,7 @@ class LayoutEditorController({
   EditorLeftPanel? _activeLeftPanel = .tree;
   EditorLeftPanel _lastLeftPanel = .tree;
   bool _showRightBar = true;
-  bool _justSaved = false;
   Timer? _savedFeedbackTimer;
-  EditorStatusMessage? _statusMessage;
   Timer? _statusTimer;
   bool _disposed = false;
 
@@ -104,11 +106,8 @@ class LayoutEditorController({
   bool get isPreview => _isPreview;
   EditorLeftPanel? get activeLeftPanel => _activeLeftPanel;
   bool get showRightBar => _showRightBar;
-  bool get justSaved => _justSaved;
-  EditorStatusMessage? get statusMessage => _statusMessage;
 
   LayoutNode draftOf(LayoutZone zone) => _controllers[zone]!.draft;
-  LayoutNode savedLayoutOf(LayoutZone zone) => zone.configEntry(_layoutConfig).value;
 
   Set<LayoutZone> get dirtyZones => {
     for (final zone in LayoutZone.values)
@@ -124,41 +123,22 @@ class LayoutEditorController({
   /// for the given host [windowSize].
   CanvasFrameMetrics resolveFrameMetrics(Size windowSize) {
     final simulatedWindowSize = _customWindowSize ?? _windowSizePreset.resolve(windowSize);
-
-    if (_activeZone == .sidebar) {
-      final shellRoot = draftOf(.shell);
-      final sidebarWidth = resolveSidebarWidth(shellRoot);
-      final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
-      final minSidebarHeight = resolveSidebarHeight(shellRoot, minSimulatedWindowHeight);
-      final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
-      return CanvasFrameMetrics(
-        simulatedWindowSize: simulatedWindowSize,
-        contentSize: Size(sidebarWidth, sidebarHeight),
-        canResizeWidth: false,
-        canResizeHeight: maxSidebarHeight > minSidebarHeight,
-        minContentHeight: minSidebarHeight,
-        maxContentHeight: maxSidebarHeight,
-      );
-    }
-
-    final (contentSize, canResizeHeight) = switch (_activeZone) {
-      .shell || .nowPlaying => (simulatedWindowSize, true),
-      .titleBar => (Size(simulatedWindowSize.width, defaultTitleBarHeight), false),
-      .playerBar => (
-        Size(simulatedWindowSize.width, resolvePlayerBarHeight(draftOf(.shell))),
-        false,
+    return switch (_activeZone) {
+      .sidebar => _resolveSidebarMetrics(simulatedWindowSize),
+      .shell || .nowPlaying => _windowFrameMetrics(
+        simulatedWindowSize,
+        contentSize: simulatedWindowSize,
+        canResizeHeight: true,
       ),
-      .sidebar => (simulatedWindowSize, false),
+      .titleBar => _windowFrameMetrics(
+        simulatedWindowSize,
+        contentSize: Size(simulatedWindowSize.width, defaultTitleBarHeight),
+      ),
+      .playerBar => _windowFrameMetrics(
+        simulatedWindowSize,
+        contentSize: Size(simulatedWindowSize.width, resolvePlayerBarHeight(draftOf(.shell))),
+      ),
     };
-
-    return CanvasFrameMetrics(
-      simulatedWindowSize: simulatedWindowSize,
-      contentSize: contentSize,
-      canResizeWidth: true,
-      canResizeHeight: canResizeHeight,
-      minContentHeight: minSimulatedWindowHeight,
-      maxContentHeight: maxSimulatedWindowHeight,
-    );
   }
 
   /// Resolves the preview dimensions displayed for [option] in the bottom-bar window-size menu.
@@ -260,12 +240,13 @@ class LayoutEditorController({
     }
     if (savedAny) {
       _triggerSavedFeedback();
+      if (!_disposed) notifyListeners();
     }
     return savedAny;
   }
 
   void revertActiveZone() {
-    activeController.push(savedLayoutOf(_activeZone));
+    activeController.push(_activeZone.configEntry(_layoutConfig).value);
   }
 
   void resetZoneToDefault(LayoutZone zone) {
@@ -329,6 +310,7 @@ class LayoutEditorController({
       showStatus('All pasted zones are already identical');
       return false;
     }
+    if (!_disposed) notifyListeners();
     final plural = updated == 1 ? 'zone' : 'zones';
     showStatus('Pasted $updated $plural (Ctrl+Z per zone to undo)');
     return true;
@@ -362,17 +344,15 @@ class LayoutEditorController({
   void showStatus(String text, {bool isError = false}) {
     _statusTimer?.cancel();
     if (_disposed) return;
-    _statusMessage = EditorStatusMessage(text: text, isError: isError);
-    notifyListeners();
+    statusMessage.value = EditorStatusMessage(text: text, isError: isError);
     _statusTimer = Timer(isError ? _errorStatusDuration : _statusDuration, clearStatus);
   }
 
   void clearStatus() {
     _statusTimer?.cancel();
     _statusTimer = null;
-    if (!_disposed && _statusMessage != null) {
-      _statusMessage = null;
-      notifyListeners();
+    if (!_disposed && statusMessage.value != null) {
+      statusMessage.value = null;
     }
   }
 
@@ -419,6 +399,8 @@ class LayoutEditorController({
     leftBarWidth.dispose();
     cursorOverride.dispose();
     isDraggingRemovable.dispose();
+    justSaved.dispose();
+    statusMessage.dispose();
     for (final controller in _controllers.values) {
       controller.removeListener(_onZoneControllerChanged);
       controller.dispose();
@@ -429,23 +411,49 @@ class LayoutEditorController({
     super.dispose();
   }
 
+  CanvasFrameMetrics _windowFrameMetrics(
+    Size simulatedWindowSize, {
+    required Size contentSize,
+    bool canResizeHeight = false,
+  }) => CanvasFrameMetrics(
+    simulatedWindowSize: simulatedWindowSize,
+    contentSize: contentSize,
+    canResizeWidth: true,
+    canResizeHeight: canResizeHeight,
+    minContentHeight: minSimulatedWindowHeight,
+    maxContentHeight: maxSimulatedWindowHeight,
+  );
+
+  CanvasFrameMetrics _resolveSidebarMetrics(Size simulatedWindowSize) {
+    final shellRoot = draftOf(.shell);
+    final sidebarWidth = resolveSidebarWidth(shellRoot);
+    final sidebarHeight = resolveSidebarHeight(shellRoot, simulatedWindowSize.height);
+    final minSidebarHeight = resolveSidebarHeight(shellRoot, minSimulatedWindowHeight);
+    final maxSidebarHeight = resolveSidebarHeight(shellRoot, maxSimulatedWindowHeight);
+    return CanvasFrameMetrics(
+      simulatedWindowSize: simulatedWindowSize,
+      contentSize: Size(sidebarWidth, sidebarHeight),
+      canResizeWidth: false,
+      canResizeHeight: maxSidebarHeight > minSidebarHeight,
+      minContentHeight: minSidebarHeight,
+      maxContentHeight: maxSidebarHeight,
+    );
+  }
+
   void _onZoneControllerChanged() {
-    if (!_justSaved || dirtyZones.isEmpty) return;
+    if (!justSaved.value || dirtyZones.isEmpty) return;
     _savedFeedbackTimer?.cancel();
     _savedFeedbackTimer = null;
-    _justSaved = false;
-    if (!_disposed) notifyListeners();
+    if (!_disposed) justSaved.value = false;
   }
 
   void _triggerSavedFeedback() {
     _savedFeedbackTimer?.cancel();
-    _justSaved = true;
-    if (!_disposed) notifyListeners();
+    if (!_disposed) justSaved.value = true;
     _savedFeedbackTimer = Timer(_savedFeedbackDuration, () {
       _savedFeedbackTimer = null;
-      if (!_disposed && _justSaved) {
-        _justSaved = false;
-        notifyListeners();
+      if (!_disposed && justSaved.value) {
+        justSaved.value = false;
       }
     });
   }

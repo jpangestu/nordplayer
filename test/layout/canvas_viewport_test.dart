@@ -90,8 +90,8 @@ void main() {
   });
 
   group('CanvasViewport frame resize', () {
-    testWidgets('left and top edge drags anchor the opposite edge and clamp to min/max bounds', (
-      tester,
+    Future<({CanvasViewportController controller, Size Function() readSize})> pumpResizableViewport(
+      WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -123,27 +123,34 @@ void main() {
         ),
       );
       await tester.pump();
+      return (controller: controller, readSize: () => contentSize);
+    }
+
+    testWidgets('left and top edge drags anchor the opposite edge and clamp to min/max bounds', (
+      tester,
+    ) async {
+      final (:controller, :readSize) = await pumpResizableViewport(tester);
 
       // At 1200x900 viewport with 800x600 content, fit scale is 1.0 centered at (200, 150).
       expect(controller.scale, 1.0);
-      final initialRight = controller.offset.dx + contentSize.width * controller.scale;
-      final initialBottom = controller.offset.dy + contentSize.height * controller.scale;
+      final initialRight = controller.offset.dx + readSize().width * controller.scale;
+      final initialBottom = controller.offset.dy + readSize().height * controller.scale;
 
       // Drag left edge 50px left -> width increases to 850, right edge remains anchored.
       final leftEdgeStart = Offset(controller.offset.dx - 5, controller.offset.dy + 200);
       await _mouseDrag(tester, leftEdgeStart, const Offset(-50, 0));
-      expect(contentSize.width, 850);
+      expect(readSize().width, 850);
       expect(
-        controller.offset.dx + contentSize.width * controller.scale,
+        controller.offset.dx + readSize().width * controller.scale,
         closeTo(initialRight, 0.5),
       );
 
       // Drag top edge far down past minSimulatedWindowHeight -> clamps cleanly, bottom anchored.
       final topEdgeStart = Offset(controller.offset.dx + 200, controller.offset.dy - 5);
       await _mouseDrag(tester, topEdgeStart, const Offset(0, 500));
-      expect(contentSize.height, minSimulatedWindowHeight);
+      expect(readSize().height, minSimulatedWindowHeight);
       expect(
-        controller.offset.dy + contentSize.height * controller.scale,
+        controller.offset.dy + readSize().height * controller.scale,
         closeTo(initialBottom, 0.5),
       );
     });
@@ -151,45 +158,16 @@ void main() {
     testWidgets('corner drag resizes width and height together without moving origin', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(1200, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      final controller = CanvasViewportController();
-      addTearDown(controller.dispose);
-      var contentSize = const Size(800, 600);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) => SizedBox(
-                width: 1200,
-                height: 900,
-                child: CanvasViewport(
-                  controller: controller,
-                  onCursorOverrideChanged: (_) {},
-                  contentSize: contentSize,
-                  canResizeWidth: true,
-                  canResizeHeight: true,
-                  onContentSizeResized: (next) => setState(() => contentSize = next),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
+      final (:controller, :readSize) = await pumpResizableViewport(tester);
 
       final initialOffset = controller.offset;
       final bottomRight = Offset(
-        controller.offset.dx + contentSize.width * controller.scale + 4,
-        controller.offset.dy + contentSize.height * controller.scale + 4,
+        controller.offset.dx + readSize().width * controller.scale + 4,
+        controller.offset.dy + readSize().height * controller.scale + 4,
       );
       await _mouseDrag(tester, bottomRight, const Offset(24, 17));
 
-      expect(contentSize, const Size(824, 617));
+      expect(readSize(), const Size(824, 617));
       expect(controller.offset, initialOffset);
     });
   });

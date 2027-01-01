@@ -247,7 +247,7 @@ class RenderSplitLayout({
       freeSpace: freeSpace,
       paneCount: panes.length,
     );
-    final paneOffsets = _positionPanes(
+    _positionPanes(
       panes,
       extents: metrics.extents,
       startOffset: startOffset,
@@ -256,13 +256,7 @@ class RenderSplitLayout({
     );
 
     // Pass 5: Position overlaid resize handles directly on inter-pane seams (zero shift).
-    _layoutHandles(
-      handles,
-      paneCount: panes.length,
-      paneOffsets: paneOffsets,
-      extents: metrics.extents,
-      gap: gap,
-    );
+    _layoutHandles(handles);
   }
 
   @override
@@ -422,7 +416,7 @@ class RenderSplitLayout({
     );
   }
 
-  List<double> _positionPanes(
+  void _positionPanes(
     List<RenderBox> panes, {
     required List<double> extents,
     required double startOffset,
@@ -430,10 +424,9 @@ class RenderSplitLayout({
     required double resolvedCross,
   }) {
     final isHorizontal = _axis == .horizontal;
-    final paneOffsets = List<double>.filled(panes.length, 0.0);
+    final seams = <double>[];
     var cursor = startOffset;
     for (var i = 0; i < panes.length; i++) {
-      paneOffsets[i] = cursor;
       final pane = panes[i];
       final pd = pane.parentData! as SplitParentData;
       final crossOffset = _resolveCrossOffset(
@@ -441,32 +434,26 @@ class RenderSplitLayout({
         childCross: _crossOf(pane.size),
       );
       pd.offset = isHorizontal ? Offset(cursor, crossOffset) : Offset(crossOffset, cursor);
+      if (i < panes.length - 1) {
+        seams.add(cursor + extents[i] + (gap / 2));
+      }
       cursor += extents[i] + gap;
     }
-    _seamOffsets = [
-      for (var i = 0; i < panes.length - 1; i++) paneOffsets[i] + extents[i] + (gap / 2),
-    ];
-    return paneOffsets;
+    _seamOffsets = seams;
   }
 
-  void _layoutHandles(
-    List<RenderBox> handles, {
-    required int paneCount,
-    required List<double> paneOffsets,
-    required List<double> extents,
-    required double gap,
-  }) {
+  void _layoutHandles(List<RenderBox> handles) {
     final isHorizontal = _axis == .horizontal;
     for (final handle in handles) {
       final pd = handle.parentData! as SplitParentData;
       final idx = pd.index;
-      if (idx < 0 || idx >= paneCount - 1) {
+      if (idx < 0 || idx >= _seamOffsets.length) {
         handle.layout(BoxConstraints.tight(.zero), parentUsesSize: true);
         pd.offset = .zero;
         continue;
       }
 
-      final seam = paneOffsets[idx] + extents[idx] + (gap / 2);
+      final seam = _seamOffsets[idx];
       final BoxConstraints handleConstraints = isHorizontal
           ? .tightFor(width: _handleHitThickness, height: size.height)
           : .tightFor(width: size.width, height: _handleHitThickness);

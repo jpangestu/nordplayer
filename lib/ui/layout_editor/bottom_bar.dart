@@ -42,10 +42,13 @@ class const EditorBottomBar({
         ],
         const SizedBox(width: 8),
         Expanded(
-          child: _LeftStatusBanner(
-            statusMessage: editor.statusMessage,
-            isPreview: editor.isPreview,
-            onDismissStatus: editor.clearStatus,
+          child: ValueListenableBuilder<EditorStatusMessage?>(
+            valueListenable: editor.statusMessage,
+            builder: (context, statusMessage, _) => _LeftStatusBanner(
+              statusMessage: statusMessage,
+              isPreview: editor.isPreview,
+              onDismissStatus: editor.clearStatus,
+            ),
           ),
         ),
       ],

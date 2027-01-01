@@ -21,13 +21,11 @@ class const EditorWidgetsPanel({super.key}) extends StatelessWidget {
       valueListenable: controller,
       builder: (context, editState, _) {
         final root = editState.draft;
-        final selectedNodeId = editState.selectedNode.id;
+        final selectedNode = editState.selectedNode;
+        final selectedNodeId = selectedNode.id;
         final selectedWidgetId = editState.selectedWidget?.item.id;
         final placements = _collectPlacements(root);
-        final selectedGroup = switch (LayoutOps.findNode(root, selectedNodeId)) {
-          final GroupContainer group => group,
-          _ => null,
-        };
+        final selectedGroup = selectedNode is GroupContainer ? selectedNode : null;
         final widgets = zone.widgets;
         final placedCount = widgets.where((w) => placements.containsKey(w.type)).length;
 

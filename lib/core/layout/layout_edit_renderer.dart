@@ -2,15 +2,11 @@ part of 'layout_renderer.dart';
 
 // ====== Edit Bridge & Drop Models ================================================================
 
-enum _DragKind({
-  required final bool isRemovable,
-  final bool isContainer = false,
-  final bool isWidget = false,
-}) {
+enum _DragKind({required final bool isRemovable, final bool isContainer = false}) {
   container(isRemovable: true, isContainer: true),
   lockedContainer(isRemovable: false, isContainer: true),
-  widget(isRemovable: true, isWidget: true),
-  lockedWidget(isRemovable: false, isWidget: true),
+  widget(isRemovable: true),
+  lockedWidget(isRemovable: false),
 }
 
 // Bundles edit-mode state and callbacks so runtime _LayoutTreeScope carries a single `null`.
@@ -32,8 +28,14 @@ class const _LayoutEditBridge({
   required final void Function(String id, BuildContext ctx) onRegisterNodeContext,
   required final void Function(String id, BuildContext ctx) onUnregisterNodeContext,
 }) {
-  bool get isDraggingWidget => activeDrag?.isWidget ?? false;
+  bool get isDragging => activeDrag != null;
   bool get isDraggingContainer => activeDrag?.isContainer ?? false;
+  bool get _canShowHover => activeCursorOverride == null && !isDragging;
+
+  bool isNodeHovered(String nodeId) =>
+      _canShowHover && hoveredTarget?.widgetId == null && hoveredTarget?.nodeId == nodeId;
+
+  bool isWidgetHovered(String widgetId) => _canShowHover && hoveredTarget?.widgetId == widgetId;
 
   @override
   bool operator ==(Object other) =>
@@ -153,15 +155,9 @@ class _EditableSplitContainerViewState extends State<_EditableSplitContainerView
     final colorScheme = Theme.of(context).colorScheme;
 
     final isSelected = edit.selectedWidgetId == null && edit.selectedNodeId == split.id;
-    final isHovered =
-        !isSelected &&
-        edit.activeCursorOverride == null &&
-        !edit.isDraggingWidget &&
-        !edit.isDraggingContainer &&
-        edit.hoveredTarget?.widgetId == null &&
-        edit.hoveredTarget?.nodeId == split.id;
+    final isHovered = !isSelected && edit.isNodeHovered(split.id);
     final isDraggingSelf = edit.draggingNodeId == split.id;
-    final dimSelection = edit.isDraggingWidget || edit.isDraggingContainer;
+    final dimSelection = edit.isDragging;
 
     // Overlaid resize handles appended after panes so they win hits with zero layout shift.
     final slotChildren = <Widget>[
@@ -465,12 +461,7 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
     final isSelected = selectedWidgetId == null && edit.selectedNodeId == group.id;
     final hasSelectedWidget =
         selectedWidgetId != null && group.items.any((i) => i.id == selectedWidgetId);
-    final isContainerHovered =
-        edit.activeCursorOverride == null &&
-        !edit.isDraggingWidget &&
-        !edit.isDraggingContainer &&
-        edit.hoveredTarget?.widgetId == null &&
-        edit.hoveredTarget?.nodeId == group.id;
+    final isContainerHovered = edit.isNodeHovered(group.id);
 
     // Determine whether dragging inside this group should drag a widget or a container (either
     // this group or an ancestor SplitContainer selected/resolved under Figma top-down rules).
@@ -524,7 +515,7 @@ class _EditableGroupContainerViewState extends State<_EditableGroupContainerView
               isSelected: isSelected,
               hasSelectedWidget: hasSelectedWidget,
               isContainerHovered: isContainerHovered,
-              dimSelection: edit.isDraggingWidget || edit.isDraggingContainer,
+              dimSelection: edit.isDragging,
               widgetDragsActive: widgetDragsActive,
               isDraggingSelf: isDraggingSelf,
               isWidgetDropHover: isWidgetDropHover,
@@ -751,11 +742,7 @@ class _EditableGroupWidgetState extends State<_EditableGroupWidget> {
     final edit = _LayoutTreeScope.of(context).edit!;
     final colorScheme = Theme.of(context).colorScheme;
     final isSelected = edit.selectedWidgetId == widget.item.id;
-    final isHovered =
-        edit.activeCursorOverride == null &&
-        !edit.isDraggingWidget &&
-        !edit.isDraggingContainer &&
-        edit.hoveredTarget?.widgetId == widget.item.id;
+    final isHovered = edit.isWidgetHovered(widget.item.id);
     final widgetLabel = edit.widgetLabelBuilder?.call(widget.item.type) ?? widget.item.type;
 
     final interactiveChild = GestureDetector(

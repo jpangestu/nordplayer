@@ -366,24 +366,6 @@ abstract final class LayoutOps {
     });
   }
 
-  /// Removes all widget items of [widgetType] across the entire tree.
-  static LayoutNode removeWidgetTypeEverywhere(LayoutNode root, String widgetType) {
-    LayoutNode visit(LayoutNode current) {
-      switch (current) {
-        case GroupContainer(:final items):
-          final filtered = [
-            for (final item in items)
-              if (item.type != widgetType) item,
-          ];
-          return filtered.length == items.length ? current : current.copyWith(items: filtered);
-        case SplitContainer():
-          return _mapChildren(current, visit);
-      }
-    }
-
-    return visit(root);
-  }
-
   /// Moves or inserts a widget into [targetGroupId] at [targetIndex].
   ///
   /// - When [sourceWidgetId] is provided, moves that existing item (adjusting [targetIndex] if
@@ -423,7 +405,7 @@ abstract final class LayoutOps {
           adjustedIndex--;
         }
       }
-      nextRoot = removeWidgetTypeEverywhere(nextRoot, widgetType);
+      nextRoot = _removeWidgetTypeEverywhere(nextRoot, widgetType);
     }
 
     final item = LayoutWidgetItem(
@@ -618,13 +600,9 @@ abstract final class LayoutOps {
 
     if (targetId == null) {
       if (_wouldEliminate(root, sourceId)) return false;
-      if (root is SplitContainer && root.children.any((c) => c.id == sourceId)) {
-        if (root.axis == axis) {
-          return insertBefore
-              ? root.children.first.id != sourceId
-              : root.children.last.id != sourceId;
-        }
-        return true;
+      if (root is SplitContainer && root.axis == axis) {
+        final edgeChild = insertBefore ? root.children.first : root.children.last;
+        if (edgeChild.id == sourceId) return false;
       }
       return true;
     }
@@ -730,6 +708,23 @@ abstract final class LayoutOps {
   }
 
   // ====== Private Helpers ========================================================================
+
+  static LayoutNode _removeWidgetTypeEverywhere(LayoutNode root, String widgetType) {
+    LayoutNode visit(LayoutNode current) {
+      switch (current) {
+        case GroupContainer(:final items):
+          final filtered = [
+            for (final item in items)
+              if (item.type != widgetType) item,
+          ];
+          return filtered.length == items.length ? current : current.copyWith(items: filtered);
+        case SplitContainer():
+          return _mapChildren(current, visit);
+      }
+    }
+
+    return visit(root);
+  }
 
   static LayoutNode _mapChildren(SplitContainer split, LayoutNode Function(LayoutNode child) fn) {
     var changed = false;
